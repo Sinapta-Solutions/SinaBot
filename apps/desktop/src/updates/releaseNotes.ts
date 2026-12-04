@@ -91,6 +91,7 @@ function isIgnoredReleaseNoteLine(line: string): boolean {
     normalized === "whats changed" ||
     normalized.startsWith("compare: ") ||
     normalized.includes("/compare/") ||
+    /^(?:source|upstream): https:\/\/github\.com\//.test(normalized) ||
     // The feed's HTML footer loses its compare URL to stripMarkup, leaving only the range.
     /^full changelog: \S+\.\.\.\S+$/.test(normalized)
   );
@@ -115,7 +116,7 @@ function extractReleaseNoteSummary(summary: string): ExtractedReleaseNoteItems {
       footer = plain.slice(4);
       continue;
     }
-    if (plain === "" || /^#{1,6}\s+/.test(plain)) continue;
+    if (isIgnoredReleaseNoteLine(plain) || /^#{1,6}\s+/.test(plain)) continue;
     if (stats === undefined && /^v\S+ · /.test(plain)) {
       stats = plain.slice(plain.indexOf(" · ") + 3);
       continue;

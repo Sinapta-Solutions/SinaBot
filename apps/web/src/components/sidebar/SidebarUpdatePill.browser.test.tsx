@@ -110,6 +110,21 @@ function publish(update: DesktopUpdateState | null) {
 const releaseNotes = () => document.querySelector('[aria-label="Update release notes"]');
 
 describe("SidebarUpdatePill release notes", () => {
+  it("shows the download icon as soon as the desktop offers an update", async () => {
+    setup({ ...nightlyUpdate([]), status: "checking", availableVersion: null });
+    await using _screen = await render(
+      <div hidden>
+        <SidebarUpdatePill />
+      </div>,
+    );
+    const button = document.querySelector('button[aria-label="Checking for updates…"]');
+    expect(button?.querySelector(".lucide-refresh-cw")).toBeInstanceOf(SVGElement);
+
+    await publish(nightlyUpdate(RELEASE_NOTES));
+    expect(button?.querySelector(".lucide-download")).toBeInstanceOf(SVGElement);
+    expect(button?.getAttribute("aria-label")).toBe("Update 0.0.50-nightly.2 ready to download");
+  });
+
   it("closes when the release notes stop applying", async () => {
     setup(nightlyUpdate(RELEASE_NOTES));
     await using _screen = await render(<SidebarUpdatePill />);

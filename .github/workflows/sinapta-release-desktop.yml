@@ -33,6 +33,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       upstream: ${{ steps.version.outputs.upstream }}
+      previous: ${{ steps.version.outputs.previous }}
     steps:
       - name: Checkout the source commit
         # actions/checkout's auth cleanup walks unregistered gitlinks in .repos.
@@ -68,6 +69,13 @@ jobs:
           test -n "$upstream"
 
           releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          prefix="$upstream.r3."
+          previous=$(jq -r --arg prefix "$prefix" '
+            [ .[][] | select(.draft == false and .prerelease)
+              | .tag_name | select(startswith($prefix))
+              | {tag: ., revision: (ltrimstr($prefix) | select(test("^[1-9][0-9]{0,8}$")) | tonumber)} ]
+            | max_by(.revision).tag // ""
+          ' <<< "$releases")
           if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
             [[ $MANUAL_REVISION =~ ^[1-9][0-9]{0,8}$ ]]
             revision=$MANUAL_REVISION
@@ -78,13 +86,12 @@ jobs:
               echo 'This source commit already has a published Nightly.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            prefix="$upstream.r3."
             revision=$(jq -er --arg prefix "$prefix" '
               [ .[][] | .tag_name | select(startswith($prefix)) | ltrimstr($prefix)
                 | select(test("^[1-9][0-9]{0,8}$")) | tonumber ] | (max // 0) + 1
             ' <<< "$releases")
           fi
-          printf 'tag=%s.r3.%s\nupstream=%s\n' "$upstream" "$revision" "$upstream" >> "$GITHUB_OUTPUT"
+          printf 'tag=%s.r3.%s\nupstream=%s\nprevious=%s\n' "$upstream" "$revision" "$upstream" "$previous" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -197,6 +204,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          UPSTREAM_TAG: ${{ needs.plan.outputs.upstream }}
+          PREVIOUS_TAG: ${{ needs.plan.outputs.previous }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
         run: |
@@ -210,7 +219,19 @@ jobs:
           jq -es --arg commit "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
             'length == 2 and all(.[]; .sourceCommit == $commit and .tag == $tag)' \
             "$linux/r3-release.json" "$windows/r3-release.json" >/dev/null
-          node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$linux"
+          notes="$RUNNER_TEMP/r3-notes.md"
+          if [[ -n $PREVIOUS_TAG ]]; then
+            range="$PREVIOUS_TAG...$GITHUB_SHA"
+            {
+              printf "## What's Changed\n\n"
+              gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$range?per_page=100" \
+                --jq '.commits[].commit.message | split("\n")[0] | "- " + .'
+              printf '\n## Full Changelog\n\n%s/%s/compare/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$range"
+            } > "$notes"
+          else
+            gh release view "$UPSTREAM_TAG" --repo pingdotgg/t3code --json body --jq '.body // ""' > "$notes"
+          fi
+          node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$linux" --notes-file "$notes"
           node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$windows"
           if [[ $PUBLISH == true ]]; then
             node scripts/r3-release.ts --publish --tag "$RELEASE_TAG" --output-dir "$linux"

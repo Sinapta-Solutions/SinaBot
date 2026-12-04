@@ -370,9 +370,9 @@ export const draftRelease = Effect.fn("r3Release.draft")(function* (input: {
     yield* ensureNewerRelease(plan, env);
     const body = [
       sourceMarker(manifest),
+      notes?.trim(),
       `Source: https://github.com/${R3_RELEASE_REPOSITORY}/commit/${manifest.sourceCommit}`,
       `Upstream: https://github.com/pingdotgg/t3code/releases/tag/${plan.upstreamTag}`,
-      notes?.trim(),
     ]
       .filter(Boolean)
       .join("\n\n");

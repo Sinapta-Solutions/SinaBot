@@ -144,6 +144,40 @@ describe("normalizeDesktopUpdateReleaseNotes", () => {
     ]);
   });
 
+  it("shows the changes and highlights without the R3 release source links", () => {
+    const provenance = [
+      `<!-- r3-source: ${"f".repeat(40)} -->`,
+      `Source: https://github.com/Sinapta-Solutions/r3-code/commit/${"f".repeat(40)}`,
+      "Upstream: https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261204.5719",
+    ].join("\n\n");
+    const summary = [
+      "**v0.1.14-nightly.20261204.5719** · 3 changes from 2 contributors",
+      "- **Terminal.** Opens more quickly.",
+      "### Plus 2 more bug fixes.",
+      "<details><summary>Full changelog</summary>- Raw change</details>",
+    ].join("\n");
+    const version = "0.1.14-nightly.20261204.5719.r3.2";
+    const { releaseNotes } = normalizeDesktopUpdateReleaseNotes(
+      [
+        { version, note: `${provenance}\n\n- Show the download icon immediately.` },
+        { version: "0.1.14-nightly.20261204.5719.r3.1", note: `${provenance}\n\n${summary}` },
+      ],
+      version,
+      "nightly",
+    );
+
+    expect(releaseNotes).toMatchObject([
+      { items: ["Show the download icon immediately."], totalItems: 1 },
+      {
+        stats: "3 changes from 2 contributors",
+        items: ["**Terminal.** Opens more quickly."],
+        totalItems: 1,
+        footer: "Plus 2 more bug fixes.",
+      },
+    ]);
+    expect(releaseNotes[1]?.intro).toBeUndefined();
+  });
+
   it("dates the offered release from the feed and older nightlies by their build day", () => {
     const result = normalizeDesktopUpdateReleaseNotes(
       [

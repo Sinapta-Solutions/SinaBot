@@ -85,15 +85,16 @@ function resolveSidebarUpdatePresentation({
   showsEverything,
   run,
   isDownloading,
-  showCheckIcon,
+  checkAnimationPending,
 }: {
   readonly action: ReturnType<typeof resolveDesktopUpdateButtonAction>;
   readonly showsEverything: boolean;
   readonly run: UpdateEverythingRun | null;
   readonly isDownloading: boolean;
-  readonly showCheckIcon: boolean;
+  readonly checkAnimationPending: boolean;
 }) {
   const showUpdateDetails = action !== "none" || showsEverything || run !== null || isDownloading;
+  const showCheckIcon = checkAnimationPending && !showUpdateDetails;
   const iconStatus: DesktopUpdateStatusIconState = showCheckIcon
     ? "checking"
     : isDownloading
@@ -110,11 +111,7 @@ function resolveSidebarUpdatePresentation({
               ? "available"
               : "idle";
 
-  return {
-    iconStatus,
-    showUpdateDetails,
-    showUpdateIconState: showUpdateDetails && !showCheckIcon,
-  } as const;
+  return { iconStatus, showUpdateDetails, showCheckIcon };
 }
 
 export function SidebarUpdateArchitectureWarning() {
@@ -250,17 +247,17 @@ function SidebarUpdateControl() {
       everything.rows.some((row) => row.skipped !== null));
   const run = useUpdateEverythingRun();
   const isRunningEverything = run !== null;
-  const showCheckIcon = shouldShowDesktopUpdateCheckIcon({
+  const checkAnimationPending = shouldShowDesktopUpdateCheckIcon({
     isAnimationLatched: isCheckAnimationLatched,
     isChecking: state?.status === "checking" || isCheckingProviders,
     prefersReducedMotion,
   });
-  const { iconStatus, showUpdateDetails, showUpdateIconState } = resolveSidebarUpdatePresentation({
+  const { iconStatus, showUpdateDetails, showCheckIcon } = resolveSidebarUpdatePresentation({
     action,
     showsEverything: runsEverything,
     run,
     isDownloading,
-    showCheckIcon,
+    checkAnimationPending,
   });
   const idleTooltip =
     !showUpdateDetails && !showCheckIcon
@@ -494,7 +491,7 @@ function SidebarUpdateControl() {
           className={cn(
             "inline-flex size-8 items-center justify-center rounded-full outline-hidden ring-ring transition-colors focus-visible:ring-2 focus-visible:ring-inset",
             isInteractionDisabled ? "cursor-not-allowed" : "cursor-pointer",
-            showUpdateIconState
+            showUpdateDetails
               ? cn(
                   "bg-sidebar-control-surface text-sidebar-foreground",
                   !isInteractionDisabled && "hover:bg-sidebar-row-hover",
@@ -504,7 +501,7 @@ function SidebarUpdateControl() {
                   !isInteractionDisabled &&
                     "hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
                 ),
-            disabled && !showUpdateIconState && "opacity-60",
+            disabled && !showUpdateDetails && "opacity-60",
           )}
           onClick={handleAction}
           onBlur={() => {
