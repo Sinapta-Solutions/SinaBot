@@ -302,7 +302,7 @@ export function BotPlaybooksTab(props: BotPlaybooksTabProps) {
                 <T>Title</T>
               </Label>
               <Input
-                aria-label={gt("Playbook title")}
+                aria-label={gt`Playbook title`}
                 id="bot-playbook-title"
                 onChange={(event) => updateDraft({ title: event.target.value })}
                 value={title}
@@ -313,10 +313,10 @@ export function BotPlaybooksTab(props: BotPlaybooksTabProps) {
                 <T>Description</T>
               </Label>
               <Input
-                aria-label={gt("Playbook description")}
+                aria-label={gt`Playbook description`}
                 id="bot-playbook-description"
                 onChange={(event) => updateDraft({ description: event.target.value })}
-                placeholder={gt("What this playbook does")}
+                placeholder={gt`What this playbook does`}
                 value={description}
               />
             </div>
@@ -325,7 +325,7 @@ export function BotPlaybooksTab(props: BotPlaybooksTabProps) {
                 <T>Steps</T>
               </Label>
               <Textarea
-                aria-label={gt("Playbook steps")}
+                aria-label={gt`Playbook steps`}
                 id="bot-playbook-content"
                 onChange={(event) => updateDraft({ content: event.target.value })}
                 rows={12}
@@ -380,10 +380,10 @@ export function BotPlaybooksTab(props: BotPlaybooksTabProps) {
           </Label>
           <div className="flex gap-2">
             <Input
-              aria-label={gt("New playbook title")}
+              aria-label={gt`New playbook title`}
               id="bot-new-playbook-title"
               onChange={(event) => setNewTitle(event.target.value)}
-              placeholder={gt("Weekly project review")}
+              placeholder={gt`Weekly project review`}
               value={newTitle}
             />
             <Button

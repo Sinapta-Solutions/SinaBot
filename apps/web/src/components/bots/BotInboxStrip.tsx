@@ -37,12 +37,12 @@ function RowText({
     <>
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="shrink-0 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-          {approval ? gt("Approval needed") : gt("Input needed")}
+          {approval ? gt`Approval needed` : gt`Input needed`}
         </span>
         <span className="min-w-0 truncate text-sm font-medium text-foreground">{item.title}</span>
         {repeats > 0 ? (
           <Badge className="shrink-0 self-center" size="sm" variant="info">
-            {gt("Answered · asked again ({count})", { count: repeats })}
+            {gt`Answered · asked again (${{ count: repeats }})`}
           </Badge>
         ) : null}
       </span>
@@ -148,7 +148,7 @@ export function BotInboxStrip({
     ...pendingActionItems.filter((item) => item.kind === "user_question"),
   ];
   return (
-    <section aria-label={gt("Bot action required")} className="space-y-2">
+    <section aria-label={gt`Bot action required`} className="space-y-2">
       <div className="flex items-center gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <T>Action required</T>

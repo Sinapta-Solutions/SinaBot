@@ -1,5 +1,5 @@
 import type { BrowserProfile, PreviewAutomationWorkflowStep } from "@t3tools/contracts";
-import { T, msg, useGT, useMessages } from "gt-react";
+import { T, msg, useGT, useMessages, part, plural, type Msg } from "gt-react";
 import { CircleStop, Globe2, Play, Plus, Save, Video } from "lucide-react";
 import { useState } from "react";
 
@@ -66,13 +66,13 @@ export function botWorkflowStepTarget(step: PreviewAutomationWorkflowStep): stri
 }
 
 const STEP_ACTIONS = {
-  click: { label: msg("Click", { $context: "recorded browser step" }), variant: "secondary" },
-  input: { label: msg("Type", { $context: "recorded browser step" }), variant: "info" },
-  submit: { label: msg("Submit", { $context: "recorded browser step" }), variant: "warning" },
-  navigate: { label: msg("Go to", { $context: "recorded browser step" }), variant: "outline" },
+  click: { label: msg({ context: "recorded browser step" })`Click`, variant: "secondary" },
+  input: { label: msg({ context: "recorded browser step" })`Type`, variant: "info" },
+  submit: { label: msg({ context: "recorded browser step" })`Submit`, variant: "warning" },
+  navigate: { label: msg({ context: "recorded browser step" })`Go to`, variant: "outline" },
 } as const satisfies Record<
   PreviewAutomationWorkflowStep["action"],
-  { label: string; variant: "secondary" | "info" | "warning" | "outline" }
+  { label: string | Msg; variant: "secondary" | "info" | "warning" | "outline" }
 >;
 
 const NO_PROFILE_VALUE = "__bot_no_browser_profile";
@@ -113,7 +113,7 @@ export function BotBrowserTab(props: BotBrowserTabProps) {
       ? (props.recording.startedAt ?? props.recording.stoppedAt ?? "review")
       : "";
   const playbookTitle =
-    titleDraft?.reviewKey === reviewKey ? titleDraft.value : gt("Recorded workflow");
+    titleDraft?.reviewKey === reviewKey ? titleDraft.value : gt`Recorded workflow`;
 
   const selectProfile = (value: string | null) => {
     if (value === null) return;
@@ -165,8 +165,8 @@ export function BotBrowserTab(props: BotBrowserTabProps) {
               <T>Profile</T>
             </Label>
             <Select onValueChange={selectProfile} value={assignedProfile?.id ?? NO_PROFILE_VALUE}>
-              <SelectTrigger aria-label={gt("Browser profile")} id="bot-browser-profile">
-                <SelectValue>{assignedProfile?.name ?? gt("None")}</SelectValue>
+              <SelectTrigger aria-label={gt`Browser profile`} id="bot-browser-profile">
+                <SelectValue>{assignedProfile?.name ?? gt`None`}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
                 <SelectItem value={NO_PROFILE_VALUE}>
@@ -276,13 +276,8 @@ export function BotBrowserTab(props: BotBrowserTabProps) {
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {props.recording.stepCount === undefined
-                    ? gt("Perform the workflow once. Password values are redacted.")
-                    : gt(
-                        "{count, plural, one {{count} step captured} other {{count} steps captured}}",
-                        {
-                          count: props.recording.stepCount,
-                        },
-                      )}
+                    ? gt`Perform the workflow once. Password values are redacted.`
+                    : gt`${plural({ count: props.recording.stepCount }, { one: part`${{ count: props.recording.stepCount }} step captured`, other: part`${{ count: props.recording.stepCount }} steps captured` })}`}
                 </p>
                 <div className="mt-3">
                   <Button
@@ -305,12 +300,7 @@ export function BotBrowserTab(props: BotBrowserTabProps) {
             <div className="rounded-lg border border-border">
               <div className="border-b border-border px-3 py-2">
                 <p className="text-sm font-medium text-foreground">
-                  {gt(
-                    "{count, plural, one {{count} captured step} other {{count} captured steps}}",
-                    {
-                      count: props.recording.steps.length,
-                    },
-                  )}
+                  {gt`${plural({ count: props.recording.steps.length }, { one: part`${{ count: props.recording.steps.length }} captured step`, other: part`${{ count: props.recording.steps.length }} captured steps` })}`}
                 </p>
               </div>
               <div className="max-h-64 overflow-y-auto">
@@ -347,10 +337,10 @@ export function BotBrowserTab(props: BotBrowserTabProps) {
                 <T>Playbook title</T>
               </Label>
               <Input
-                aria-label={gt("Playbook title")}
+                aria-label={gt`Playbook title`}
                 id="bot-show-me-playbook-title"
                 onChange={(event) => setTitleDraft({ reviewKey, value: event.target.value })}
-                placeholder={gt("Name this workflow")}
+                placeholder={gt`Name this workflow`}
                 value={playbookTitle}
               />
             </div>

@@ -4,7 +4,7 @@ import type {
   ScheduledTaskSchedule,
   ScheduledTaskUpsertSchedule,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, part, plural, type Msg } from "gt-react";
 import { Clock3, Play, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 
@@ -51,18 +51,18 @@ export interface BotSchedulesTabProps {
 
 type TriggerMode = "interval" | "fixed_time" | "once" | "webhook";
 
-const TRIGGER_MODE_LABELS: Record<TriggerMode, string> = {
+const TRIGGER_MODE_LABELS: Record<TriggerMode, string | Msg> = {
   interval: msg("Interval"),
   fixed_time: msg("Fixed time"),
-  once: msg("Once", { $context: "schedule trigger type" }),
+  once: msg({ context: "schedule trigger type" })`Once`,
   webhook: msg("Webhook"),
 };
 
-const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string> = {
+const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string | Msg> = {
   never: msg("Never run"),
-  running: msg("Running", { $context: "scheduled task run status" }),
+  running: msg({ context: "scheduled task run status" })`Running`,
   succeeded: msg("Succeeded"),
-  failed: msg("Failed", { $context: "scheduled task run status" }),
+  failed: msg({ context: "scheduled task run status" })`Failed`,
 };
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -111,22 +111,22 @@ export function botScheduleLabel(
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {
-    return resolve(msg("Once, {time}", { time: formatDateTime(schedule.runAt, locale) }));
+    return resolve(msg`Once, ${{ time: formatDateTime(schedule.runAt, locale) }}`);
   }
   if (schedule.type === "interval") {
     const minutes = schedule.everyMs / 60_000;
     return Number.isInteger(minutes)
-      ? resolve(msg("Every {minutes} min", { minutes }))
-      : resolve(msg("Every {seconds} sec", { seconds: Math.round(schedule.everyMs / 1000) }));
+      ? resolve(msg`Every ${{ minutes }} min`)
+      : resolve(msg`Every ${{ seconds: Math.round(schedule.everyMs / 1000) }} sec`);
   }
   const time = formatTimeOfDay(schedule.timeOfDay, locale);
   const weekdays = schedule.weekdays ?? [];
-  if (weekdays.length === 0) return resolve(msg("Daily at {time}", { time }));
+  if (weekdays.length === 0) return resolve(msg`Daily at ${{ time }}`);
   if (weekdays.length === 5 && weekdays.every((day) => day >= 1 && day <= 5)) {
-    return resolve(msg("Weekdays at {time}", { time }));
+    return resolve(msg`Weekdays at ${{ time }}`);
   }
   const days = weekdays.map((day) => weekdayShortLabel(day, locale)).join(", ");
-  return resolve(msg("{days} at {time}", { days, time }));
+  return resolve(msg`${{ days }} at ${{ time }}`);
 }
 
 function errorMessage(error: unknown): string {
@@ -278,24 +278,16 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                     <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>{botScheduleLabel(task.schedule, locale, messages)}</span>
                       <span>
-                        {gt("Runs in: {mode}", {
-                          mode: messages(BOT_RUNTIME_MODE_LABELS[task.runtimeMode]),
-                        })}
+                        {gt`Runs in: ${{ mode: messages(BOT_RUNTIME_MODE_LABELS[task.runtimeMode]) }}`}
                       </span>
                       {task.nextRunAt ? (
-                        <span>
-                          {gt("Next: {time}", { time: formatDateTime(task.nextRunAt, locale) })}
-                        </span>
+                        <span>{gt`Next: ${{ time: formatDateTime(task.nextRunAt, locale) }}`}</span>
                       ) : null}
                       {task.lastRunAt ? (
-                        <span>
-                          {gt("Last: {time}", { time: formatDateTime(task.lastRunAt, locale) })}
-                        </span>
+                        <span>{gt`Last: ${{ time: formatDateTime(task.lastRunAt, locale) }}`}</span>
                       ) : null}
                       <span>
-                        {gt("{count, plural, one {{count} run} other {{count} runs}}", {
-                          count: task.runCount,
-                        })}
+                        {gt`${plural({ count: task.runCount }, { one: part`${{ count: task.runCount }} run`, other: part`${{ count: task.runCount }} runs` })}`}
                       </span>
                     </div>
                     {task.lastRunError ? (
@@ -303,7 +295,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                     ) : null}
                   </div>
                   <Switch
-                    aria-label={gt("Enable {title}", { title: task.title })}
+                    aria-label={gt`Enable ${{ title: task.title }}`}
                     checked={task.enabled}
                     onCheckedChange={(checked) =>
                       void props.onToggleSchedule?.(task.id, Boolean(checked))
@@ -321,7 +313,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                     <T>Run now</T>
                   </Button>
                   <Button
-                    aria-label={gt("Delete {title}", { title: task.title })}
+                    aria-label={gt`Delete ${{ title: task.title }}`}
                     disabled={!props.onDeleteSchedule}
                     onClick={() => void props.onDeleteSchedule?.(task.id)}
                     size="icon-xs"
@@ -355,7 +347,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
 
         {props.prefillPlaybook ? (
           <div className="mt-3 rounded-lg border border-info/32 bg-info/8 px-3 py-2 text-sm text-info-foreground">
-            {gt("Pre-filled from playbook: {title}", { title: props.prefillPlaybook.title })}
+            {gt`Pre-filled from playbook: ${{ title: props.prefillPlaybook.title }}`}
           </div>
         ) : null}
 
@@ -365,10 +357,10 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
               <T>Title</T>
             </Label>
             <Input
-              aria-label={gt("Schedule title")}
+              aria-label={gt`Schedule title`}
               id="bot-schedule-title"
               onChange={(event) => setTitle(event.target.value)}
-              placeholder={gt("Morning triage")}
+              placeholder={gt`Morning triage`}
               value={title}
             />
           </div>
@@ -382,8 +374,8 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
               onValueChange={(value) => setSelectedProjectId(value)}
               value={selectedProject?.id ?? null}
             >
-              <SelectTrigger aria-label={gt("Schedule project")} id="bot-schedule-project">
-                <SelectValue placeholder={gt("Choose a project")}>
+              <SelectTrigger aria-label={gt`Schedule project`} id="bot-schedule-project">
+                <SelectValue placeholder={gt`Choose a project`}>
                   {selectedProject?.title}
                 </SelectValue>
               </SelectTrigger>
@@ -419,7 +411,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
               }}
               value={triggerMode}
             >
-              <SelectTrigger aria-label={gt("Schedule trigger")} id="bot-schedule-trigger">
+              <SelectTrigger aria-label={gt`Schedule trigger`} id="bot-schedule-trigger">
                 <SelectValue>{messages(TRIGGER_MODE_LABELS[triggerMode])}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
@@ -438,7 +430,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                 <T>Every how many minutes?</T>
               </Label>
               <Input
-                aria-label={gt("Interval in minutes")}
+                aria-label={gt`Interval in minutes`}
                 id="bot-schedule-interval"
                 min={1}
                 onChange={(event) => setIntervalMinutes(event.target.value)}
@@ -455,7 +447,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                   <T>Time of day</T>
                 </Label>
                 <Input
-                  aria-label={gt("Time of day")}
+                  aria-label={gt`Time of day`}
                   id="bot-schedule-time"
                   onChange={(event) => setTimeOfDay(event.target.value)}
                   type="time"
@@ -467,7 +459,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                   <T>Days</T>
                 </Label>
                 <ToggleGroup
-                  aria-label={gt("Days")}
+                  aria-label={gt`Days`}
                   multiple
                   onValueChange={(next) =>
                     setWeekdays(
@@ -498,7 +490,7 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
                 <T>Run at</T>
               </Label>
               <Input
-                aria-label={gt("Run at")}
+                aria-label={gt`Run at`}
                 id="bot-schedule-run-at"
                 onChange={(event) => setRunAt(event.target.value)}
                 type="datetime-local"
@@ -521,10 +513,10 @@ export function BotSchedulesTab(props: BotSchedulesTabProps) {
               <T>Prompt</T>
             </Label>
             <Textarea
-              aria-label={gt("Schedule prompt")}
+              aria-label={gt`Schedule prompt`}
               id="bot-schedule-prompt"
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder={gt("What should this bot do when the schedule runs?")}
+              placeholder={gt`What should this bot do when the schedule runs?`}
               rows={5}
               value={prompt}
             />

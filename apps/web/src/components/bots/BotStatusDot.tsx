@@ -1,33 +1,33 @@
 import type { BotActivityStatus } from "@t3tools/contracts";
-import { msg, useMessages } from "gt-react";
+import { msg, useMessages, type Msg } from "gt-react";
 
 import { cn } from "~/lib/utils";
 
 const STATUS_PRESENTATION = {
   working: {
     className: "bg-info",
-    label: msg("Working", { $context: "bot status" }),
+    label: msg({ context: "bot status" })`Working`,
   },
   needs_approval: {
     className: "bg-warning",
-    label: msg("Needs approval", { $context: "bot status" }),
+    label: msg({ context: "bot status" })`Needs approval`,
   },
   needs_input: {
     className: "bg-warning",
-    label: msg("Needs input", { $context: "bot status" }),
+    label: msg({ context: "bot status" })`Needs input`,
   },
   error: {
     className: "bg-error",
-    label: msg("Error", { $context: "bot status" }),
+    label: msg({ context: "bot status" })`Error`,
   },
   idle: {
     className: "bg-muted-foreground",
-    label: msg("Idle", { $context: "bot status" }),
+    label: msg({ context: "bot status" })`Idle`,
   },
-} as const satisfies Record<BotActivityStatus, { className: string; label: string }>;
+} as const satisfies Record<BotActivityStatus, { className: string; label: string | Msg }>;
 
 /** The bot status in words; resolve it with `useMessages()`. */
-export function botActivityLabel(status: BotActivityStatus): string {
+export function botActivityLabel(status: BotActivityStatus): string | Msg {
   return STATUS_PRESENTATION[status].label;
 }
 

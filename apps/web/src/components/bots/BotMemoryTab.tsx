@@ -1,5 +1,5 @@
 import type { BotMemoryFile, BotMemoryFileKind } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { CircleAlert, FileText, Plus, Save } from "lucide-react";
 import { useState } from "react";
 
@@ -25,11 +25,11 @@ export interface BotMemoryTabProps {
   readonly onRestoreIdentity?: (() => BotWorkspaceActionResult) | undefined;
 }
 
-const FILE_KIND_LABELS: Record<BotMemoryFileKind, string> = {
-  identity: msg("Role", { $context: "bot memory file kind" }),
-  memory: msg("Memory", { $context: "bot memory file kind" }),
-  topic: msg("Topic", { $context: "bot memory file kind" }),
-  playbook: msg("Playbook", { $context: "bot memory file kind" }),
+const FILE_KIND_LABELS: Record<BotMemoryFileKind, string | Msg> = {
+  identity: msg({ context: "bot memory file kind" })`Role`,
+  memory: msg({ context: "bot memory file kind" })`Memory`,
+  topic: msg({ context: "bot memory file kind" })`Topic`,
+  playbook: msg({ context: "bot memory file kind" })`Playbook`,
 };
 
 function fileSortRank(file: BotMemoryFile): number {
@@ -241,7 +241,7 @@ export function BotMemoryTab(props: BotMemoryTabProps) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold text-foreground">
-              {editorPath ?? gt("No file selected")}
+              {editorPath ?? gt`No file selected`}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
               <T>Markdown in this bot's memory folder.</T>
@@ -260,7 +260,7 @@ export function BotMemoryTab(props: BotMemoryTabProps) {
         ) : (
           <div className="mt-3 space-y-3">
             <Textarea
-              aria-label={gt("Memory file editor")}
+              aria-label={gt`Memory file editor`}
               onChange={(event) =>
                 setDrafts((current) => ({ ...current, [editorPath]: event.target.value }))
               }
@@ -270,8 +270,8 @@ export function BotMemoryTab(props: BotMemoryTabProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 text-xs text-muted-foreground">
                 {editorFile
-                  ? gt("Version {hash}", { hash: editorFile.sha256.slice(0, 8) })
-                  : gt("Not saved yet")}
+                  ? gt`Version ${{ hash: editorFile.sha256.slice(0, 8) }}`
+                  : gt`Not saved yet`}
               </p>
               <Button
                 disabled={!dirty || savingPath === editorPath || !props.onSaveFile}
@@ -293,10 +293,10 @@ export function BotMemoryTab(props: BotMemoryTabProps) {
           </Label>
           <div className="flex gap-2">
             <Input
-              aria-label={gt("Note name")}
+              aria-label={gt`Note name`}
               id="bot-memory-topic-name"
               onChange={(event) => setTopicName(event.target.value)}
-              placeholder={gt("research-notes")}
+              placeholder={gt`research-notes`}
               value={topicName}
             />
             <Button

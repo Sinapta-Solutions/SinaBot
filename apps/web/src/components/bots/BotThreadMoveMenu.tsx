@@ -59,12 +59,11 @@ export function useMoveThreadToBot() {
         ? { threadId, toBotId: target.id }
         : { threadId, toBotId: target.id, toBotEnvironmentId: target.environmentId };
     unwrapBotCommandResult(moveThread(environmentId, input)).then(
-      () =>
-        toastManager.add({ type: "success", title: gt("Moved to {bot}", { bot: target.name }) }),
+      () => toastManager.add({ type: "success", title: gt`Moved to ${{ bot: target.name }}` }),
       (error: unknown) =>
         toastManager.add({
           type: "error",
-          title: gt("Could not move the thread"),
+          title: gt`Could not move the thread`,
           description: error instanceof Error ? error.message : String(error),
         }),
     );
@@ -96,7 +95,7 @@ export function BotThreadMoveMenu(props: {
       <Menu>
         <MenuTrigger
           render={
-            <Button aria-label={gt("Thread actions")} size="icon-xs" variant="ghost">
+            <Button aria-label={gt`Thread actions`} size="icon-xs" variant="ghost">
               <MoreHorizontal aria-hidden />
             </Button>
           }
@@ -104,7 +103,7 @@ export function BotThreadMoveMenu(props: {
         <MenuPopup align="end">
           <MenuGroup>
             <MenuGroupLabel>
-              {props.owner === null ? gt("Assign to bot") : gt("Move to bot")}
+              {props.owner === null ? gt`Assign to bot` : gt`Move to bot`}
             </MenuGroupLabel>
             {targets.map((target) => (
               <MenuItem

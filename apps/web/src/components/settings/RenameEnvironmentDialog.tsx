@@ -57,11 +57,11 @@ function RenameEnvironmentForm({
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt("Could not rename environment"),
+        title: gt`Could not rename environment`,
         description:
           error instanceof Error
             ? (thrownErrorMessage(error, m) ?? error.message)
-            : gt("The label was not saved."),
+            : gt`The label was not saved.`,
       }),
     );
   };
@@ -104,7 +104,7 @@ function RenameEnvironmentForm({
           <T>Cancel</T>
         </DialogClose>
         <Button type="submit" disabled={!canSave}>
-          {saving ? gt("Saving…") : gt("Save")}
+          {saving ? gt`Saving…` : gt`Save`}
         </Button>
       </DialogFooter>
     </form>

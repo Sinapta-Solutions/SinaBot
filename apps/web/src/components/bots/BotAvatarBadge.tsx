@@ -1,5 +1,5 @@
 import type { BotAvatar } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 import { BotIcon } from "lucide-react";
 import { createElement } from "react";
 
@@ -16,43 +16,43 @@ export type BotAvatarSemanticColor =
 
 export const BOT_AVATAR_COLORS: ReadonlyArray<{
   readonly value: BotAvatarSemanticColor;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly className: string;
   readonly swatchClassName: string;
 }> = [
   {
     value: "accent",
-    label: msg("Accent", { $context: "bot avatar colour" }),
+    label: msg({ context: "bot avatar colour" })`Accent`,
     className: "border-primary/30 bg-primary/10 text-primary",
     swatchClassName: "bg-primary",
   },
   {
     value: "info",
-    label: msg("Blue", { $context: "bot avatar colour" }),
+    label: msg({ context: "bot avatar colour" })`Blue`,
     className: "border-info/30 bg-info/10 text-info-foreground",
     swatchClassName: "bg-info",
   },
   {
     value: "success",
-    label: msg("Green", { $context: "bot avatar colour" }),
+    label: msg({ context: "bot avatar colour" })`Green`,
     className: "border-success/30 bg-success/10 text-success-foreground",
     swatchClassName: "bg-success",
   },
   {
     value: "warning",
-    label: msg("Amber", { $context: "bot avatar colour" }),
+    label: msg({ context: "bot avatar colour" })`Amber`,
     className: "border-warning/30 bg-warning-surface text-warning-foreground",
     swatchClassName: "bg-warning",
   },
   {
     value: "error",
-    label: msg("Red", { $context: "bot avatar colour" }),
+    label: msg({ context: "bot avatar colour" })`Red`,
     className: "border-error/30 bg-error-surface text-error-foreground",
     swatchClassName: "bg-error",
   },
   {
     value: "neutral",
-    label: msg("Neutral", { $context: "bot avatar colour" }),
+    label: msg({ context: "bot avatar colour" })`Neutral`,
     className: "border-border bg-secondary text-secondary-foreground",
     swatchClassName: "bg-muted-foreground",
   },

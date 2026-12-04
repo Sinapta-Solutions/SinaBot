@@ -1,7 +1,7 @@
 import { isR3UpdateBusy, R3UpdateView } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 import * as Schema from "effect/Schema";
-import { useGT } from "gt-react";
+import { useGT, part, plural } from "gt-react";
 import { ArrowUpCircleIcon, ChevronRightIcon } from "lucide-react";
 
 import { IS_R3_CODE } from "../../branding";
@@ -94,32 +94,29 @@ function R3DesktopUpdateBanner() {
   if (!release && !busy && !failed && !status?.rolledBack) return null;
 
   const title = failedToLaunch
-    ? gt("Could not start the R3 updater")
+    ? gt`Could not start the R3 updater`
     : phase === "waiting-for-idle"
-      ? gt("Waiting for R3 Code to become idle")
+      ? gt`Waiting for R3 Code to become idle`
       : phase === "restoring"
-        ? gt("Restoring R3 Code")
+        ? gt`Restoring R3 Code`
         : phase === "backing-up"
-          ? gt("Backing up R3 Code")
+          ? gt`Backing up R3 Code`
           : phase === "verifying"
-            ? gt("Verifying R3 Code")
+            ? gt`Verifying R3 Code`
             : phase === "swapping" || phase === "quitting"
-              ? gt("Installing R3 update")
+              ? gt`Installing R3 update`
               : busy && status?.dryRun
-                ? gt("Preparing R3 update")
+                ? gt`Preparing R3 update`
                 : busy
-                  ? gt("Updating R3 Code")
+                  ? gt`Updating R3 Code`
                   : status?.rolledBack
-                    ? gt("Previous R3 version restored")
+                    ? gt`Previous R3 version restored`
                     : failed
-                      ? gt("R3 update failed")
-                      : gt("R3 update available");
+                      ? gt`R3 update failed`
+                      : gt`R3 update available`;
   const detail =
     release &&
-    gt("{release} · {count, plural, one {# change} other {# changes}}", {
-      release: release.name,
-      count: release.changes,
-    });
+    gt`${{ release: release.name }} · ${plural({ count: release.changes }, { one: part`${{ count: release.changes }} change`, other: part`${{ count: release.changes }} changes` })}`;
 
   return (
     <SidebarMenu>
@@ -146,7 +143,6 @@ function R3DesktopUpdateBanner() {
                 shell={window.desktopBridge}
                 tooltip={detail ?? release.name}
                 state={{
-                  status: "disabled",
                   availableVersion: release.tag.slice(1),
                   omittedReleaseCount: 0,
                   releaseNotes: [
@@ -172,7 +168,7 @@ function R3DesktopUpdateBanner() {
             <div className="flex flex-wrap gap-2">
               {(failed || status?.rolledBack) && status?.backupPath && !busy ? (
                 <Button size="sm" variant="outline" onClick={() => void start("rollback")}>
-                  {gt("Restore previous version")}
+                  {gt`Restore previous version`}
                 </Button>
               ) : null}
             </div>
@@ -180,7 +176,7 @@ function R3DesktopUpdateBanner() {
         </Popover>
         {release && !busy ? (
           <Button variant="ghost" size="xs" onClick={() => void start("install")}>
-            {gt("Install")}
+            {gt`Install`}
           </Button>
         ) : null}
       </SidebarMenuItem>

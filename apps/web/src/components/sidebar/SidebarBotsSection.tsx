@@ -170,10 +170,7 @@ function SidebarBotAvatarButton({
   const gt = useGT();
   const m = useMessages();
   const machine = useBotMachineLabel(bot);
-  const status = gt("{name} · {status}", {
-    name: bot.name,
-    status: m(botActivityLabel(bot.activity)),
-  });
+  const status = gt`${{ name: bot.name }} · ${{ status: m(botActivityLabel(bot.activity)) }}`;
   const label = machine === null ? status : `${status} · ${machine}`;
   return (
     <SharedTooltipTrigger
@@ -252,14 +249,14 @@ function SidebarBotsSectionBody({
   const treeHasGroups = tree !== null && tree.groups.length > 0;
 
   return (
-    <section aria-label={gt("Bots")}>
+    <section aria-label={gt`Bots`}>
       <div className="group/bots-header relative mx-0.5">
         <CollapsibleSectionHeader
           {...(treeHasGroups
             ? {
                 expanded: !tree.allCollapsed,
                 onClick: () => tree.setAllCollapsed(!tree.allCollapsed),
-                "aria-label": tree.allCollapsed ? gt("Expand all bots") : gt("Collapse all bots"),
+                "aria-label": tree.allCollapsed ? gt`Expand all bots` : gt`Collapse all bots`,
               }
             : { expanded, onClick: () => setExpanded((current) => !current) })}
           data-testid="sidebar-bots-toggle"
@@ -296,14 +293,14 @@ function SidebarBotsSectionBody({
           <SharedTooltipTrigger
             render={
               <Toggle
-                aria-label={gt("Bot mode")}
+                aria-label={gt`Bot mode`}
                 pressed={botMode}
                 size="xs"
                 variant="ghost"
                 onPressedChange={onToggleBotMode}
               />
             }
-            label={botMode ? gt("All threads") : gt("Bot mode: group threads under their bots")}
+            label={botMode ? gt`All threads` : gt`Bot mode: group threads under their bots`}
             side="bottom"
           >
             <ListTreeIcon aria-hidden className="size-3.5" />
@@ -314,11 +311,11 @@ function SidebarBotsSectionBody({
                 <Button
                   size="icon-xs"
                   variant="ghost-muted"
-                  aria-label={gt("New bot")}
+                  aria-label={gt`New bot`}
                   onClick={() => setEditorOpen(true)}
                 />
               }
-              label={gt("New bot")}
+              label={gt`New bot`}
               side="bottom"
             >
               <PlusIcon aria-hidden />

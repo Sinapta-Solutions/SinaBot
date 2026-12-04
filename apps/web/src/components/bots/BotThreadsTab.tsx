@@ -1,6 +1,6 @@
 import type { BotHandoff, BotId, BotInboxItem, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, type Msg } from "gt-react";
 import { ArrowRightLeft, AtSign, CircleCheck, CircleX, GitBranch, Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -50,12 +50,12 @@ export interface BotThreadsTabProps {
 }
 
 const HANDOFF_STATUS = {
-  pending: { variant: "warning", label: msg("Waiting", { $context: "handoff status" }) },
-  working: { variant: "info", label: msg("Working", { $context: "handoff status" }) },
-  completed: { variant: "success", label: msg("Done", { $context: "handoff status" }) },
-  failed: { variant: "error", label: msg("Failed", { $context: "handoff status" }) },
-  cancelled: { variant: "outline", label: msg("Cancelled", { $context: "handoff status" }) },
-} as const satisfies Record<BotHandoff["status"], { variant: string; label: string }>;
+  pending: { variant: "warning", label: msg({ context: "handoff status" })`Waiting` },
+  working: { variant: "info", label: msg({ context: "handoff status" })`Working` },
+  completed: { variant: "success", label: msg({ context: "handoff status" })`Done` },
+  failed: { variant: "error", label: msg({ context: "handoff status" })`Failed` },
+  cancelled: { variant: "outline", label: msg({ context: "handoff status" })`Cancelled` },
+} as const satisfies Record<BotHandoff["status"], { variant: string; label: string | Msg }>;
 
 export function formatBotThreadTime(value: string, locale: string | undefined): string {
   const time = Date.parse(value);
@@ -289,7 +289,7 @@ export function BotThreadsTab(props: BotThreadsTabProps) {
         {props.loading ? (
           <ListSkeleton />
         ) : props.managedThreads.length === 0 ? (
-          <EmptyNote>{gt("Threads this bot starts show up here.")}</EmptyNote>
+          <EmptyNote>{gt`Threads this bot starts show up here.`}</EmptyNote>
         ) : (
           <div className="space-y-2">
             {props.managedThreads.map((thread) => (
@@ -326,7 +326,7 @@ export function BotThreadsTab(props: BotThreadsTabProps) {
               value={selectedProject?.id ?? null}
             >
               <SelectTrigger id="bot-thread-project">
-                <SelectValue placeholder={gt("No projects")}>{selectedProject?.title}</SelectValue>
+                <SelectValue placeholder={gt`No projects`}>{selectedProject?.title}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
                 {props.projects.map((project) => (
@@ -351,7 +351,7 @@ export function BotThreadsTab(props: BotThreadsTabProps) {
             <Textarea
               id="bot-thread-prompt"
               onChange={(event) => setMessage(event.target.value)}
-              placeholder={gt("What should this bot work on?")}
+              placeholder={gt`What should this bot work on?`}
               rows={3}
               value={message}
             />
@@ -381,7 +381,7 @@ export function BotThreadsTab(props: BotThreadsTabProps) {
         {props.loading ? (
           <ListSkeleton />
         ) : props.handoffs.length === 0 ? (
-          <EmptyNote>{gt("Work this bot hands to other bots shows up here.")}</EmptyNote>
+          <EmptyNote>{gt`Work this bot hands to other bots shows up here.`}</EmptyNote>
         ) : (
           <div className="space-y-2">
             {props.handoffs.map((handoff) => (

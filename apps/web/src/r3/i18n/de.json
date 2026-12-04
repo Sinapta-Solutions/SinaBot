@@ -1,44 +1,13 @@
 {
-  "9e275f3c4fd36242": "Accent",
-  "a35989fa01106bc3": "Blue",
-  "e77d517be58eaf4e": "Green",
-  "c41af978f8f968fc": "Amber",
-  "5bf7581cdcd9f554": "Red",
-  "3358e8ae6714909f": "Neutral",
-  "473c182443a9bcdb": "Recorded workflow",
-  "7c3ed9eeafb4dba9": "Browser profile",
-  "0fdf5b54487f54b1": "Perform the workflow once. Password values are redacted.",
-  "95be11c714b48165": "{count, plural, one {{count} step captured} other {{count} steps captured}}",
-  "903dccc2c304afca": "{count, plural, one {{count} captured step} other {{count} captured steps}}",
-  "5a0758bf3590e843": "Playbook title",
-  "4837818bf6fede44": "Name this workflow",
   "e4782780dd5e882b": "Keep this bot's cookies, sign-ins, and browsing state separate.",
-  "490a97736c93818f": "Assigned",
+  "490a97736c93818f": "Zugewiesen",
   "52d0aad8b2121b6d": "Profile",
-  "b9e3ffb51083f8e9": "Recording",
+  "b9e3ffb51083f8e9": "Aufnahme",
   "26ebf66d1cef18d6": "Idle",
   "f456d7402f476722": "Ready to record",
   "3332d38b216c9761": "Open the bot's browser tab, then demonstrate the workflow once.",
   "351111d59e369425": "Recording in the bot's preview tab",
   "b70dd2e7530f8ef4": "Playbook title",
-  "7e23f39747816631": "Approval required",
-  "82924b95a3b2777f": "Auto",
-  "024b1791e74e4875": "Needs setup",
-  "4572aa7d1a478c47": "Clipboard API is unavailable while copying the connected app setup snippet.",
-  "8f2c0d2860e8efda": "Failed to copy the connected app setup snippet to the clipboard.",
-  "25dbbe5ff8e5d82e": "Workspace default",
-  "4da481bb5322de9e": "Could not copy setup snippet",
-  "5ccde2187bb80b42": "Paste a new key or token",
-  "ee9dba16d0958162": "Save connection",
-  "0d25770eb8667e0f": "Disconnecting…",
-  "c291bdeadbb22b96": "Disconnect",
-  "e2065bcaa501ebc3": "Assign {title}",
-  "4f2d8e58ee6ae590": "Preferred model",
-  "15ca2d6e518cfe96": "Runtime mode",
-  "26068988b5265f22": "Remove skill {name}",
-  "2cb4642422c935c3": "Skill name",
-  "7fd75d26da73fc51": "code-review",
-  "146afff96c55608a": "Grant {name} to this bot",
   "9e6f1e048849cf92": "No projects are available on this machine.",
   "4ebad3a0708124a9": "Skills",
   "ca0d1499b1d9b061": "No skills assigned.",
@@ -48,7 +17,7 @@
   "f9a9d9deffa42f28": "No connected apps found",
   "7c329315cfe2e936": "Configured app connectors and discovered MCP servers will appear here.",
   "10c5e40bd39c22c3": "Granted to this bot",
-  "a72ad01a6ab0217a": "Not granted",
+  "a72ad01a6ab0217a": "Nicht gewährt",
   "143cde2e0b8d2e7c": "Setup",
   "fb675cccbaf4983f": "Required environment",
   "d41fb4f680e02d8d": "required",
@@ -62,64 +31,20 @@
   "18043a2cb2a332fd": "Header",
   "ec0af586aebee942": "from",
   "0dbcc5b49d54368f": "Open setup docs",
-  "a4cf769066d92ccd": "Custom",
-  "5401d24716272542": "Identity",
-  "412b3c1176c26bc3": "How this bot appears in your sidebar and workspaces.",
-  "f850801e40256cb1": "Handle",
-  "0d8ec488aebc1ac7": "Role title",
-  "3dbf49190de34d82": "Repository engineer",
-  "9e318e60d14da307": "What this bot owns",
-  "ee4d8306e762d9c6": "Avatar type",
-  "19a90f8d264b7b70": "Avatar color",
-  "9476182f26a5263b": "Avatar icon",
-  "5a33bdf2e936c70e": "Avatar emoji",
-  "1015e6f57e900836": "Letters",
-  "20d23fd8d812a200": "Unset, this bot runs on the default model for bots, set in Settings. A change applies from the bot's next turn.",
-  "8f73353896db17fb": "No dedicated profile",
   "16ffdfec60df751d": "Create bot",
   "6d0ff14d60e84032": "Edit bot",
   "ed2c34b499467be1": "Lowercase letters, numbers, hyphens, and underscores.",
   "9d110fa1465c7b03": "Assigned projects",
   "1fa7e185a8fa2f6c": "No projects are available yet.",
   "d5d8111ee7fb3fc4": "No dedicated profile",
-  "e5c60650de892f84": "The handoff could not be sent.",
-  "30dd7ea55355094b": "Search bots",
   "070752a4a46ec04c": "Hand off to another bot",
   "7a04eb4c480b848d": "No bots match your search.",
-  "2e27a86ad1eb2959": "Bot action required",
   "543cf97e8de3fac4": "Action required",
-  "8d96448acfe571b5": "No file selected",
-  "3e4d294e52576a3d": "Memory file editor",
-  "12e2fd3b082f0730": "research-notes",
   "92c58b5c7f289b45": "Memory files",
   "e09a36ef3ffd9115": "Unsaved",
-  "9e20558b587ef9a8": "Using {source}: {model}",
-  "f3451a89b47d7dc4": "{source} is {model}",
-  "769b957cf52f70c9": "Bots default",
-  "009ccf6ec33d6ecb": "Use default",
-  "d035f262d6b3e002": "Default bot model not saved",
-  "d1662ac1c28df58e": "Check the connection to this environment and try again.",
-  "5a3be43faff7bb9e": "Use workspace default",
-  "7e7041e985404c8f": "Playbook description",
-  "a2fa745276c8caa2": "New playbook title",
   "e489c2c5187f2279": "Saved playbooks",
   "3ac8ed47fe50bd34": "Title",
   "d769a940bfce4789": "New playbook",
-  "1f6a42a06aae3535": "Fixed time",
-  "6910708876773115": "Once",
-  "ae664bfd908f2ea5": "Webhook",
-  "a9755b82baae6a35": "Next: {time}",
-  "54f0245f4082ef00": "Last: {time}",
-  "e9c73afe0ad20f5f": "{count, plural, one {{count} run} other {{count} runs}}",
-  "2a3110ac2305cb62": "Pre-filled from playbook: {title}",
-  "7a8e7744d6691173": "Schedule title",
-  "f86cd2eaf4b73fc2": "Morning triage",
-  "c7732a1f1670979a": "Schedule trigger",
-  "0fff18a262cb9718": "Interval in minutes",
-  "4b32a8cc19fb6b3a": "Time of day",
-  "76ed8db43b34a910": "Run at",
-  "07547d768d5a7a6d": "Schedule prompt",
-  "9710b0e25d88d65e": "What should this bot do when the schedule runs?",
   "e8020e194fef6c8c": "Webhook",
   "c234d82c744dd01f": "Playbook",
   "eee48a76a4db9371": "Trigger",
@@ -127,71 +52,19 @@
   "318f689ef551fbe5": "Time of day",
   "f63010cec124d37a": "A signed webhook endpoint is created by the host integration. The prompt can use request placeholders.",
   "3c6e7b02cb4c62de": "Prompt",
-  "a9259586993dea80": "Creating…",
+  "a9259586993dea80": "Wird erstellt…",
   "5c788c667e1732bc": "Create schedule",
-  "0e93488e97cc688d": "Working",
-  "c3640990fb3fc67a": "Needs approval",
-  "9ed35a86141dbd56": "Needs input",
-  "6a0f89f644669d7d": "Error",
-  "a992dfb23bc8b47e": "Idle",
   "f102a0c98355596c": "Handoffs",
-  "4c751aeefa2aea0f": "Handoff sent",
-  "e6e7eea674f92fc3": "@{handle} will report back to this bot's inbox.",
-  "29816d98e8be9864": "Could not update bot",
-  "04e194a2fc562aec": "Archive @{handle}?\nThis bot will stop receiving new work. Its threads and memory stay available.",
-  "a044a0346d43f972": "Could not archive bot",
-  "57dfa1b4a9f64a8a": "Could not run playbook",
-  "9c3ca4fc1af2a433": "Could not update the schedule",
-  "9406efd25ecc0869": "Could not run the schedule",
-  "7a7e2cd0ec15ceea": "Could not delete the schedule",
-  "da086fd888fdfb7e": "Bot actions",
-  "8fbe5db5d013251d": "Manage {name}",
   "a8cef6511a79e54a": "This server does not support bots.",
   "9f90d63bcad3e2a7": "Manage",
   "e96559314a34fab7": "Archive bot",
-  "e5d2246b43bc9bfd": "Willkommen bei {app}",
-  "749003cddf89a55f": "Warten, bis R3 Code inaktiv ist",
-  "fef1de8d3048c4c5": "R3 Code wird wiederhergestellt",
-  "e8cd4361fcddc6d9": "R3 Code wird gesichert",
-  "dfd79b0642c7e65f": "R3 Code wird überprüft",
-  "f0f5eb134e079481": "R3-Update wird installiert",
-  "5d0eb67134fede64": "R3-Update wird vorbereitet",
-  "637584348b25cd11": "R3 Code wird aktualisiert",
-  "6426d400e18ea4d1": "Vorherige R3-Version wiederhergestellt",
-  "235dd6ec1ce6d4b6": "R3-Update fehlgeschlagen",
-  "42d9acfcc72e5a6a": "R3-Update verfügbar",
-  "bb3abfc8b0e0b8b3": "{release} · {count, plural, one {# Änderung} other {# Änderungen}}",
-  "d0e4dbf028a71aa1": "Der R3-Updater konnte nicht gestartet werden",
-  "5e0e2614707c1580": "Vorherige Version wiederherstellen",
-  "085f3d64c434cafd": "Bots",
-  "94bd5ab8a5b98247": "Fork notice",
-  "c1bcf5a61b615de6": "Unofficial fork based on T3 Code source code.",
   "3fbbdd5cea3d7719": "Any bot without its own preferred model runs on this model and effort. Unset, bots use the workspace default model.",
-  "66f56291dc4bc3ee": "Default model for bots",
-  "d67a9f25ae9d80d8": "bot model effort reasoning automation agent default",
-  "ff2577f332bdce4c": "Collapse {bot}",
-  "fc3e4c50e72d6e8c": "Expand {bot}",
-  "98640121e96e9c80": "{name} · {status}",
   "b6363a52eb8619d8": "Bots",
-  "4416126c7c13e152": "R3 Code home",
-  "fbc52e48bd9a1d79": "Bots zum Erwähnen",
-  "8d2e12343e29bc1a": "Erwähnungsvorschläge",
-  "2feeb8fa9b897643": "Bot-Designer",
-  "279e6efcc2d50aad": "Entwirft Bots und prüft die Bot-Flotte auf Schwierigkeiten und unnötigen Aufwand.",
-  "64bbf3c9fe716fb5": "Eigener Bot",
   "783c7631246aa434": "Hatch kann Bots erstellen und richtet im ersten Gespräch zwei Flottenchecks ein, die Änderungen vorschlagen.",
   "a7d8d406283f9c35": "Darf Bots erstellen",
   "7c8fd7821657ab3c": "Erlaubt diesem Bot, Bots zu erstellen und die von ihm erstellten Bots zu bearbeiten.",
-  "31a45fde72cda1a1": "Erstellt von {source}",
-  "185f05d8be7cb818": "Bot mode",
-  "6e99aca7c62bd0b4": "Bot mode: group threads under their bots",
-  "e430a19d2a330c23": "New bot",
   "b0373c77e6e359c6": "A bot needs you",
   "15803be23a4fc975": "New bot",
-  "bdb8cd74150d5dc2": "Click",
-  "ccdb58ea5eb36864": "Type",
-  "f45e36e14b1fb1a8": "Submit",
-  "00d771b2b71cf841": "Go to",
   "a87212dee280b4c9": "None",
   "a5436e985e7b49f7": "Open browser tab",
   "bd6435f543a82121": "New profile for this bot",
@@ -199,99 +72,45 @@
   "bc315f479dd23fc9": "Show me",
   "8e941f27cb2422de": "Do a task once in the browser and save it as a playbook.",
   "2a08f003cdfb63e9": "Start recording",
-  "534eea2e34716d76": "Stop recording",
+  "534eea2e34716d76": "Aufnahme stoppen",
   "632511dbaf5301c4": "Save as playbook",
-  "331c21b386ec1f4e": "Read-only",
-  "12682bd97ae455e1": "Read and write",
-  "50cef118dc5cf054": "Copy setup snippet",
-  "46dd1c4eaaa202a0": "Open settings",
+  "46dd1c4eaaa202a0": "Einstellungen öffnen",
   "41dd69b86a61ea34": "MCP endpoint URL",
   "78f194eafe859269": "API key or token",
   "220d1adedfae2620": "Stored in the server's secret store and never shown again.",
-  "3a16e63273d7d383": "Projects",
+  "3a16e63273d7d383": "Projekte",
   "67f2c4f829d97ce3": "Where this bot can work. With none chosen, it can work in any project.",
   "c3b839c6241d1acd": "Used for the work this bot starts.",
   "486de1aba91b486d": "Names for reference only. R3 Code does not load these skills for the bot; put anything it must follow in its role or a playbook.",
-  "043fa143bd2f66c4": "Repo engineer",
-  "edfc2bf2933e8a85": "QA tester",
-  "eca8c6f54885e252": "Inbox assistant",
-  "c297fcd56fd7fa29": "Could not create a browser profile. Remove one in Settings.",
-  "8f992c4f39ab6a06": "Enter a name, a valid handle and an avatar.",
-  "4cb2717cc9fcad09": "The bot could not be saved.",
-  "341a91c8fbfb9617": "Template",
-  "7a614de3775b0581": "Role",
-  "4014dda376e05056": "Instructions this bot follows in every thread.",
-  "d951fe94dcf0553f": "Access",
-  "29355747124da161": "The projects, model, browser and apps this bot can use.",
-  "071e07f71b33434b": "New profile for this bot",
   "2d4f437e379f082d": "A teammate with its own role, memory, projects and tools.",
   "188cdcdb190fe686": "Needs setup",
-  "b0f71287ebbeaf4b": "Give a task to another bot. It reports back to {botName} when it's done.",
-  "c8c05a9816203fb5": "@{handle} gets this task.",
-  "a0d7f50243d3eede": "Choose the bot that gets this task.",
-  "187d85088ae5f3e2": "What you need done, and what to report back.",
-  "1826197080be3345": "Hand off",
   "4eb9f15722252eaf": "Bot",
   "fd7ec0819b7570e9": "Task",
   "e1cc70932c5f74f1": "This bot's chat is still opening. Try again in a moment.",
-  "38fd9f87a6994679": "Role",
-  "ae3e8f504d76f438": "Memory",
-  "6d1245f0d5b0586b": "Topic",
-  "b377e4252eecc72c": "Playbook",
-  "d8918e1ce43cb9d7": "Version {hash}",
-  "d46feef64e0e4340": "Not saved yet",
-  "b990f553778000c2": "Note name",
   "a9e4faa752fb4056": "IDENTITY.md was changed outside R3 Code",
   "a26ba5fd426195ea": "Use the file as this bot's role, or restore the role it had.",
   "520f0ed8089e7474": "Use file",
   "4fc630d6b2bf647f": "Restore",
-  "e2fffa591a936190": "Could not save",
+  "e2fffa591a936190": "Speichern fehlgeschlagen",
   "05bb8f3639291b05": "What this bot remembers between threads shows up here.",
   "1f18f6b0f1974df3": "Markdown in this bot's memory folder.",
   "eb1aff4426e5f84b": "Choose a file above, or add a note below.",
   "e807fee27e5cd426": "New note",
   "aa885651eadc5c09": "Saved as topics/name.md.",
-  "d0cab0c35d364fee": "What this playbook does",
-  "54d50e01bd72087b": "Playbook steps",
-  "ff593aae285a374c": "Weekly project review",
   "e1a06e5f91eafb38": "Steps this bot can repeat. Write one below, or record one in the Browser tab.",
   "4f730f6e0f077117": "Steps",
-  "897aaab2b11dfc88": "Schedule project",
   "650f79d2ed2d4b82": "Schedules",
   "361c3103f55de7ca": "Work this bot runs on a timer or webhook shows up here.",
   "1a8f8a9877d66425": "New schedule",
   "8f605eb9cf605ca6": "Run this bot on an interval, at a set time, once, or from a webhook.",
   "464af5be2a653573": "Add a project first.",
   "54647842ef3697a1": "None chosen means every day.",
-  "a068dd5e8f8b95a4": "Waiting",
-  "3986ca4f86667c7d": "Working",
-  "0c0935936abbee77": "Done",
-  "83e2810342b67273": "Failed",
-  "f1fced1cddc5997c": "Cancelled",
-  "8dc77210a87ba032": "Threads this bot starts show up here.",
-  "3230476a9da75354": "No projects",
-  "d9e4f35084ea0c68": "What should this bot work on?",
-  "18e25d962eff36de": "Work this bot hands to other bots shows up here.",
   "6aae8ca25ebd3c77": "Updates",
   "7de6cc7b1fe0d9e6": "Threads",
-  "aed763efb0a6d555": "New thread",
+  "aed763efb0a6d555": "Neuer Thread",
   "f5664413583eda74": "Start work for this bot in one of its projects.",
   "ff6c392262a3629b": "Start thread",
-  "189f541cd9c2232e": "Threads",
-  "1b651376ef208ff8": "Memory",
-  "8e48cf8abb33c14d": "Browser",
-  "1aee2dffa24b5cd0": "Playbooks",
-  "373e0f0417fc36b1": "Schedules",
-  "0e3ec00492ad4943": "Apps",
-  "3df9c49976cb55bf": "Sections",
   "46003042f0294619": "Some of this bot's details could not be loaded.",
-  "d85d0dad6fe9a302": "The bot's main thread is not ready.",
-  "be8a0b762923527f": "Choose an active bot to hand off to.",
-  "1a929f7f03f5f039": "Could not respond",
-  "73a66bc4cffae3bc": "Could not open the browser",
-  "62b799dc5fba8404": "Could not start recording",
-  "80fe6810685e0469": "Could not stop recording",
-  "0a3e09231d44f55d": "Choose a model for this bot, or a default model for bots in Settings.",
   "a19f406d70f01f93": "Loading bot…",
   "7e608b957bd3f0c9": "Bots could not be loaded",
   "f4bf89ed2fa788be": "Bot not found",
@@ -300,30 +119,422 @@
   "e6c8fb328887bbce": "Edit bot…",
   "cd42c8daba077ef2": "Could not open this bot's chat",
   "e92d604fd8225fdf": "Opening this bot's chat…",
-  "ae4ee49c01c45edf": "Bot",
-  "8fdfa9d05f077a5e": "Bot, {name}",
   "32ef652de613dbd4": "Browser profile",
-  "52c1691ec2e2384e": "Bot settings are still loading. Try again in a moment.",
   "36bfe351df8e3ac3": "Der Anbieterprozess ist beendet. Öffne den Thread, um ihn zu unterbrechen oder neu zu starten.",
   "ea64e3280d1052b1": "Andere Threads",
-  "61ca6bea72000f9b": "Verschoben zu {bot}",
-  "73d9e876321196c0": "Thread konnte nicht verschoben werden",
-  "0c361770fe512f2c": "Thread-Aktionen",
-  "66accad0c5e8ac8c": "Zu Bot verschieben",
-  "086ae167541c3496": "Einem Bot zuweisen",
-  "15751a8b427533d2": "Läuft in: {mode}",
-  "ba74ff98a0c870fd": "Neue Threads und Routinen dieses Bots nutzen diesen Modus. Bestehende Routinen behalten ihren eigenen.",
-  "dd8f2e8000738922": "Zugriff ändern",
-  "63739f23d55fa6a9": "Wird verschoben…",
-  "073d12445bafce07": "Verschieben",
   "13cbedf16ef5992f": "Auf einen anderen Rechner verschieben",
   "182619f8b7a00ed8": "Der Thread geht dort mit seinem Verlauf und Branch weiter. Hier ist er danach schreibgeschützt.",
   "3e2048b5571ea514": "Dieser Rechner ist mit keinem anderen Rechner verknüpft.",
   "cc9df3894c9190e7": "Nicht committete Änderungen mitnehmen",
   "cadf92bbb4538651": "Sie landen in einem WIP-Commit, der auf einen transfer/-Branch gepusht wird.",
-  "fb981eddd9b38f86": "Auf Rechner verschieben…",
-  "504fe1de39dfc617": "Alle Bots aufklappen",
-  "3c791a82d053f16c": "Alle Bots zuklappen",
-  "502a68c7e195a2e8": "Beantwortet · erneut gefragt ({count})",
-  "5cba2c5bf39f6de2": "Alle Threads"
+  "60a26b8e7f8264ea": "Akzent",
+  "9a3f9105333ffa6a": "Blau",
+  "a5d30ef51774a768": "Grün",
+  "9b46bfce8a74dd3c": "Bernstein",
+  "59536aaab066c3ae": "Rot",
+  "a0ec6c6a94f24a59": "Neutral",
+  "375feb75009a85c5": "Klick",
+  "51484173eb8078b8": "Typ",
+  "efc8190c7b687a30": "Senden",
+  "971481c9533515c9": "Go to",
+  "a5e2e8ea4a9b3707": "Recorded workflow",
+  "2eb846cf56bffaac": "Browser profile",
+  "a7adf7f2ac66f765": "Perform the workflow once. Password values are redacted.",
+  "05dc0470b74868db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " step captured"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " steps captured"
+        ]
+      }
+    ]
+  ],
+  "704b4cd7a50bca29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " captured step"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " captured steps"
+        ]
+      }
+    ]
+  ],
+  "031f83e861afbfd7": "Playbook title",
+  "17fc89253d2775cc": "Name this workflow",
+  "d882534a4bae8f80": "Needs setup",
+  "966f9326160d5e0f": "Schreibgeschützt",
+  "84cc90d8fdc171fd": "Read and write",
+  "1794565b0677e163": "Clipboard API is unavailable while copying the connected app setup snippet.",
+  "b64eb8d97fe68431": "Failed to copy the connected app setup snippet to the clipboard.",
+  "e06384916660c52b": "Could not copy setup snippet",
+  "9dadf941dfad6b6c": "Copy setup snippet",
+  "df300587bd31554a": "Paste a new key or token",
+  "9b7126e322449857": "Save connection",
+  "66e97c4ae088374e": "Disconnecting…",
+  "c692c133fd042255": "Trennen",
+  "375f5f5f772eafb3": [
+    "Assign ",
+    [
+      "title"
+    ]
+  ],
+  "b625d0f5e03926dd": [
+    "Remove skill ",
+    [
+      "name"
+    ]
+  ],
+  "9caed881c8b20a6f": "Skill name",
+  "627024a3a9a3e20b": "code-review",
+  "ba1cd4f5d2d69010": [
+    "Grant ",
+    [
+      "name"
+    ],
+    " to this bot"
+  ],
+  "78a489375a6cab8b": "Repo engineer",
+  "91ff70341683e37a": "QA tester",
+  "2cca9f085758b53d": "Inbox assistant",
+  "6664d7a0697d783e": "Benutzerdefiniert",
+  "fb6fa8ab08eee9bd": "Bot-Designer",
+  "0f9badee252bfd31": "Entwirft Bots und prüft die Bot-Flotte auf Schwierigkeiten und unnötigen Aufwand.",
+  "c19339caae7777a4": "Could not create a browser profile. Remove one in Settings.",
+  "8e15947b221d0b38": "Enter a name, a valid handle and an avatar.",
+  "2d58316c6b29f739": "The bot could not be saved.",
+  "c25ffb1bfcdc3a1b": "Template",
+  "e73c0bbaf30d278c": "Eigener Bot",
+  "e408c57aea8cdeb9": "Identität",
+  "cd4311a2ecb72487": "How this bot appears in your sidebar and workspaces.",
+  "cd0f7275b0c275db": "Handle",
+  "092318a0daa55865": "Role title",
+  "f2529a80ef0c67ed": "Repository engineer",
+  "da2f06e847a6f684": "What this bot owns",
+  "fbed9afcbdfa5d51": "Avatar type",
+  "0f04528ca014063c": "Avatar color",
+  "766723cd0b000a5e": "Avatar icon",
+  "31b20c6ba9c9e5d9": "Avatar emoji",
+  "aa0df4eab06f5182": "Buchstaben",
+  "ba8341d11497781a": "Role",
+  "aed08ec118cc493b": "Instructions this bot follows in every thread.",
+  "0010f5e691c73936": "Zugriff",
+  "cda0504a2f75e503": "The projects, model, browser and apps this bot can use.",
+  "5e74dc123274d78e": "Preferred model",
+  "0ffe5088a3f8ec14": "Unset, this bot runs on the default model for bots, set in Settings. A change applies from the bot's next turn.",
+  "83a68f8910fd3f76": "Runtime mode",
+  "e059faf205935530": "Workspace default",
+  "356524366425d228": "Neue Threads und Routinen dieses Bots nutzen diesen Modus. Bestehende Routinen behalten ihren eigenen.",
+  "7604486e284e4674": "New profile for this bot",
+  "7da1bf3e1c92e36b": "No dedicated profile",
+  "08d152b6ed006540": "The handoff could not be sent.",
+  "53936ee5e330025c": [
+    "Give a task to another bot. It reports back to ",
+    [
+      "botName"
+    ],
+    " when it's done."
+  ],
+  "698df94cfb830a1c": "Search bots",
+  "5a3f0c4b8f37435e": [
+    "@",
+    [
+      "handle"
+    ],
+    " gets this task."
+  ],
+  "bf35f50be2c428e7": "Choose the bot that gets this task.",
+  "b29998ac7b807f53": "What you need done, and what to report back.",
+  "9ef7fc9ce17c3a92": "Hand off",
+  "a254ab607f54ec0a": [
+    "Beantwortet · erneut gefragt (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "8607d746513d222f": "Bot action required",
+  "c0dcaa515475bb44": "Role",
+  "78f6ad49078b8951": "Arbeitsspeicher",
+  "dc58ddda86f63978": "Topic",
+  "8c1149634654fa12": "Playbook",
+  "b5e44183b0c94f99": "No file selected",
+  "409f8c2828df63ad": "Memory file editor",
+  "9d6156dc4f206cdf": [
+    "Version ",
+    [
+      "hash"
+    ]
+  ],
+  "edcc841de7bd43f5": "Not saved yet",
+  "f203039b5a224f5e": "Note name",
+  "0c397014f9c7bd38": "research-notes",
+  "a530ea726ff0db4a": [
+    "Using ",
+    [
+      "source"
+    ],
+    ": ",
+    [
+      "model"
+    ]
+  ],
+  "34fc83df19704d69": [
+    [
+      "source"
+    ],
+    " is ",
+    [
+      "model"
+    ]
+  ],
+  "9da8bd4caace9530": "Bots default",
+  "a63ce39f0f68b9fc": "Standard verwenden",
+  "3e0b70ae145c2a6b": "Default bot model not saved",
+  "8c18fd07bd45995d": "Check the connection to this environment and try again.",
+  "131d9fb1eba5c03d": "Use workspace default",
+  "8eae2a52968e2c26": "Playbook description",
+  "c8059c14ee94eda7": "What this playbook does",
+  "5e295a4d1df270bd": "Playbook steps",
+  "49f571cd1f504023": "New playbook title",
+  "9a3104e78f680ce6": "Weekly project review",
+  "fb9a87776deb6660": "Fixed time",
+  "5bea311308e03903": "Einmal",
+  "7230018479b32834": "Webhook",
+  "bc4120ac9dae21fa": [
+    "Läuft in: ",
+    [
+      "mode"
+    ]
+  ],
+  "e1491e5aac31af7e": [
+    "Next: ",
+    [
+      "time"
+    ]
+  ],
+  "5edda7757ba72718": [
+    "Last: ",
+    [
+      "time"
+    ]
+  ],
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " run"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " runs"
+        ]
+      }
+    ]
+  ],
+  "27999f2706fc7502": [
+    "Pre-filled from playbook: ",
+    [
+      "title"
+    ]
+  ],
+  "0df700b5cc452aa1": "Schedule title",
+  "ed57f5663aa63a4c": "Morning triage",
+  "6103b4b8f7946a39": "Schedule project",
+  "792a5baba5bfebff": "Schedule trigger",
+  "12f4bc5dda837bb8": "Interval in minutes",
+  "21beda4e14f1c956": "Time of day",
+  "c0cc9a2ed837134d": "Ausführen um",
+  "cc7d8d1e19018dfa": "Schedule prompt",
+  "f8094669979bc743": "What should this bot do when the schedule runs?",
+  "e6c953ad5a740c75": "Working",
+  "6502bd5e9f98efb0": "Genehmigung nötig",
+  "e7c065db728419d2": "Needs input",
+  "5c8190fed246513d": "Fehler",
+  "3c7d38dc8c476794": "Idle",
+  "4fbf2fa2d80c3de3": [
+    "Verschoben zu ",
+    [
+      "bot"
+    ]
+  ],
+  "f87d2d384e3b23b9": "Thread konnte nicht verschoben werden",
+  "48d13bc9ce37be5e": "Thread-Aktionen",
+  "f35336b6ef79f7da": "Einem Bot zuweisen",
+  "0ac4469a7b43683d": "Zu Bot verschieben",
+  "cca7859de8de96bb": "Wartet",
+  "391c7f953e691fff": "Working",
+  "ddbcdc3743f473de": "Fertig",
+  "5f40252167ea14c3": "Fehlgeschlagen",
+  "4405e7934b4cff88": "Abgebrochen",
+  "3ab571a4f0d4bee0": "Threads this bot starts show up here.",
+  "be186309bc160b94": "No projects",
+  "4366fb2af733a050": "What should this bot work on?",
+  "c336848536bff87b": "Work this bot hands to other bots shows up here.",
+  "e6924ad5d9e14611": "Threads",
+  "95a6f1e53fcaa0b6": "Arbeitsspeicher",
+  "6365461330c91811": "Browser",
+  "cf9e8f76aff2625c": "Playbooks",
+  "218e4d46714659bc": "Schedules",
+  "53822e8ec285ab40": "Apps",
+  "657813e2d07ddac2": [
+    "Manage ",
+    [
+      "name"
+    ]
+  ],
+  "98ca7d0498011f7a": [
+    "Erstellt von ",
+    [
+      "source"
+    ]
+  ],
+  "510f8cde86953a9f": "Sections",
+  "8f5ed4bf35beda6d": "Bot settings are still loading. Try again in a moment.",
+  "972eaaccda55df66": "Could not update bot",
+  "2ad1ba19e5c6256a": "The bot's main thread is not ready.",
+  "ef3e4c0437129301": "Choose an active bot to hand off to.",
+  "c1b16fac1754051c": "Handoff sent",
+  "5467df9fd5945010": [
+    "@",
+    [
+      "handle"
+    ],
+    " will report back to this bot's inbox."
+  ],
+  "a123efa97d08847a": [
+    "Archive @",
+    [
+      "handle"
+    ],
+    "?\nThis bot will stop receiving new work. Its threads and memory stay available."
+  ],
+  "646b45a32e1d0404": "Could not archive bot",
+  "7bdcfdeef4719d7d": "Could not respond",
+  "efa3b006c086b992": "Could not open the browser",
+  "0b84cc7580aa3610": "Could not start recording",
+  "dd77af39727e6cf0": "Could not stop recording",
+  "d77899ff3f652589": "Could not run playbook",
+  "6e256f4b8e0f85eb": "Choose a model for this bot, or a default model for bots in Settings.",
+  "b8f84ce1d883a10c": "Could not update the schedule",
+  "94ca47c3c2e881b2": "Could not run the schedule",
+  "aa611f652be69f6d": "Could not delete the schedule",
+  "70241328b649e90f": "Bot actions",
+  "fdb07d6509f37d90": "Bot",
+  "c462a7170517e557": [
+    "Bot, ",
+    [
+      "name"
+    ]
+  ],
+  "27164853a02e45f0": "Approval required",
+  "8467c978231ab38b": "Automatisch",
+  "5fd3db64c7d0bf13": "Bots zum Erwähnen",
+  "744733bf46d7060f": "Zugriff ändern",
+  "08b6c2cfe79acd94": "Wird verschoben…",
+  "08ed4e714fe7e824": "Verschieben",
+  "0efa8d2f289c9741": "Der R3-Updater konnte nicht gestartet werden",
+  "a68dc5ea2ab31737": "Warten, bis R3 Code inaktiv ist",
+  "d3d39f32026e4ae6": "R3 Code wird wiederhergestellt",
+  "e5dc3cb30b6f28f1": "R3 Code wird gesichert",
+  "69ffa2ecc6437d97": "R3 Code wird überprüft",
+  "c79b74c30678e3b2": "R3-Update wird installiert",
+  "b4d3b4463a22efb3": "R3-Update wird vorbereitet",
+  "d7ed38c8921f6447": "R3 Code wird aktualisiert",
+  "7b3083040dbed94d": "Vorherige R3-Version wiederhergestellt",
+  "8bdbaaaddf164216": "R3-Update fehlgeschlagen",
+  "8879a8dd82c88821": "R3-Update verfügbar",
+  "180cc7396c2bef5b": [
+    [
+      "release"
+    ],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " change"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " changes"
+        ]
+      }
+    ]
+  ],
+  "431b67cfedeff5c8": "Vorherige Version wiederherstellen",
+  "0f4ca5f8aea89537": "Auf Rechner verschieben…",
+  "30771c8b87fbe6ac": [
+    "Expand ",
+    [
+      "bot"
+    ]
+  ],
+  "ac9fed694613f942": [
+    "Collapse ",
+    [
+      "bot"
+    ]
+  ],
+  "e351348935e3a4bd": [
+    [
+      "name"
+    ],
+    " · ",
+    [
+      "status"
+    ]
+  ],
+  "f2bb9db02dfe3aea": "Alle Bots aufklappen",
+  "4632c57f562f112d": "Alle Bots zuklappen",
+  "e0206e59b384dca6": "Bot mode",
+  "a5c510be6394cee8": "Alle Threads",
+  "a06fc91f1c32198b": "Bot mode: group threads under their bots",
+  "22bce906cfb793b2": "New bot",
+  "a55a3578b8a7dd43": "Default model for bots",
+  "a4f5ddcfd76fb001": "bot model effort reasoning automation agent default",
+  "03027d58fe8e299a": "Bots",
+  "80574a438950eaa2": "Erwähnungsvorschläge",
+  "2d00ccadc1254577": [
+    "Willkommen bei ",
+    [
+      "app"
+    ]
+  ],
+  "4d79db3c7b1b580c": "Fork notice",
+  "32383871cd82f2a2": "Unofficial fork based on T3 Code source code.",
+  "4fc669231106756c": "R3 Code home"
 }

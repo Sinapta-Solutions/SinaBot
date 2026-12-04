@@ -60,7 +60,7 @@ function BotModelPicker({
     })();
 
   if (shown === null) {
-    return <span className="text-sm text-muted-foreground">{gt("No providers available")}</span>;
+    return <span className="text-sm text-muted-foreground">{gt`No providers available`}</span>;
   }
 
   const modelOptionsByInstance = getCustomModelOptionsByInstance(
@@ -123,11 +123,8 @@ function BotModelPicker({
       {inheritedDescription !== null ? (
         <p className="text-xs text-muted-foreground">
           {value === null
-            ? gt("Using {source}: {model}", {
-                source: inheritedLabel,
-                model: inheritedDescription,
-              })
-            : gt("{source} is {model}", { source: inheritedLabel, model: inheritedDescription })}
+            ? gt`Using ${{ source: inheritedLabel }}: ${{ model: inheritedDescription }}`
+            : gt`${{ source: inheritedLabel }} is ${{ model: inheritedDescription }}`}
         </p>
       ) : null}
     </div>
@@ -162,8 +159,8 @@ export function BotPreferredModelPicker({
     <BotModelPicker
       value={value}
       inheritedSelection={botsDefault ?? workspaceDefault}
-      inheritedLabel={botsDefault === null ? gt("Workspace default") : gt("Bots default")}
-      resetLabel={gt("Use default", { $context: "bot model" })}
+      inheritedLabel={botsDefault === null ? gt`Workspace default` : gt`Bots default`}
+      resetLabel={gt({ context: "bot model" })`Use default`}
       onChange={onChange}
       {...(disabled === undefined ? {} : { disabled })}
     />
@@ -181,8 +178,8 @@ export function BotsDefaultModelPicker() {
       if (result._tag === "Success") return;
       toastManager.add({
         type: "error",
-        title: gt("Default bot model not saved"),
-        description: gt("Check the connection to this environment and try again."),
+        title: gt`Default bot model not saved`,
+        description: gt`Check the connection to this environment and try again.`,
       });
     });
   };
@@ -190,8 +187,8 @@ export function BotsDefaultModelPicker() {
     <BotModelPicker
       value={botsDefault}
       inheritedSelection={workspaceDefault}
-      inheritedLabel={gt("Workspace default")}
-      resetLabel={gt("Use workspace default")}
+      inheritedLabel={gt`Workspace default`}
+      resetLabel={gt`Use workspace default`}
       onChange={save}
     />
   );

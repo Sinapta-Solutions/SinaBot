@@ -401,7 +401,7 @@ function BotWorkspace({
       );
       return {
         threadId,
-        title: shell?.title ?? gt("Untitled thread"),
+        title: shell?.title ?? gt`Untitled thread`,
         projectTitle: projectTitle(shell?.projectId),
         status: shell === undefined ? null : resolveThreadStatusPill({ thread: shell }),
         updatedAt: shell?.updatedAt ?? bot.updatedAt,
@@ -434,14 +434,14 @@ function BotWorkspace({
     refreshBotSettings(registry, environmentId);
     return true;
   };
-  const defaultModelLoading = () => gt("Bot settings are still loading. Try again in a moment.");
+  const defaultModelLoading = () => gt`Bot settings are still loading. Try again in a moment.`;
 
   const showActionError = (title: string, error: unknown) => {
     toastManager.add({ type: "error", title, description: errorMessage(error) });
   };
   const updateBotFields = (patch: Omit<BotUpdateInput, "id">) =>
     commandPromise(updateBot({ id: bot.id, ...patch })).catch((error: unknown) => {
-      showActionError(gt("Could not update bot"), error);
+      showActionError(gt`Could not update bot`, error);
     });
 
   const openThread = (threadId: ThreadId, threadEnvironmentId = environmentId) => {
@@ -462,10 +462,10 @@ function BotWorkspace({
   const submitHandoff = (input: BotHandoffSubmitInput): Promise<void> => {
     const target = handoffTargets.find((candidate) => candidate.id === input.toBotId);
     if (mainThreadId === null) {
-      return Promise.reject(new Error(gt("The bot's main thread is not ready.")));
+      return Promise.reject(new Error(gt`The bot's main thread is not ready.`));
     }
     if (!target) {
-      return Promise.reject(new Error(gt("Choose an active bot to hand off to.")));
+      return Promise.reject(new Error(gt`Choose an active bot to hand off to.`));
     }
     return commandPromise(
       createHandoff({
@@ -477,19 +477,15 @@ function BotWorkspace({
     ).then(() => {
       toastManager.add({
         type: "success",
-        title: gt("Handoff sent"),
-        description: gt("@{handle} will report back to this bot's inbox.", {
-          handle: target.handle,
-        }),
+        title: gt`Handoff sent`,
+        description: gt`@${{ handle: target.handle }} will report back to this bot's inbox.`,
       });
     });
   };
   const archiveBot = () => {
     const confirmation = requestConfirmDialog(
-      gt(
-        "Archive @{handle}?\nThis bot will stop receiving new work. Its threads and memory stay available.",
-        { handle: bot.handle },
-      ),
+      gt`Archive @${{ handle: bot.handle }}?
+This bot will stop receiving new work. Its threads and memory stay available.`,
       { variant: "destructive" },
     );
     if (!confirmation) return;
@@ -497,7 +493,7 @@ function BotWorkspace({
       if (!confirmed) return;
       return commandPromise(updateBot({ id: bot.id, archived: true })).then(
         () => navigate({ to: "/" }),
-        (error: unknown) => showActionError(gt("Could not archive bot"), error),
+        (error: unknown) => showActionError(gt`Could not archive bot`, error),
       );
     });
   };
@@ -510,7 +506,7 @@ function BotWorkspace({
       dismiss: dismissInbox,
     })
       .catch((error: unknown) => {
-        showActionError(gt("Could not respond"), error);
+        showActionError(gt`Could not respond`, error);
       })
       .finally(() => {
         setRespondingIds((current) => {
@@ -529,7 +525,7 @@ function BotWorkspace({
         return;
       }
       if (!isAtomCommandInterrupted(result)) {
-        showActionError(gt("Could not open the browser"), squashAtomCommandFailure(result));
+        showActionError(gt`Could not open the browser`, squashAtomCommandFailure(result));
       }
     });
   };
@@ -548,7 +544,7 @@ function BotWorkspace({
       setRecording(botWorkflowRecordingStarted(result));
     } catch (error) {
       setRecording({ status: "idle" });
-      showActionError(gt("Could not start recording"), error);
+      showActionError(gt`Could not start recording`, error);
     }
   };
   const stopShowMeRecording = async () => {
@@ -560,16 +556,16 @@ function BotWorkspace({
       recordingTabIdRef.current = null;
       setRecording(botWorkflowRecordingStopped(result));
     } catch (error) {
-      showActionError(gt("Could not stop recording"), error);
+      showActionError(gt`Could not stop recording`, error);
     }
   };
   const runPlaybook = (playbook: BotPlaybook) => {
     if (mainThreadId === null) {
-      showActionError(gt("Could not run playbook"), gt("The bot's main thread is not ready."));
+      showActionError(gt`Could not run playbook`, gt`The bot's main thread is not ready.`);
       return;
     }
     if (waitingForDefaultModel()) {
-      showActionError(gt("Could not run playbook"), defaultModelLoading());
+      showActionError(gt`Could not run playbook`, defaultModelLoading());
       return;
     }
     // The run shows up in the main thread, so the sheet steps aside for it.
@@ -584,7 +580,7 @@ function BotWorkspace({
       threadInteractionMode: mainThreadShell?.interactionMode ?? null,
       modelSelection: modelSelectionForNewWork() ?? null,
     }).catch((error: unknown) => {
-      showActionError(gt("Could not run playbook"), error);
+      showActionError(gt`Could not run playbook`, error);
     });
   };
   const createSchedule = (input: BotScheduleCreateInput) => {
@@ -592,7 +588,7 @@ function BotWorkspace({
     const modelSelection = modelSelectionForNewWork();
     if (modelSelection === undefined || modelSelection === null) {
       return Promise.reject(
-        new Error(gt("Choose a model for this bot, or a default model for bots in Settings.")),
+        new Error(gt`Choose a model for this bot, or a default model for bots in Settings.`),
       );
     }
     return commandPromise(
@@ -642,13 +638,13 @@ function BotWorkspace({
   const onLaunchThread = useStableCallback(launchBotThread);
   const onCreateSchedule = useStableCallback(createSchedule);
   const onToggleSchedule = useStableCallback((id: ScheduledTask["id"], enabled: boolean) =>
-    runScheduleAction(toggleScheduledTask({ id, enabled }), gt("Could not update the schedule")),
+    runScheduleAction(toggleScheduledTask({ id, enabled }), gt`Could not update the schedule`),
   );
   const onRunSchedule = useStableCallback((id: ScheduledTask["id"]) =>
-    runScheduleAction(runScheduledTaskNow({ id }), gt("Could not run the schedule")),
+    runScheduleAction(runScheduledTaskNow({ id }), gt`Could not run the schedule`),
   );
   const onDeleteSchedule = useStableCallback((id: ScheduledTask["id"]) =>
-    runScheduleAction(deleteScheduledTask({ id }), gt("Could not delete the schedule")),
+    runScheduleAction(deleteScheduledTask({ id }), gt`Could not delete the schedule`),
   );
   const onOpenBrowserTab = useStableCallback(openBrowserTab);
   const onOpenEphemeralBrowserTab = useStableCallback(() =>
@@ -744,7 +740,7 @@ function BotWorkspace({
             <Menu>
               <MenuTrigger
                 render={
-                  <Button aria-label={gt("Bot actions")} size="icon-xs" variant="ghost">
+                  <Button aria-label={gt`Bot actions`} size="icon-xs" variant="ghost">
                     <MoreHorizontal aria-hidden />
                   </Button>
                 }
@@ -815,7 +811,7 @@ function BotWorkspace({
       <Sheet onOpenChange={changeManageOpen} open={manageOpen}>
         <SheetPopup className="max-w-3xl" side="right">
           <SheetHeader className="sr-only">
-            <SheetTitle>{gt("Manage {name}", { name: bot.name })}</SheetTitle>
+            <SheetTitle>{gt`Manage ${{ name: bot.name }}`}</SheetTitle>
           </SheetHeader>
           <BotWorkspaceRightPanel
             environmentId={environmentId}

@@ -36,7 +36,7 @@ export function ChangeLinkAccessAction({
         <DialogTrigger
           render={
             <Button size="xs" variant="outline" disabled={disabled}>
-              {gt("Change access")}
+              {gt`Change access`}
             </Button>
           }
         />

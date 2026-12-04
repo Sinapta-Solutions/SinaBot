@@ -25,7 +25,7 @@ export function MarkdownBotLink({ botId, written }: { botId: BotId; written: str
   const bot = useAtomValue(botsListAtom).find((candidate) => candidate.id === botId);
   // An autolink's text is its own URL, which is no label.
   const label = written && parseBotLinkHref(written) === null ? written : null;
-  const name = bot?.name ?? label ?? gt("Bot");
+  const name = bot?.name ?? label ?? gt`Bot`;
   const clickHandlers = useBotLinkClickHandlers(botId);
   return (
     <ContextChip
@@ -33,7 +33,7 @@ export function MarkdownBotLink({ botId, written }: { botId: BotId; written: str
       render={
         <Link
           {...clickHandlers}
-          aria-label={gt("Bot, {name}", { name })}
+          aria-label={gt`Bot, ${{ name }}`}
           params={{ botId }}
           to="/bots/$botId"
         />

@@ -97,7 +97,7 @@ function MoveThreadDialog({
       if (!isAtomCommandInterrupted(result)) {
         setError(
           thrownErrorMessage(squashAtomCommandFailure(result), m) ??
-            gt("The thread could not be moved."),
+            gt`The thread could not be moved.`,
         );
       }
       return;
@@ -205,8 +205,8 @@ function MoveThreadDialog({
             <Button type="submit" disabled={target === null || submitting}>
               {submitting ? <Spinner /> : <MonitorUpIcon aria-hidden />}
               {submitting
-                ? gt("Moving…")
-                : gt("Move", { $context: "move the thread to another machine" })}
+                ? gt`Moving…`
+                : gt({ context: "move the thread to another machine" })`Move`}
             </Button>
           </DialogFooter>
         </form>

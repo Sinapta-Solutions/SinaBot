@@ -6,7 +6,7 @@ import type {
   BotSummary,
   ProjectId,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   Blocks,
   BookOpen,
@@ -72,9 +72,9 @@ const APP_STATUS_LABELS: Record<BotConnectedAppStatusContract, string> = {
   needs_config: msg("Needs setup"),
 };
 
-const APP_SCOPE_LABELS: Record<BotConnectedAppScopeContract, string> = {
-  read: msg("Read-only", { $context: "connected app scope" }),
-  write: msg("Read and write", { $context: "connected app scope" }),
+const APP_SCOPE_LABELS: Record<BotConnectedAppScopeContract, string | Msg> = {
+  read: msg({ context: "connected app scope" })`Read-only`,
+  write: msg({ context: "connected app scope" })`Read and write`,
 };
 
 const APP_ICONS: Record<string, LucideIcon> = {
@@ -165,7 +165,7 @@ export function BotConnectedAppSetupActions({
     onError: (error) => {
       toastManager.add({
         type: "error",
-        title: gt("Could not copy setup snippet"),
+        title: gt`Could not copy setup snippet`,
         description: error.message,
       });
     },
@@ -182,7 +182,7 @@ export function BotConnectedAppSetupActions({
         variant="outline"
       >
         {isCopied ? <Check /> : <Copy />}
-        {isCopied ? gt("Copied") : gt("Copy setup snippet")}
+        {isCopied ? gt`Copied` : gt`Copy setup snippet`}
       </Button>
       <Button
         disabled={!onOpenIntegrationsSettings}
@@ -324,7 +324,7 @@ export function BotConnectedAppQuickConnectForm({
             font="mono"
             id={`connected-app-key-${app.id}`}
             onChange={(event) => setApiKey(event.target.value)}
-            placeholder={gt("Paste a new key or token")}
+            placeholder={gt`Paste a new key or token`}
             size="sm"
             spellCheck={false}
             type="password"
@@ -349,7 +349,7 @@ export function BotConnectedAppQuickConnectForm({
             size="xs"
             type="submit"
           >
-            {pendingAction === "save" ? gt("Saving…") : gt("Save connection")}
+            {pendingAction === "save" ? gt`Saving…` : gt`Save connection`}
           </Button>
           {connected ? (
             <Button
@@ -359,7 +359,7 @@ export function BotConnectedAppQuickConnectForm({
               type="button"
               variant="outline"
             >
-              {pendingAction === "disconnect" ? gt("Disconnecting…") : gt("Disconnect")}
+              {pendingAction === "disconnect" ? gt`Disconnecting…` : gt`Disconnect`}
             </Button>
           ) : null}
         </div>
@@ -431,7 +431,7 @@ export function BotEcosystemTab(props: BotEcosystemTabProps) {
                   key={project.id}
                 >
                   <Checkbox
-                    aria-label={gt("Assign {title}", { title: project.title })}
+                    aria-label={gt`Assign ${{ title: project.title }}`}
                     checked={assigned}
                     onCheckedChange={(checked) =>
                       void props.onToggleProject?.(project.id, Boolean(checked))
@@ -506,7 +506,7 @@ export function BotEcosystemTab(props: BotEcosystemTabProps) {
               >
                 {skill}
                 <Button
-                  aria-label={gt("Remove skill {name}", { name: skill })}
+                  aria-label={gt`Remove skill ${{ name: skill }}`}
                   disabled={!props.onRemoveSkill}
                   onClick={() => void props.onRemoveSkill?.(skill)}
                   size="icon-micro"
@@ -520,9 +520,9 @@ export function BotEcosystemTab(props: BotEcosystemTabProps) {
         </div>
         <form className="mt-3 flex gap-2" onSubmit={addSkill}>
           <Input
-            aria-label={gt("Skill name")}
+            aria-label={gt`Skill name`}
             onChange={(event) => setSkillName(event.target.value)}
-            placeholder={gt("code-review")}
+            placeholder={gt`code-review`}
             value={skillName}
           />
           <Button
@@ -585,7 +585,7 @@ export function BotEcosystemTab(props: BotEcosystemTabProps) {
                     <p className="mt-1 text-xs text-muted-foreground">{app.description}</p>
                   </div>
                   <Switch
-                    aria-label={gt("Grant {name} to this bot", { name: app.name })}
+                    aria-label={gt`Grant ${{ name: app.name }} to this bot`}
                     checked={granted}
                     disabled={!props.onSetConnectedAppGranted}
                     onCheckedChange={(checked) =>

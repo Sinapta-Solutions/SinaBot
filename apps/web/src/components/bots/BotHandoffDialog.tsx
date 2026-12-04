@@ -123,7 +123,7 @@ export function BotHandoffDialogContent({
         setError(
           cause instanceof Error && cause.message.trim().length > 0
             ? cause.message
-            : gt("The handoff could not be sent."),
+            : gt`The handoff could not be sent.`,
         );
       },
     );
@@ -136,9 +136,7 @@ export function BotHandoffDialogContent({
           <T>Hand off to another bot</T>
         </DialogTitle>
         <DialogDescription>
-          {gt("Give a task to another bot. It reports back to {botName} when it's done.", {
-            botName: sourceBot.name,
-          })}
+          {gt`Give a task to another bot. It reports back to ${{ botName: sourceBot.name }} when it's done.`}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -148,18 +146,18 @@ export function BotHandoffDialogContent({
               <T>Bot</T>
             </Label>
             <Input
-              aria-label={gt("Search bots")}
+              aria-label={gt`Search bots`}
               autoComplete="off"
               disabled={submitting}
               id="bot-handoff-search"
               onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder={gt("Search bots")}
+              placeholder={gt`Search bots`}
               role="searchbox"
               type="search"
               value={query}
             />
             <div
-              aria-label={gt("Bots")}
+              aria-label={gt`Bots`}
               className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-border p-1"
               onKeyDown={moveSelection}
               role="listbox"
@@ -207,8 +205,8 @@ export function BotHandoffDialogContent({
             </div>
             <p className="text-xs text-muted-foreground" id="bot-handoff-target-help">
               {selectedTarget
-                ? gt("@{handle} gets this task.", { handle: selectedTarget.handle })
-                : gt("Choose the bot that gets this task.")}
+                ? gt`@${{ handle: selectedTarget.handle }} gets this task.`
+                : gt`Choose the bot that gets this task.`}
             </p>
           </div>
 
@@ -222,7 +220,7 @@ export function BotHandoffDialogContent({
               disabled={submitting}
               id="bot-handoff-prompt"
               onChange={(event) => setPrompt(event.currentTarget.value)}
-              placeholder={gt("What you need done, and what to report back.")}
+              placeholder={gt`What you need done, and what to report back.`}
               rows={5}
               value={prompt}
             />
@@ -248,7 +246,7 @@ export function BotHandoffDialogContent({
         </Button>
         <DialogAction disabled={!canSubmit} type="submit">
           {submitting ? <Spinner /> : <ArrowRightLeft aria-hidden />}
-          {submitting ? gt("Sending…") : gt("Hand off")}
+          {submitting ? gt`Sending…` : gt`Hand off`}
         </DialogAction>
       </DialogFooter>
     </form>

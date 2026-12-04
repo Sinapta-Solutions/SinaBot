@@ -24,7 +24,7 @@ import {
   UserRoundIcon,
   type LucideIcon,
 } from "lucide-react";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
@@ -175,6 +175,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
         resolvedTheme={props.resolvedTheme}
         isActive={isActive}
         descriptionDismissed={isActive && descriptionDismissed}
+        onDescriptionDismissedChange={setDescriptionDismissed}
         onHighlight={props.onHighlightedItemChange}
         onSelect={props.onSelect}
       />
@@ -253,7 +254,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             id={props.listId}
             aria-label={
               mentionItemCount > 0
-                ? gt("Mention suggestions")
+                ? gt`Mention suggestions`
                 : props.triggerKind
                   ? m(LISTBOX_LABEL_BY_TRIGGER[props.triggerKind])
                   : undefined
@@ -280,16 +281,16 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             <p className="text-secondary-label text-xs">
               {props.isLoading
                 ? props.triggerKind === "skill" || props.triggerKind === "slash-command"
-                  ? gt("Searching workspace skills...")
+                  ? gt`Searching workspace skills...`
                   : props.triggerKind === "pull-request"
-                    ? gt("Finding pull request...")
-                    : gt("Searching workspace files...")
+                    ? gt`Finding pull request...`
+                    : gt`Searching workspace files...`
                 : (props.emptyStateText ??
                   (props.triggerKind === "skill"
-                    ? gt("No skills found. Try / to browse provider commands.")
+                    ? gt`No skills found. Try / to browse provider commands.`
                     : props.triggerKind === "path"
-                      ? gt("No matching files or folders.")
-                      : gt("No matching command.")))}
+                      ? gt`No matching files or folders.`
+                      : gt`No matching command.`))}
             </p>
           </div>
         )}
@@ -305,6 +306,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   resolvedTheme: "light" | "dark";
   isActive: boolean;
   descriptionDismissed: boolean;
+  onDescriptionDismissedChange: (dismissed: boolean) => void;
   onHighlight: (itemId: string | null) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
@@ -334,6 +336,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       active={props.isActive}
       onMouseMove={() => {
         if (!props.isActive) props.onHighlight(props.item.id);
+      }}
+      onMouseEnter={() => {
+        if (props.isActive) props.onDescriptionDismissedChange(false);
+      }}
+      onMouseLeave={() => {
+        if (props.isActive) props.onDescriptionDismissedChange(true);
       }}
       onMouseDown={(event) => {
         event.preventDefault();
@@ -435,30 +443,30 @@ const SKILL_SOURCE_ICON_BY_KIND: Record<ProviderSkillSourceKind, LucideIcon> = {
 
 const SKILL_SOURCE_LABEL_BY_KIND: Record<
   ProviderSkillSourceKind,
-  { readonly label: string; readonly skillLabel: string }
+  { readonly label: string | Msg; readonly skillLabel: string }
 > = {
   app: {
-    label: msg("App", { $context: "skill source badge" }),
+    label: msg({ context: "skill source badge" })`App`,
     skillLabel: msg("App Skill"),
   },
   repo: {
-    label: msg("Repo", { $context: "skill source badge" }),
+    label: msg({ context: "skill source badge" })`Repo`,
     skillLabel: msg("Repo Skill"),
   },
   project: {
-    label: msg("Project", { $context: "skill source badge" }),
+    label: msg({ context: "skill source badge" })`Project`,
     skillLabel: msg("Project Skill"),
   },
   personal: {
-    label: msg("Personal", { $context: "skill source badge" }),
+    label: msg({ context: "skill source badge" })`Personal`,
     skillLabel: msg("Personal Skill"),
   },
   system: {
-    label: msg("System", { $context: "skill source badge" }),
+    label: msg({ context: "skill source badge" })`System`,
     skillLabel: msg("System Skill"),
   },
   other: {
-    label: msg("Provider", { $context: "skill source badge" }),
+    label: msg({ context: "skill source badge" })`Provider`,
     skillLabel: msg("Provider Skill"),
   },
 };

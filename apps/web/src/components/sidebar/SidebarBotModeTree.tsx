@@ -5,7 +5,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, part, plural } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -337,9 +337,7 @@ function SidebarBotGroupHeader({
           type="button"
           aria-expanded={!group.collapsed}
           aria-label={
-            group.collapsed
-              ? gt("Expand {bot}", { bot: bot.name })
-              : gt("Collapse {bot}", { bot: bot.name })
+            group.collapsed ? gt`Expand ${{ bot: bot.name }}` : gt`Collapse ${{ bot: bot.name }}`
           }
           data-sidebar-action-for={rowId}
           onClick={onToggle}
@@ -428,10 +426,8 @@ export function SidebarBotModeGroups({
               className={cn("size-4 shrink-0", !showMore && "rotate-180")}
             />
             {showMore
-              ? gt("{count, plural, one {Show {count} more} other {Show {count} more}}", {
-                  count: group.hiddenThreads.length,
-                })
-              : gt("Show less")}
+              ? gt`${plural({ count: group.hiddenThreads.length }, { one: part`Show ${{ count: group.hiddenThreads.length }} more`, other: part`Show ${{ count: group.hiddenThreads.length }} more` })}`
+              : gt`Show less`}
           </button>
         </li>
       ) : null,

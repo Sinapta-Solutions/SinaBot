@@ -41,7 +41,7 @@ export function useBotThreadContextMenu() {
     return [
       {
         id: `${PREFIX}menu`,
-        label: owner === null ? gt("Assign to bot") : gt("Move to bot"),
+        label: owner === null ? gt`Assign to bot` : gt`Move to bot`,
         separatorBefore: true,
         children: targets.map((target) => ({
           id: `${PREFIX}${target.environmentId}:${target.id}`,
