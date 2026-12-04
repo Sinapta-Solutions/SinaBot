@@ -248,6 +248,12 @@ const save = () => fs.writeFileSync(file, JSON.stringify(state));
 const args = process.argv.slice(2);
 const option = (name) => args[args.indexOf(name) + 1];
 const [group, action, tag] = args;
+if (group === "release" && option("--repo") !== "github.com/Sinapta-Solutions/SinaBot") {
+  process.stderr.write("wrong release repository\\n"); process.exit(2);
+}
+if (group === "api" && !args.includes("repos/Sinapta-Solutions/SinaBot/releases?per_page=100")) {
+  process.stderr.write("wrong releases API\\n"); process.exit(2);
+}
 const release = state.releases.find((entry) => entry.tagName === tag);
 if (group === "release" && action === "view") {
   if (!release) { process.stderr.write("release not found\\n"); process.exit(1); }

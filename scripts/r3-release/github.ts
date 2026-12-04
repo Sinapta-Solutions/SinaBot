@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { R3_RELEASE_REPOSITORY } from "@t3tools/shared/r3ReleaseFeed";
 import { command, failure, formatJson, run } from "../r3-update/io.ts";
 import { Manifest, manifestPlatform } from "./artifacts.ts";
 import {
@@ -17,7 +16,8 @@ import {
   type R3ReleasePlan,
 } from "./model.ts";
 
-const repository = `github.com/${R3_RELEASE_REPOSITORY}`;
+const publicationRepository = "Sinapta-Solutions/SinaBot";
+const repository = `github.com/${publicationRepository}`;
 const repoArgs = ["--repo", repository];
 const Repository = Schema.fromJsonString(
   Schema.Struct({
@@ -306,7 +306,7 @@ const listReleases = Effect.fn("r3Release.listReleases")(function* (env: NodeJS.
     "github.com",
     "--paginate",
     "--slurp",
-    `repos/${R3_RELEASE_REPOSITORY}/releases?per_page=100`,
+    `repos/${publicationRepository}/releases?per_page=100`,
   );
   return (yield* decodeReleaseList(raw)).flat();
 });
@@ -371,7 +371,7 @@ export const draftRelease = Effect.fn("r3Release.draft")(function* (input: {
     const body = [
       sourceMarker(manifest),
       notes?.trim(),
-      `Source: https://github.com/${R3_RELEASE_REPOSITORY}/commit/${manifest.sourceCommit}`,
+      `Source: https://github.com/${publicationRepository}/commit/${manifest.sourceCommit}`,
       `Upstream: https://github.com/pingdotgg/t3code/releases/tag/${plan.upstreamTag}`,
     ]
       .filter(Boolean)
