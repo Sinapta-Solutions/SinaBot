@@ -466,6 +466,7 @@ export const smokeTest = Effect.fn("r3Update.linuxSmokeTest")(function* (
         XDG_CACHE_HOME: path.join(home, "cache"),
         XDG_DATA_HOME: path.join(home, "data"),
         XDG_STATE_HOME: path.join(home, "state"),
+        T3CODE_HOME: path.join(home, ".t3"),
         R3_UPDATE_SMOKE: "1",
       };
       const child = yield* start(bundle.executable, [], {

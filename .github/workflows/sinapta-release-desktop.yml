@@ -106,10 +106,18 @@ jobs:
       - name: Checkout the source commit
         # actions/checkout's auth cleanup walks unregistered gitlinks in .repos.
         shell: bash
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
         run: |
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch --depth=1 --no-tags origin "$GITHUB_SHA"
+          if [[ $BUILD_PLATFORM == linux ]]; then
+            git fetch --no-tags origin "$GITHUB_SHA"
+            git fetch --no-tags https://github.com/pingdotgg/t3code.git \
+              refs/heads/main:refs/remotes/upstream/main
+          else
+            git fetch --depth=1 --no-tags origin "$GITHUB_SHA"
+          fi
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git -c core.longpaths=true -c submodule.recurse=false checkout --detach FETCH_HEAD
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
