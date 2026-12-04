@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.repository == 'Sinapta-Solutions/r3-code' && github.ref_name == github.event.repository.default_branch
+    if: github.event.repository.id == 1482892504 && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     outputs:
