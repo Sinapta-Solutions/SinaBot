@@ -79,13 +79,13 @@ export interface SkippedMachine {
 // fds) cannot be updated from here, and their desktop app is not necessarily the stale part.
 const UPDATE_ON_THAT_MACHINE = msg("update T3 Code on that machine");
 
-/** The registry can know a release this app's own check has not found yet. Only a newer release on
- * the app's track raises the version servers move to. */
+/** The registry can raise the fleet target only with a newer release of the same app and track. */
 export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
   return registryVersion !== null &&
+    !isOtherAppServer(registryVersion, appTarget) &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
     compareSemverVersions(registryVersion, appTarget) > 0
     ? registryVersion

@@ -72,6 +72,19 @@ describe("resolveFleetTargetVersion", () => {
     expect(resolveFleetTargetVersion(offered, "0.1.15")).toBe(offered);
     expect(resolveFleetTargetVersion(offered, null)).toBe(offered);
   });
+
+  it("keeps the connected R3 desktop in the plan when npm offers a newer T3 Nightly", () => {
+    const offered = "0.1.14-nightly.20261204.5706.r3.4";
+    const targetVersion = resolveFleetTargetVersion(offered, "0.1.14-nightly.20261204.5719");
+    const { targets } = collectServerUpdateTargets(
+      [machine("linux", "0.1.14-nightly.20261204.5706.r3.3", "desktop-managed")],
+      targetVersion,
+    );
+
+    expect(targets.map((target) => [target.serverLabel, target.targetVersion])).toEqual([
+      ["linux", offered],
+    ]);
+  });
 });
 
 describe("collectServerUpdateTargets", () => {
