@@ -160,7 +160,7 @@ jobs:
             ${{ runner.temp }}/r3-release/*.exe
             ${{ runner.temp }}/r3-release/*.blockmap
             ${{ runner.temp }}/r3-release/nightly*.yml
-            ${{ runner.temp }}/r3-release/r3-release-*.json
+            ${{ runner.temp }}/r3-release/r3-release.json
           if-no-files-found: error
           retention-days: 5
 
@@ -209,7 +209,7 @@ jobs:
           windows="$RUNNER_TEMP/verified-r3/r3-release-windows"
           jq -es --arg commit "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
             'length == 2 and all(.[]; .sourceCommit == $commit and .tag == $tag)' \
-            "$linux/r3-release-linux.json" "$windows/r3-release-windows.json" >/dev/null
+            "$linux/r3-release.json" "$windows/r3-release.json" >/dev/null
           node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$linux"
           node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$windows"
           if [[ $PUBLISH == true ]]; then
