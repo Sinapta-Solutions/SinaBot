@@ -478,7 +478,15 @@ function BotWorkspace({ bot }: { readonly bot: EnvironmentBot & BotActivity }) {
   const saveMemoryFile = (input: BotMemoryFileSaveInput) =>
     // IDENTITY.md is the bot's role; saving it through the bot keeps the two from drifting apart.
     input.relativePath === "IDENTITY.md"
-      ? commandPromise(updateBot({ id: bot.id, rolePrompt: input.content }))
+      ? commandPromise(
+          updateBot({
+            id: bot.id,
+            rolePrompt: input.content,
+            ...(input.expectedSha256 === undefined
+              ? {}
+              : { expectedIdentitySha256: input.expectedSha256 }),
+          }),
+        )
       : commandPromise(writeMemoryFile({ botId: bot.id, ...input }));
   const identityFile = memoryFiles.find((file) => file.relativePath === "IDENTITY.md");
   const editBot = (input: BotCreateInput | BotUpdateInput) =>
@@ -704,6 +712,7 @@ function BotWorkspace({ bot }: { readonly bot: EnvironmentBot & BotActivity }) {
       <BotEditorDialog
         browserProfiles={browserProfiles}
         connectedApps={connectedApps}
+        environmentId={environmentId}
         initialBot={bot}
         mode="edit"
         onClose={() => setEditorOpen(false)}

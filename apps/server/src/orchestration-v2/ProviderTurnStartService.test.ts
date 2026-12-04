@@ -8,6 +8,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
   BotId,
+  BotOperationError,
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
@@ -73,6 +74,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as BotService from "../bots/BotService.ts";
 import * as BotMemoryService from "../bots/BotMemoryService.ts";
+import * as BotOpenViking from "../bots/BotOpenViking.ts";
 import * as BotConnectedAppsService from "../bots/BotConnectedAppsService.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
@@ -743,6 +745,11 @@ function makeLocalCommandHarness(input: {
     readonly memoryContext: string;
     readonly connectedAppInstructions: string;
   };
+  readonly longTermMemory?: {
+    readonly driver: "codex" | "claude";
+    readonly unavailable?: boolean;
+    readonly externalCapture?: boolean;
+  };
   /**
    * A side chat whose context targets this run, an earlier run that failed or was cancelled before
    * the provider, or an earlier run that delivered it. `nativeForkFrom` plans a native fork of the
@@ -771,7 +778,9 @@ function makeLocalCommandHarness(input: {
   const providerSessionId = ProviderSessionId.make("new-provider-session");
   const oldProviderThreadId = ProviderThreadId.make("existing-native-provider-thread");
   const oldInstanceId = ProviderInstanceId.make("antigravity-personal");
-  const newInstanceId = ProviderInstanceId.make("codex-personal");
+  const newInstanceId = ProviderInstanceId.make(
+    `${input.longTermMemory?.driver ?? "codex"}-personal`,
+  );
   const botRecord: BotRecord | undefined =
     input.bot === undefined
       ? undefined
@@ -817,7 +826,9 @@ function makeLocalCommandHarness(input: {
   const providerThread: OrchestrationV2ThreadProjection["providerThreads"][number] = {
     id: providerThreadId,
     driver: ProviderDriverKind.make(
-      input.nativeGoals === undefined ? "codex" : (input.goalDriver ?? "opencode"),
+      input.nativeGoals === undefined
+        ? (input.longTermMemory?.driver ?? "codex")
+        : (input.goalDriver ?? "opencode"),
     ),
     providerInstanceId: newInstanceId,
     providerSessionId: input.missingProviderSession === true ? null : providerSessionId,
@@ -1670,6 +1681,20 @@ function makeLocalCommandHarness(input: {
         Layer.succeed(BotMemoryService.BotMemoryService, {
           buildBotPromptContext: () => Effect.succeed(input.bot?.memoryContext ?? ""),
         } as unknown as BotMemoryService.BotMemoryService["Service"]),
+        input.longTermMemory === undefined
+          ? Layer.empty
+          : Layer.mock(BotOpenViking.BotOpenViking)({
+              captureEnabled: (provider) =>
+                provider === newInstanceId && input.longTermMemory?.externalCapture !== true,
+              recall: (subject) =>
+                input.longTermMemory?.unavailable === true
+                  ? Effect.fail(new BotOperationError({ message: "Unavailable test service" }))
+                  : Effect.succeed(
+                      subject === "Verify retries for uploads"
+                        ? [{ source: "run-test.md", text: "Use exponential retry." }]
+                        : [],
+                    ),
+            }),
         Layer.succeed(BotConnectedAppsService.BotConnectedAppsService, {
           resolveForBot: () =>
             Effect.succeed({
@@ -2898,7 +2923,7 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
   }),
 );
 
-effectIt.effect("adds bot persona memory and connected-app context to the provider turn", () =>
+effectIt.effect("adds fixed operating rules separately from bot persona and apps", () =>
   Effect.gen(function* () {
     const botId = BotId.make("bot-provider-turn");
     const harness = makeLocalCommandHarness({
@@ -2919,11 +2944,56 @@ effectIt.effect("adds bot persona memory and connected-app context to the provid
         key: `bot_persona_${botId}`,
         text: expect.stringContaining("Relay identity"),
       }),
+      expect.objectContaining({
+        key: "sinabot_operating_rules",
+        text: expect.stringContaining("schedule_task"),
+      }),
     ]);
     expect(harness.startTurn.mock.calls[0]?.[0].appContext?.[0]?.text).toContain(
       "Use GitHub read-only.",
     );
   }),
+);
+
+effectIt.effect.each([
+  { driver: "codex" as const, unavailable: false, externalCapture: false },
+  {
+    driver: "codex" as const,
+    unavailable: false,
+    externalCapture: false,
+    scheduledTaskId: ScheduledTaskId.make("scheduled-task:faee6193-ef6d-4a08-8fde-f77936e0770e"),
+  },
+  { driver: "claude" as const, unavailable: false, externalCapture: false },
+  { driver: "claude" as const, unavailable: true, externalCapture: false },
+  { driver: "codex" as const, unavailable: false, externalCapture: true },
+])(
+  "keeps shared memory separate from the bot persona ($driver, offline=$unavailable, external capture=$externalCapture)",
+  (test) =>
+    Effect.gen(function* () {
+      const bot = BotId.make("shared-memory-fixture");
+      const harness = makeLocalCommandHarness({
+        text: "Verify retries for uploads",
+        ...("scheduledTaskId" in test ? { scheduledTaskId: test.scheduledTaskId } : {}),
+        manualContinuation: true,
+        steeringRestart: true,
+        nativeResumeUnsupported: true,
+        sideChat: { contextRun: "delivered" },
+        bot: { id: bot, memoryContext: "Local fixture identity", connectedAppInstructions: "" },
+        longTermMemory: test,
+      });
+      yield* harness.start;
+      const turn = harness.startTurn.mock.calls[0]?.[0];
+      if ("scheduledTaskId" in test) {
+        expect(turn?.message.text).toContain(test.scheduledTaskId);
+      }
+      const context = turn?.appContext;
+      expect(context?.[0]?.text).toContain("Local fixture identity");
+      expect(context?.[0]?.text).not.toContain("exponential");
+      expect(context?.[1]?.key).toBe("sinabot_operating_rules");
+      expect(context?.[2]?.key).toBe(`bot_long_term_memory_${bot}`);
+      expect(context?.[2]?.text.includes("Use exponential retry.")).toBe(!test.unavailable);
+      expect(context?.[2]?.text.includes("bot_memory_remember")).toBe(!test.externalCapture);
+    }),
 );
 
 effectIt.effect("refuses unsupported resume instead of manufacturing a user prompt", () =>

@@ -161,6 +161,8 @@ const layerCommandOutputHubProvided = CommandOutputHub.layer.pipe(
   Layer.provide(Layer.merge(layerEventSink, ProjectionStore.layer)),
 );
 
+const layerBotStoreProvided = BotStore.layer.pipe(Layer.provide(BotDatabase.layerConfig));
+
 const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -171,6 +173,7 @@ const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
       layerProviderEventIngestorProvided,
       ProjectionStore.layer,
       ProviderInstallationGate.layer,
+      layerBotStoreProvided,
     ),
   ),
 );
@@ -194,7 +197,6 @@ const layerRunExecutionServiceProvided = RunExecutionService.layer.pipe(
   ),
 );
 
-const layerBotStoreProvided = BotStore.layer.pipe(Layer.provide(BotDatabase.layerConfig));
 const layerBotMemoryProvided = BotMemoryService.layer;
 const layerBotMemoryUpkeepProvided = BotMemoryUpkeepService.layer.pipe(
   Layer.provideMerge(layerBotMemoryProvided),

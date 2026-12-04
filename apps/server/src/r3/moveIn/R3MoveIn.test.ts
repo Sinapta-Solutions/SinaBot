@@ -187,15 +187,21 @@ const makeR3Home = Effect.fn("test.makeR3Home")(function* (root: string) {
   const home = path.join(root, "r3-home");
   const userdata = path.join(home, "userdata");
   const scratchFolder = path.join(home, "scratch", "2026-11-30-notes");
-  yield* fs.makeDirectory(path.join(userdata, "bots", BOT, "topics"), { recursive: true });
+  const requestedVault = path.join(root, "fixture-vault");
+  yield* fs.makeDirectory(path.join(requestedVault, ".obsidian"), { recursive: true });
+  const vaultPath = yield* fs.realPath(requestedVault);
+  const vaultBot = path.join(vaultPath, "SinaBot", BOT);
+  yield* fs.makeDirectory(path.join(vaultBot, "topics"), { recursive: true });
+  yield* fs.makeDirectory(path.join(userdata, "bots", BOT), { recursive: true });
   yield* fs.makeDirectory(scratchFolder, { recursive: true });
   yield* fs.writeFileString(path.join(scratchFolder, "notes.md"), "scratch notes");
   yield* fs.writeFileString(path.join(userdata, "environment-id"), `${SOURCE_ENV}\n`);
   yield* fs.writeFileString(
-    path.join(userdata, "bots", BOT, "MEMORY.md"),
+    path.join(vaultBot, "MEMORY.md"),
     `Main chat: t3-thread://v2/${SOURCE_ENV}/thread-main/ on this machine; Mac env ${MAC_OLD}.`,
   );
-  yield* fs.writeFileString(path.join(userdata, "bots", BOT, "topics", "notes.md"), "notes");
+  yield* fs.writeFileString(path.join(userdata, "bots", BOT, "MEMORY.md"), "inactive local copy");
+  yield* fs.writeFileString(path.join(vaultBot, "topics", "notes.md"), "notes");
 
   yield* Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;
@@ -304,7 +310,19 @@ const makeR3Home = Effect.fn("test.makeR3Home")(function* (root: string) {
     const payload = {
       id: BOT,
       handle: "helper",
-      memoryRoot: path.join(userdata, "bots", BOT),
+      name: "Helper",
+      memoryRoot: vaultBot,
+      vaultPath,
+      rolePrompt: "Helper persona",
+      identityHash: "0".repeat(64),
+      avatar: { kind: "monogram", value: "H", color: "blue" },
+      preferredModelSelection: null,
+      skillNames: [],
+      connectedAppIds: [],
+      browserProfileId: null,
+      createdAt: at(0),
+      updatedAt: at(0),
+      archivedAt: null,
       assignedProjectIds: ["r3-repo"],
       defaultRuntimeMode: "auto",
       mainThreadId: "thread-main",
@@ -587,6 +605,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("r3-move-in", (it
         `;
         const payload = JSON.parse(bot!.payload_json) as Record<string, unknown>;
         assert.strictEqual(payload.memoryRoot, path.join(target.userdata, "bots", BOT));
+        assert.isUndefined(payload.vaultPath);
         assert.deepStrictEqual(payload.assignedProjectIds, ["t3-repo"]);
         assert.strictEqual(payload.defaultRuntimeMode, "full-access");
         // R3's cursor stays behind; the delegate-only step is done, by the move-in itself.

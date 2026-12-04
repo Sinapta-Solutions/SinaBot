@@ -154,8 +154,9 @@ export const applyMoveIn = Effect.fn("R3MoveIn.apply")(function* (input: {
               return mapped === undefined ? [] : [mapped];
             })
           : [];
+        const { vaultPath: _sourceVault, ...sourceBot } = bot.payload;
         const payload = {
-          ...bot.payload,
+          ...sourceBot,
           memoryRoot: memoryRoot(bot.id),
           assignedProjectIds: assigned,
           ...(fullAccessBots.has(bot.id) ? { defaultRuntimeMode: MOVE_IN_RUNTIME_MODE } : {}),

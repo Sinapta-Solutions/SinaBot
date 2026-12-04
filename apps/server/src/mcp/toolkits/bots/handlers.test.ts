@@ -28,6 +28,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotOpenViking from "../../../bots/BotOpenViking.ts";
 import * as BotService from "../../../bots/BotService.ts";
 import * as BotStore from "../../../bots/BotStore.ts";
 import * as ServerConfig from "../../../config.ts";
@@ -750,6 +751,53 @@ it.effect("a bot's thread writes only its own memory and playbooks", () =>
     assert.lengthOf(memoryWrites, 0);
     yield* write(botId);
     assert.lengthOf(memoryWrites, 1);
+  }),
+);
+
+it.effect("an active bot turn can search shared memory and queue facts with its own origin", () =>
+  Effect.gen(function* () {
+    const factoryThread = liveFactoryThread(botId);
+    let staged = 0;
+    let searched = 0;
+    const memory = Layer.mock(BotOpenViking.BotOpenViking)({
+      captureEnabled: () => true,
+      recall: (subject, detailed) =>
+        Effect.sync(() => {
+          assert.equal(subject, "upload retry");
+          assert.isTrue(detailed);
+          searched++;
+          return [{ source: "run-test.md", text: "Use exponential retry." }];
+        }),
+      stage: (capture) =>
+        Effect.sync(() => {
+          assert.equal(capture.runId, runId);
+          assert.equal(capture.botId, botId);
+          assert.equal(capture.threadId, factoryThread.id);
+          assert.equal(capture.provider, factoryThread.providerInstanceId);
+          staged++;
+          return true;
+        }),
+    });
+    const connected = Layer.merge(harness({ factoryThread }), memory);
+    const read = yield* callTool<{ notes: readonly { text: string }[] }>(
+      connected,
+      "bot_memory_search",
+      { subject: "upload retry" },
+    );
+    assert.equal(read.notes[0]?.text, "Use exponential retry.");
+    const outside = Layer.merge(harness(), memory);
+    const denied = yield* callTool<{ code: string }>(outside, "bot_memory_search", {
+      subject: "upload retry",
+    });
+    assert.isString(denied.code);
+    assert.equal(searched, 1);
+    const input = { facts: [{ kind: "decision", text: "Use exponential retry." }] };
+    assert.isTrue(
+      (yield* callTool<{ queued: boolean }>(connected, "bot_memory_remember", input)).queued,
+    );
+    const rejected = yield* callTool<{ code: string }>(outside, "bot_memory_remember", input);
+    assert.isString(rejected.code);
+    assert.equal(staged, 1);
   }),
 );
 

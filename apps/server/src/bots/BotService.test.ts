@@ -69,6 +69,99 @@ import * as BotService from "./BotService.ts";
 import * as BotStore from "./BotStore.ts";
 import { hatchRetiredPromptHashes, hatchTemplate } from "./BotHatch.ts";
 
+it.effect(
+  "moves bot files to a vault and back without replacing an independently edited copy",
+  () =>
+    withService(
+      Effect.gen(function* () {
+        const service = yield* BotService.BotService;
+        const memory = yield* BotMemoryService.BotMemoryService;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const vault = yield* fs.makeTempDirectoryScoped({ prefix: "sinabot-vault-" });
+        yield* fs.makeDirectory(path.join(vault, ".obsidian"));
+        const bot = yield* service.create({ name: "Fixture bot", rolePrompt: "Fixture identity" });
+        const other = yield* service.create({ name: "Other fixture" });
+        yield* memory.writeFile(bot, { relativePath: "MEMORY.md", content: "Fixture memory" });
+        yield* memory.writeFile(bot, { relativePath: "topics/test.md", content: "Fixture topic" });
+        yield* memory.savePlaybook(bot, {
+          slug: "test",
+          title: "Fixture",
+          content: "Fixture plan",
+        });
+        const initial = (yield* memory.listFiles(bot)).map(({ relativePath, content }) => ({
+          relativePath,
+          content,
+        }));
+
+        const invalid = yield* Effect.flip(
+          service.update({ id: bot.id, vaultPath: path.join(vault, "missing") }),
+        );
+        assert.equal(invalid._tag, "BotOperationError");
+        assert.isFalse(yield* fs.exists(path.join(vault, "SinaBot")));
+
+        const moved = yield* service.update({
+          id: bot.id,
+          vaultPath: vault,
+          name: "Renamed fixture",
+        });
+        const active = path.join(yield* fs.realPath(vault), "SinaBot", bot.id);
+        assert.equal(moved.memoryRoot, active);
+        assert.equal((yield* service.get({ id: bot.id }))?.memoryRoot, active);
+        assert.equal((yield* service.get({ id: other.id }))?.memoryRoot, other.memoryRoot);
+        assert.deepEqual(
+          (yield* memory.listFiles(moved)).map(({ relativePath, content }) => ({
+            relativePath,
+            content,
+          })),
+          initial,
+        );
+
+        yield* fs.writeFileString(path.join(active, "IDENTITY.md"), "Edited in Obsidian");
+        assert.include(yield* memory.buildBotPromptContext(moved), "Edited in Obsidian");
+        const staleWrite = yield* Effect.flip(
+          memory.writeFile(bot, { relativePath: "MEMORY.md", content: "stale write" }),
+        );
+        assert.equal(staleWrite._tag, "BotMemoryPathError");
+        const localMemory = path.join(bot.memoryRoot, "MEMORY.md");
+        yield* fs.writeFileString(localMemory, "Independent local edit");
+        const conflict = yield* Effect.flip(service.update({ id: bot.id, vaultPath: null }));
+        assert.equal(conflict._tag, "BotOperationError");
+        assert.equal(yield* fs.readFileString(localMemory), "Independent local edit");
+        assert.equal((yield* service.get({ id: bot.id }))?.memoryRoot, active);
+
+        yield* fs.writeFileString(localMemory, "Fixture memory");
+        const hiddenVault = `${vault}-offline`;
+        yield* Effect.acquireUseRelease(
+          fs.rename(vault, hiddenVault),
+          () =>
+            Effect.gen(function* () {
+              const unavailable = yield* Effect.flip(
+                service.update({ id: bot.id, vaultPath: null }),
+              );
+              assert.equal(unavailable._tag, "BotOperationError");
+              assert.equal((yield* service.get({ id: bot.id }))?.memoryRoot, active);
+              assert.isTrue((yield* service.getSummary({ id: bot.id }))?.vaultUnavailable);
+            }),
+          () => fs.rename(hiddenVault, vault).pipe(Effect.orDie),
+        );
+
+        const local = yield* service.update({ id: bot.id, vaultPath: null });
+        assert.equal(local.memoryRoot, bot.memoryRoot);
+        assert.isUndefined((yield* service.getSummary({ id: bot.id }))?.vaultUnavailable);
+        assert.equal(
+          yield* fs.readFileString(path.join(local.memoryRoot, "IDENTITY.md")),
+          "Edited in Obsidian",
+        );
+        assert.equal(
+          yield* fs.readFileString(path.join(active, "IDENTITY.md")),
+          "Edited in Obsidian",
+        );
+        assert.equal((yield* memory.listPlaybooks(local))[0]?.content, "Fixture plan");
+      }),
+    ),
+);
+
 const at = "2026-01-01T00:00:00.000Z";
 const threadId = (value: string) => ThreadId.make(`thread:${value}`);
 const projectId = ProjectId.make("project:one");

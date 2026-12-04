@@ -46,6 +46,9 @@ import { environmentServerConfigsAtom, primaryServerConfigAtom, serverEnvironmen
 import { useAtomCommand } from "./use-atom-command";
 
 const botEnvironment = createBotEnvironmentAtoms(connectionAtomRuntime);
+export const botNotesMdCheckAtom = botEnvironment.notesMdCheck;
+export const botOpenVikingAtom = botEnvironment.openViking;
+export const configureBotOpenVikingCommand = botEnvironment.configureOpenViking;
 
 /** A bot, with the server that runs it. Every read and action for the bot goes there. */
 export type EnvironmentBot = BotWithLiveState & { readonly environmentId: EnvironmentId };

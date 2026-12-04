@@ -64,7 +64,21 @@ export class BotMemoryIoError extends Schema.TaggedError<
 
 type BotMemoryError = BotMemoryPathError | BotMemoryConflictError | BotMemoryIoError;
 
-type MemoryBot = Pick<BotRecord, "id" | "memoryRoot" | "identityHash" | "rolePrompt">;
+type MemoryBot = Pick<BotRecord, "id" | "memoryRoot" | "identityHash" | "rolePrompt" | "vaultPath">;
+
+export class BotMemoryDestinationError extends Schema.TaggedError<
+  BotMemoryDestinationError,
+  { readonly brand: unique symbol }
+>()("BotMemoryDestinationError", {
+  reason: Schema.Literals(["unavailable", "conflict"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {
+  override get message(): string {
+    return this.reason === "conflict"
+      ? "Bot files changed independently. Compare the two folders and reconcile the edits before trying again."
+      : "The bot files could not be moved. Check that both folders are available on the bot's machine.";
+  }
+}
 
 export class BotMemoryService extends Context.Service<
   BotMemoryService,
@@ -90,6 +104,13 @@ export class BotMemoryService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<BotMemoryFile>, BotMemoryPathError | BotMemoryIoError>;
     /** Writes the record's role prompt as IDENTITY.md, replacing the previous standing identity. */
     readonly syncIdentity: (bot: MemoryBot) => Effect.Effect<BotMemoryFile, BotMemoryError>;
+    readonly relocate: <A, E>(
+      source: MemoryBot,
+      destination: MemoryBot,
+      previousFingerprint: string | null,
+      identity: { readonly expected: string | null; readonly required: boolean } | undefined,
+      commit: (sourceFingerprint: string) => Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E | BotMemoryDestinationError>;
     /** True when IDENTITY.md is absent or no longer hashes to the record's identity hash. */
     readonly identityDrift: (
       bot: MemoryBot,
@@ -196,6 +217,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
   const writeLock = yield* Semaphore.make(1);
+  const relocatedRoots = new Map<MemoryBot["id"], string>();
   const identityHashCache = new Map<
     string,
     { readonly statKey: string; readonly sha256: string }
@@ -248,8 +270,43 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const directoryStatus = (target: string) =>
+    fs.lstat(target).pipe(
+      Effect.map((info) =>
+        info.type === "Directory" ? ("directory" as const) : ("other" as const),
+      ),
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed("missing" as const),
+      ),
+    );
+
+  const verifyVault = Effect.fnUntraced(function* (bot: MemoryBot, requireBotFolder: boolean) {
+    if (bot.vaultPath == null) return;
+    const realVault = yield* fs
+      .realPath(bot.vaultPath)
+      .pipe(Effect.mapError(ioError("verifyVault")));
+    if (realVault !== bot.vaultPath) return yield* new BotMemoryPathError({ relativePath: "." });
+    for (const directory of [path.dirname(bot.memoryRoot), bot.memoryRoot]) {
+      const status = yield* directoryStatus(directory).pipe(
+        Effect.mapError(ioError("verifyVault")),
+      );
+      if (status === "other" || (requireBotFolder && status === "missing")) {
+        return yield* new BotMemoryPathError({ relativePath: "." });
+      }
+    }
+  });
+
+  const verifyWriteRoot = (bot: MemoryBot, relativePath: string) => {
+    const current = relocatedRoots.get(bot.id);
+    return current === undefined || current === bot.memoryRoot
+      ? Effect.void
+      : Effect.fail(new BotMemoryPathError({ relativePath }));
+  };
+
   const resolveTarget = Effect.fnUntraced(function* (bot: MemoryBot, relativePath: string) {
     yield* validateRelativePath(relativePath);
+    yield* verifyVault(bot, true);
     const target = targetPath(bot, relativePath);
     const root = path.resolve(bot.memoryRoot);
     if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
@@ -294,6 +351,7 @@ const make = Effect.gen(function* () {
       Effect.mapError(ioError("read", relativePath)),
     );
     if (Option.isNone(stat)) return null;
+    if (stat.value.type !== "File") return yield* new BotMemoryPathError({ relativePath });
     const content = yield* fs
       .readFileString(target)
       .pipe(Effect.mapError(ioError("read", relativePath)));
@@ -319,6 +377,9 @@ const make = Effect.gen(function* () {
   const listExistingFiles = Effect.fnUntraced(
     function* (bot: MemoryBot) {
       const root = path.resolve(bot.memoryRoot);
+      yield* verifyVault(bot, true).pipe(
+        Effect.catchTags({ BotMemoryPathError: (error) => Effect.fail(ioError("list")(error)) }),
+      );
       const rootExists = yield* fs.exists(root);
       if (!rootExists) return [];
       const entries: Array<{ readonly relativePath: string }> = [];
@@ -348,6 +409,145 @@ const make = Effect.gen(function* () {
     (effect) => effect.pipe(Effect.mapError(ioError("list"))),
   );
 
+  const listFiles: BotMemoryService["Service"]["listFiles"] = Effect.fn(
+    "BotMemoryService.listFiles",
+  )(function* (bot) {
+    const entries = yield* listExistingFiles(bot);
+    const files = yield* Effect.forEach(entries, (entry) => readFile(bot, entry.relativePath));
+    return files.flatMap((file) => (file === null ? [] : [file]));
+  });
+  const fingerprint = (files: ReadonlyArray<BotMemoryFile>) =>
+    sha256(JSON.stringify(files.map(({ relativePath, sha256 }) => [relativePath, sha256])));
+
+  const unavailable = (cause: unknown) =>
+    new BotMemoryDestinationError({ reason: "unavailable", cause });
+  const conflict = new BotMemoryDestinationError({ reason: "conflict" });
+
+  const destinationFingerprint = Effect.fnUntraced(function* (bot: MemoryBot) {
+    const status = yield* directoryStatus(bot.memoryRoot).pipe(Effect.mapError(unavailable));
+    if (status === "missing") return null;
+    if (status !== "directory") return yield* conflict;
+    const entries = yield* fs
+      .readDirectory(bot.memoryRoot, { recursive: true })
+      .pipe(Effect.mapError(unavailable));
+    for (const entry of entries) {
+      const relative = entry.split(path.sep).join("/");
+      const info = yield* fs
+        .lstat(path.join(bot.memoryRoot, entry))
+        .pipe(Effect.mapError(unavailable));
+      if (
+        !(info.type === "Directory" && (relative === "topics" || relative === "playbooks")) &&
+        !(info.type === "File" && BOT_MEMORY_FILE_PATH_PATTERN.test(relative))
+      )
+        return yield* conflict;
+    }
+    const files = yield* listFiles(bot).pipe(Effect.mapError(unavailable));
+    return yield* fingerprint(files).pipe(Effect.mapError(unavailable));
+  });
+
+  const relocate: BotMemoryService["Service"]["relocate"] = Effect.fn("BotMemoryService.relocate")(
+    function* (source, destination, previousFingerprint, identity, commit) {
+      return yield* writeLock.withPermits(1)(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const sourceRoot = source.memoryRoot;
+            const target = destination.memoryRoot;
+            if (
+              target.startsWith(`${sourceRoot}${path.sep}`) ||
+              sourceRoot.startsWith(`${target}${path.sep}`)
+            ) {
+              return yield* conflict;
+            }
+            yield* verifyVault(destination, false).pipe(Effect.mapError(unavailable));
+            const before = yield* destinationFingerprint({ ...destination, vaultPath: null });
+            if (
+              (yield* directoryStatus(sourceRoot).pipe(Effect.mapError(unavailable))) !==
+              "directory"
+            ) {
+              return yield* unavailable(new Error("The active bot folder is missing."));
+            }
+            const files = yield* listFiles(source).pipe(Effect.mapError(unavailable));
+            const sourceFingerprint = yield* fingerprint(files).pipe(Effect.mapError(unavailable));
+            const activeIdentity = files.find((file) => file.relativePath === "IDENTITY.md");
+            const syncIdentity =
+              identity !== undefined && (activeIdentity?.sha256 ?? null) === identity.expected;
+            if (identity?.required === true && !syncIdentity) return yield* conflict;
+
+            const parent = path.dirname(target);
+            yield* fs.makeDirectory(parent, { recursive: true }).pipe(Effect.mapError(unavailable));
+            const temporary = yield* fs
+              .makeTempDirectoryScoped({ directory: parent, prefix: ".sinabot-copy-" })
+              .pipe(Effect.mapError(unavailable));
+            const staging = {
+              ...destination,
+              vaultPath: null,
+              memoryRoot: path.join(temporary, "files"),
+            };
+            yield* fs.makeDirectory(staging.memoryRoot).pipe(Effect.mapError(unavailable));
+            const contents = new Map(files.map((file) => [file.relativePath, file.content]));
+            if (syncIdentity) contents.set("IDENTITY.md", destination.rolePrompt);
+            for (const [relativePath, content] of contents) {
+              yield* atomicWrite(targetPath(staging, relativePath), content).pipe(
+                Effect.mapError(unavailable),
+              );
+              const copied = yield* readFile(staging, relativePath).pipe(
+                Effect.mapError(unavailable),
+              );
+              if (copied?.content !== content)
+                return yield* unavailable(new Error("Copy verification failed."));
+            }
+            const expected = yield* destinationFingerprint(staging);
+            if (before !== null && before !== previousFingerprint && before !== expected)
+              return yield* conflict;
+            return yield* Effect.uninterruptible(
+              Effect.gen(function* () {
+                yield* verifyVault(destination, false).pipe(Effect.mapError(unavailable));
+                if ((yield* destinationFingerprint({ ...destination, vaultPath: null })) !== before)
+                  return yield* conflict;
+                if (before !== null && before !== expected) {
+                  const recovery = yield* fs
+                    .makeTempDirectory({ directory: parent, prefix: ".sinabot-previous-" })
+                    .pipe(Effect.mapError(unavailable));
+                  const previous = {
+                    ...staging,
+                    memoryRoot: path.join(recovery, path.basename(target)),
+                  };
+                  // Displace the verified copy intact, then check it again before publishing.
+                  yield* fs.rename(target, previous.memoryRoot).pipe(Effect.mapError(unavailable));
+                  yield* Effect.gen(function* () {
+                    if ((yield* destinationFingerprint(previous)) !== before)
+                      return yield* conflict;
+                    yield* fs.rename(staging.memoryRoot, target).pipe(Effect.mapError(unavailable));
+                  }).pipe(
+                    Effect.tapError(() =>
+                      Effect.gen(function* () {
+                        if ((yield* directoryStatus(target)) === "missing")
+                          yield* fs.rename(previous.memoryRoot, target);
+                      }).pipe(Effect.ignore({ log: true })),
+                    ),
+                  );
+                } else if (before === null) {
+                  yield* fs.rename(staging.memoryRoot, target).pipe(Effect.mapError(unavailable));
+                }
+                if ((yield* destinationFingerprint(destination)) !== expected)
+                  return yield* conflict;
+                const latest = yield* listFiles(source).pipe(Effect.mapError(unavailable));
+                if (
+                  (yield* fingerprint(latest).pipe(Effect.mapError(unavailable))) !==
+                  sourceFingerprint
+                )
+                  return yield* conflict;
+                const result = yield* commit(sourceFingerprint);
+                relocatedRoots.set(source.id, target);
+                return result;
+              }),
+            );
+          }),
+        ),
+      );
+    },
+  );
+
   const readPlaybookFile = Effect.fnUntraced(function* (
     bot: MemoryBot,
     file: { readonly relativePath: string },
@@ -365,10 +565,13 @@ const make = Effect.gen(function* () {
 
   return BotMemoryService.of({
     readFile,
+    listFiles,
+    relocate,
 
     writeFile: Effect.fn("BotMemoryService.writeFile")(function* (bot, input) {
       return yield* writeLock.withPermits(1)(
         Effect.gen(function* () {
+          yield* verifyWriteRoot(bot, input.relativePath);
           const target = yield* resolveTarget(bot, input.relativePath);
           const current = yield* readFileAt(bot, input.relativePath, target);
           if (
@@ -399,6 +602,7 @@ const make = Effect.gen(function* () {
     }),
 
     deleteFile: Effect.fn("BotMemoryService.deleteFile")(function* (bot, relativePath) {
+      yield* verifyWriteRoot(bot, relativePath);
       const target = yield* resolveTarget(bot, relativePath);
       if (relativePath === "IDENTITY.md") identityHashCache.delete(target);
       return yield* fs.remove(target).pipe(
@@ -409,18 +613,13 @@ const make = Effect.gen(function* () {
         ),
         Effect.mapError(ioError("delete", relativePath)),
       );
-    }),
-
-    listFiles: Effect.fn("BotMemoryService.listFiles")(function* (bot) {
-      const entries = yield* listExistingFiles(bot);
-      const files = yield* Effect.forEach(entries, (entry) => readFile(bot, entry.relativePath));
-      return files.flatMap((file) => (file === null ? [] : [file]));
-    }),
+    }, writeLock.withPermits(1)),
 
     syncIdentity: Effect.fn("BotMemoryService.syncIdentity")(function* (bot) {
       return yield* writeLock.withPermits(1)(
         Effect.gen(function* () {
           const relativePath = "IDENTITY.md";
+          yield* verifyWriteRoot(bot, relativePath);
           const target = yield* resolveTarget(bot, relativePath);
           yield* atomicWrite(target, bot.rolePrompt).pipe(
             Effect.mapError(ioError("write", relativePath)),
@@ -441,6 +640,7 @@ const make = Effect.gen(function* () {
 
     identityDrift: Effect.fn("BotMemoryService.identityDrift")(function* (bot) {
       const relativePath = "IDENTITY.md";
+      yield* verifyVault(bot, true);
       const target = targetPath(bot, relativePath);
       const root = path.resolve(bot.memoryRoot);
       if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
@@ -459,7 +659,7 @@ const make = Effect.gen(function* () {
         identityHashCache.delete(target);
         return true;
       }
-      if (info.value.type === "SymbolicLink") {
+      if (info.value.type !== "File") {
         return yield* new BotMemoryPathError({ relativePath });
       }
       const statKey = identityStatKey(info.value, observedAtMs);
@@ -490,6 +690,7 @@ const make = Effect.gen(function* () {
       const relativePath = `playbooks/${input.slug}.md`;
       const file = yield* writeLock.withPermits(1)(
         Effect.gen(function* () {
+          yield* verifyWriteRoot(bot, relativePath);
           const target = yield* resolveTarget(bot, relativePath);
           const current = yield* readFileAt(bot, relativePath, target);
           if (

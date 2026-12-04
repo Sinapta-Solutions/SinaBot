@@ -233,6 +233,12 @@ export const hiddenWithoutBots = (): boolean => {
   return scope === undefined || scope.capabilities.has("bots");
 };
 
+export const hiddenWithoutBotThread = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope === undefined || (scope.thread !== undefined && scope.capabilities.has("bots"));
+};
+
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */
 export const hiddenFromThreads = (): boolean => {
   const fiber = Fiber.getCurrent();
