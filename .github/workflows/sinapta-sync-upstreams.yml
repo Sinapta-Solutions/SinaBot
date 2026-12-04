@@ -1,0 +1,129 @@
+name: Sync R3 upstream and T3 Nightly
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: sinapta-r3-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'Sinapta-Solutions/r3-code' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      candidate: ${{ steps.merge.outputs.candidate }}
+      branch: ${{ steps.merge.outputs.branch }}
+    steps:
+      - name: Checkout Sinapta fork
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge both upstreams into the fork snapshot
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --repo pingdotgg/t3code --limit 100 \
+            --json tagName,isDraft,isPrerelease,publishedAt | jq -er '
+              map(select(.isPrerelease and (.isDraft | not) and .publishedAt and
+                (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\.[0-9]{8}\\.[0-9]+$"))))
+              | max_by(.tagName | [scan("[0-9]+") | tonumber]) | .tagName
+            ')
+          git fetch --no-tags https://github.com/rohit3a/t3code.git \
+            refs/heads/feat/bots-v1:refs/sync-inputs/r3
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git \
+            "refs/tags/$tag:refs/sync-inputs/nightly" \
+            refs/heads/main:refs/remotes/upstream/main
+
+          r3=$(git rev-parse 'refs/sync-inputs/r3^{commit}')
+          nightly=$(git rev-parse 'refs/sync-inputs/nightly^{commit}')
+          printf -- '- Sinapta `%s`\n- R3 upstream `%s`\n- T3 Nightly `%s` (`%s`)\n' \
+            "$GITHUB_SHA" "$r3" "$tag" "$nightly" >> "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/sinapta-sync-upstreams.sh "$r3" "$nightly"
+          candidate=$(git rev-parse HEAD)
+          if [[ $candidate == "$GITHUB_SHA" ]]; then
+            echo 'Both upstreams are already in the default branch.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          branch="sync/r3-${tag#v}-${r3:0:12}-${GITHUB_SHA:0:12}"
+          printf 'candidate=%s\nbranch=%s\n' "$candidate" "$branch" >> "$GITHUB_OUTPUT"
+          git bundle create "$RUNNER_TEMP/r3-sync.bundle" HEAD "^$GITHUB_SHA"
+
+      - name: Setup Node for the merged source
+        if: steps.merge.outputs.candidate != ''
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Check R3 compatibility
+        if: steps.merge.outputs.candidate != ''
+        run: |
+          npm install --global "$(jq -er .packageManager package.json)"
+          pnpm install --frozen-lockfile
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          pnpm run bots:compat
+
+      - name: Keep the verified candidate
+        if: steps.merge.outputs.candidate != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r3-sync-candidate
+          path: ${{ runner.temp }}/r3-sync.bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: validate
+    if: needs.validate.outputs.candidate != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the same Sinapta snapshot
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Download the verified candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: r3-sync-candidate
+          path: ${{ runner.temp }}
+
+      # This job has write access and never checks out or runs the merged source.
+      - name: Push candidate branch for review
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CANDIDATE_SHA: ${{ needs.validate.outputs.candidate }}
+          CANDIDATE_BRANCH: ${{ needs.validate.outputs.branch }}
+        run: |
+          git fetch --no-tags "$RUNNER_TEMP/r3-sync.bundle" HEAD
+          candidate=$(git rev-parse FETCH_HEAD)
+          test "$candidate" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" "$candidate"
+          [[ $CANDIDATE_BRANCH == sync/r3-* && $CANDIDATE_BRANCH != "$DEFAULT_BRANCH" ]]
+          git check-ref-format "refs/heads/$CANDIDATE_BRANCH"
+          current=$(git ls-remote --exit-code origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)
+          if [[ $current != "$GITHUB_SHA" ]]; then
+            echo 'The default branch moved. Run the sync again from the new tip.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          git push origin "$candidate:refs/heads/$CANDIDATE_BRANCH"
+          printf '[Review the candidate](%s/%s/compare/%s...%s?expand=1)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" "$CANDIDATE_BRANCH" >> "$GITHUB_STEP_SUMMARY"
