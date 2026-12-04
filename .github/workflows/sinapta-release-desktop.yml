@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sinapta-r3-nightly-release
+  group: sinapta-r3-nightly-${{ vars.SINAPTA_R3_AUTO_RELEASE != 'true' && inputs.revision || 'release' }}
   cancel-in-progress: false
 
 jobs:
