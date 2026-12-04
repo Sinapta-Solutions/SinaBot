@@ -2,6 +2,10 @@ name: Sync R3 upstream and T3 Nightly
 
 on:
   workflow_dispatch:
+    inputs:
+      resolution_commit:
+        description: Full SHA of a resolved merge pushed to the Sinapta fork
+        type: string
   schedule:
     - cron: "17 */6 * * *"
 
@@ -23,7 +27,6 @@ jobs:
     timeout-minutes: 35
     outputs:
       candidate: ${{ steps.merge.outputs.candidate }}
-      branch: ${{ steps.merge.outputs.branch }}
     steps:
       - name: Checkout Sinapta fork
         # The vendored reference trees contain gitlinks without root registrations.
@@ -38,6 +41,7 @@ jobs:
         id: merge
         env:
           GH_TOKEN: ${{ github.token }}
+          RESOLUTION_COMMIT: ${{ inputs.resolution_commit }}
         run: |
           tag=$(gh release list --repo pingdotgg/t3code --limit 100 \
             --json tagName,isDraft,isPrerelease,publishedAt | jq -er '
@@ -55,15 +59,43 @@ jobs:
           nightly=$(git rev-parse 'refs/sync-inputs/nightly^{commit}')
           printf -- '- Sinapta `%s`\n- R3 upstream `%s`\n- T3 Nightly `%s` (`%s`)\n' \
             "$GITHUB_SHA" "$r3" "$tag" "$nightly" >> "$GITHUB_STEP_SUMMARY"
-          bash .github/scripts/sinapta-sync-upstreams.sh "$r3" "$nightly"
+          status=0
+          bash .github/scripts/sinapta-sync-upstreams.sh "$r3" "$nightly" || status=$?
+          if [[ $status == 2 && -n $RESOLUTION_COMMIT ]]; then
+            if [[ ! $RESOLUTION_COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+              echo '::error::Use the full 40-character SHA of the resolved merge.'
+              exit 1
+            fi
+            if ! git ls-remote --heads origin | awk -v sha="$RESOLUTION_COMMIT" '$1 == sha { found = 1 } END { exit !found }'; then
+              echo '::error::The resolution must be at the tip of a branch in the Sinapta fork.'
+              exit 1
+            fi
+            git fetch --no-tags origin "$RESOLUTION_COMMIT"
+            for required in "$GITHUB_SHA" "$r3" "$nightly"; do
+              if ! git merge-base --is-ancestor "$required" "$RESOLUTION_COMMIT"; then
+                echo "::error::The resolution is missing required commit $required."
+                exit 1
+              fi
+            done
+            git -c submodule.recurse=false checkout --detach "$RESOLUTION_COMMIT"
+            printf 'Conflict resolution `%s` submitted for validation.\n' "$RESOLUTION_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          elif (( status != 0 )); then
+            if [[ $status == 2 ]]; then
+              echo 'Resolve the merge in a separate branch and dispatch this workflow with its commit SHA.' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$status"
+          elif [[ -n $RESOLUTION_COMMIT ]]; then
+            echo '::error::The selected upstreams merge without conflict. Run without resolution_commit.'
+            exit 1
+          fi
+
           candidate=$(git rev-parse HEAD)
           if [[ $candidate == "$GITHUB_SHA" ]]; then
             echo 'Both upstreams are already in the default branch.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          branch="sync/r3-${tag#v}-${r3:0:12}-${GITHUB_SHA:0:12}"
-          printf 'candidate=%s\nbranch=%s\n' "$candidate" "$branch" >> "$GITHUB_OUTPUT"
+          printf 'candidate=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
           git bundle create "$RUNNER_TEMP/r3-sync.bundle" HEAD "^$GITHUB_SHA"
 
       - name: Setup Node for the merged source
@@ -90,9 +122,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  integrate:
     needs: validate
-    if: needs.validate.outputs.candidate != ''
+    if: needs.validate.result == 'success' && needs.validate.outputs.candidate != ''
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -105,12 +137,11 @@ jobs:
           path: ${{ runner.temp }}
 
       # This job has write access and never checks out or runs the merged source.
-      - name: Push candidate branch for review
+      - name: Advance the default branch to the verified commit
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CANDIDATE_SHA: ${{ needs.validate.outputs.candidate }}
-          CANDIDATE_BRANCH: ${{ needs.validate.outputs.branch }}
         run: |
           git init --quiet
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
@@ -119,14 +150,16 @@ jobs:
           candidate=$(git rev-parse FETCH_HEAD)
           test "$candidate" = "$CANDIDATE_SHA"
           git merge-base --is-ancestor "$GITHUB_SHA" "$candidate"
-          [[ $CANDIDATE_BRANCH == sync/r3-* && $CANDIDATE_BRANCH != "$DEFAULT_BRANCH" ]]
-          git check-ref-format "refs/heads/$CANDIDATE_BRANCH"
+          if ! git diff --quiet "$GITHUB_SHA" "$candidate" -- .github/workflows; then
+            echo 'The candidate changes GitHub workflows and needs a maintainer to review and integrate it.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           current=$(git ls-remote --exit-code origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)
           if [[ $current != "$GITHUB_SHA" ]]; then
             echo 'The default branch moved. Run the sync again from the new tip.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-            push origin "$candidate:refs/heads/$CANDIDATE_BRANCH"
-          printf '[Review the candidate](%s/%s/compare/%s...%s?expand=1)\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" "$CANDIDATE_BRANCH" >> "$GITHUB_STEP_SUMMARY"
+            push origin "$candidate:refs/heads/$DEFAULT_BRANCH"
+          printf 'Integrated [%s](%s/%s/commit/%s) into `%s`.\n' \
+            "$candidate" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$candidate" "$DEFAULT_BRANCH" >> "$GITHUB_STEP_SUMMARY"

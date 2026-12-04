@@ -26,8 +26,9 @@ merge_source() {
       git diff --name-only --diff-filter=U
       printf '```\n'
     } >> "$summary"
-    if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+    if [[ -n $(git ls-files --unmerged) ]]; then
       git merge --abort
+      return 2
     fi
     return 1
   fi
