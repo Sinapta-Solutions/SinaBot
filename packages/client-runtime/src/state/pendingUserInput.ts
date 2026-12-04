@@ -3,6 +3,7 @@ export interface PendingUserInputQuestion {
   readonly id: string;
   readonly options: ReadonlyArray<{ readonly label: string; readonly value?: string | undefined }>;
   readonly multiSelect?: boolean | undefined;
+  readonly minSelections?: number | undefined;
   readonly allowCustomAnswer?: boolean | undefined;
   readonly initialAnswer?: string | undefined;
   readonly required?: boolean | undefined;
@@ -63,13 +64,21 @@ export function resolvePendingUserInputAnswer(
   draft: PendingUserInputDraftAnswer | undefined,
 ): PendingUserInputAnswer | null {
   if (draft?.attachmentsBlocked) return null;
+  const selectedOptionValues = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  const minimumSelections = Math.max(1, question.minSelections ?? 1);
+  const selectionsRequired =
+    question.multiSelect === true &&
+    question.required === true &&
+    question.minSelections !== undefined;
+  // Text or attachments cannot stand in for a required minimum of checked options.
+  if (selectionsRequired && selectedOptionValues.length < minimumSelections) return null;
+
   const customAnswer =
     question.allowCustomAnswer === false
       ? null
       : question.initialAnswer !== undefined
         ? (draft?.customAnswer ?? null)
         : normalizeDraftAnswer(draft?.customAnswer);
-  const selectedOptionValues = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
   if (customAnswer !== null && customAnswer.length > 0) {
     if (!question.multiSelect) return customAnswer;
     // Like Claude Code's "Other", typed text joins the checked options instead of replacing them.
@@ -86,9 +95,10 @@ export function resolvePendingUserInputAnswer(
     (question.allowCustomAnswer !== false && (draft?.attachmentCount ?? 0) > 0 ? "" : null);
   if (question.multiSelect) {
     // Checking nothing answers "none of these" unless the provider requires a choice.
-    return selectedOptionValues.length > 0
-      ? selectedOptionValues
-      : (fallback ?? (question.required ? null : []));
+    if (selectedOptionValues.length === 0) {
+      return fallback ?? (question.required ? null : []);
+    }
+    return selectedOptionValues.length >= minimumSelections ? selectedOptionValues : null;
   }
   return selectedOptionValues[0] ?? fallback;
 }
