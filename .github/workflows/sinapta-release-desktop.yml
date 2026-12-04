@@ -34,14 +34,15 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       upstream: ${{ steps.version.outputs.upstream }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+      - name: Checkout the source commit
+        # actions/checkout's auth cleanup walks unregistered gitlinks in .repos.
+        shell: bash
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c core.longpaths=true -c submodule.recurse=false checkout --detach FETCH_HEAD
       - name: Select the newest integrated Nightly
         id: version
         env:
@@ -102,13 +103,15 @@ jobs:
       RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       UPSTREAM_TAG: ${{ needs.plan.outputs.upstream }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+      - name: Checkout the source commit
+        # actions/checkout's auth cleanup walks unregistered gitlinks in .repos.
+        shell: bash
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 --no-tags origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c core.longpaths=true -c submodule.recurse=false checkout --detach FETCH_HEAD
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: package.json
@@ -161,13 +164,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          sparse-checkout: |
-            /*
-            !/.repos/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+      - name: Checkout the source commit
+        # actions/checkout's auth cleanup walks unregistered gitlinks in .repos.
+        shell: bash
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 --no-tags origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c core.longpaths=true -c submodule.recurse=false checkout --detach FETCH_HEAD
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: package.json
