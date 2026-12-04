@@ -37,7 +37,7 @@ const r3Entry = [
   "",
 ].join("\n");
 const r3Feed =
-  "owner: rohit3a\nrepo: r3-code-releases\nprovider: github\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: r3code-updater\n";
+  "owner: Sinapta-Solutions\nrepo: r3-code\nprovider: github\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: r3code-updater\n";
 
 /**
  * A stand-in AppImage: `--appimage-extract MEMBER` copies MEMBER out of `fixture` into
