@@ -87,8 +87,7 @@ const cli = Command.make(
 
         const environment = yield* HostProcess.Environment;
         const env = { ...withoutAppleSigning(environment), GH_PROMPT_DISABLED: "1", GH_DEBUG: "" };
-        const target =
-          options.dryRun || options.verify ? undefined : yield* checkReleaseRepository(env);
+        if (!options.dryRun && !options.verify) yield* checkReleaseRepository(env);
         const notes = Option.isSome(options.notes)
           ? yield* fs.readFileString(options.notes.value)
           : undefined;
@@ -101,7 +100,6 @@ const cli = Command.make(
                 plan,
                 manifest,
                 output: directory,
-                target: target ?? "",
                 notes,
                 env,
               });
@@ -193,10 +191,9 @@ const cli = Command.make(
             Effect.flatMap((app) => smokeTestLinux(app, realHome)),
             Effect.provide(smokeLayer),
           );
-          const url =
-            target === undefined
-              ? undefined
-              : yield* draftRelease({ plan, manifest, output: directory, target, notes, env });
+          const url = options.dryRun
+            ? undefined
+            : yield* draftRelease({ plan, manifest, output: directory, notes, env });
           return yield* Console.log(
             formatJson({
               phase: url === undefined ? "verified" : "draft",
@@ -254,10 +251,9 @@ const cli = Command.make(
             Effect.flatMap((bundle) => smokeTest(bundle, realHome)),
           ),
         ).pipe(Effect.provide(smokeLayer));
-        const url =
-          target === undefined
-            ? undefined
-            : yield* draftRelease({ plan, manifest, output: directory, target, notes, env });
+        const url = options.dryRun
+          ? undefined
+          : yield* draftRelease({ plan, manifest, output: directory, notes, env });
         yield* Console.log(
           formatJson({
             phase: url === undefined ? "verified" : "draft",

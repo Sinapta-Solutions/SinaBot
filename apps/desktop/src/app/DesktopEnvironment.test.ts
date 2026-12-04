@@ -75,6 +75,27 @@ describe("DesktopEnvironment", () => {
     }),
   );
 
+  it.effect("uses the existing Sinapta R3 homes on direct launch and respects overrides", () =>
+    Effect.gen(function* () {
+      const env = { T3CODE_APP_FLAVOR: "r3" };
+      const windows = { isPackaged: true, platform: "win32" } as const;
+      const linux = { isPackaged: true, platform: "linux" } as const;
+      assert.equal(
+        (yield* makeEnvironment(windows, { ...env, LOCALAPPDATA: "/local" })).stateDir,
+        "/local/R3Code/ServerHome/userdata",
+      );
+      assert.equal(
+        (yield* makeEnvironment(linux, { ...env, XDG_DATA_HOME: "/data" })).stateDir,
+        "/data/r3code/server/userdata",
+      );
+      assert.equal(
+        (yield* makeEnvironment(windows, { ...env, T3CODE_HOME: "/custom" })).stateDir,
+        "/custom/userdata",
+      );
+      assert.equal((yield* makeEnvironment(windows)).stateDir, "/Users/alice/.t3/userdata");
+    }),
+  );
+
   it.effect("runs R3 Code on T3 Code's state paths without reading legacy ~/.t3-bots state", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

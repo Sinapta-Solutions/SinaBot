@@ -21,6 +21,7 @@ import {
   normalizeDesktopAppFlavor,
   resolveDesktopBaseDir,
   resolveDesktopStateDir,
+  resolveR3DesktopHome,
   type DesktopAppFlavor,
 } from "./DesktopStatePaths.ts";
 import { isNightlyDesktopVersion } from "../updates/updateChannels.ts";
@@ -225,6 +226,17 @@ const make = Effect.fn("desktop.environment.make")(function* (
     homeDirectory,
     joinPath: path.join,
     t3Home: config.t3Home,
+    // NSIS may relaunch from Explorer without the launcher's environment.
+    defaultBaseDir:
+      appFlavor === "r3" && input.isPackaged && !isDevelopment
+        ? resolveR3DesktopHome({
+            platform: input.platform,
+            homeDirectory,
+            joinPath: path.join,
+            xdgDataHome: config.xdgDataHome,
+            localAppDataDirectory: config.localAppDataDirectory,
+          })
+        : undefined,
   });
   const serverRoot =
     input.isPackaged && input.platform === "win32"

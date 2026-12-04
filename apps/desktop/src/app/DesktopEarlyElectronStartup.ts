@@ -13,6 +13,7 @@ import {
   normalizeDesktopAppFlavor,
   resolveDesktopBaseDir,
   resolveDesktopStateDir,
+  resolveR3DesktopHome,
   type DesktopAppFlavor,
   type JoinPath,
 } from "./DesktopStatePaths.ts";
@@ -65,14 +66,25 @@ function resolveEarlyDesktopSettingsPath(input: {
   readonly joinPath: JoinPath;
 }): string {
   const t3Home = Option.fromUndefinedOr(input.env.T3CODE_HOME);
+  const isDevelopment = isDevelopmentEnvironment(input.env);
   const baseDir = resolveDesktopBaseDir({
     homeDirectory: input.homeDirectory,
     joinPath: input.joinPath,
     t3Home,
+    defaultBaseDir:
+      !isDevelopment && normalizeDesktopAppFlavor(input.env.T3CODE_APP_FLAVOR) === "r3"
+        ? resolveR3DesktopHome({
+            platform: "linux",
+            homeDirectory: input.homeDirectory,
+            joinPath: input.joinPath,
+            xdgDataHome: Option.fromNullishOr(trimNonEmpty(input.env.XDG_DATA_HOME)),
+            localAppDataDirectory: Option.none(),
+          })
+        : undefined,
   });
   const stateDir = resolveDesktopStateDir({
     baseDir,
-    isDevelopment: isDevelopmentEnvironment(input.env),
+    isDevelopment,
     joinPath: input.joinPath,
     t3Home,
   });

@@ -140,7 +140,7 @@ describe("DesktopUpdates", () => {
   });
 
   const r3Feed =
-    "provider: github\nowner: rohit3a\nrepo: r3-code-releases\nchannel: nightly\nupdaterCacheDirName: r3code-updater\n";
+    "provider: github\nowner: Sinapta-Solutions\nrepo: r3-code\nchannel: nightly\nupdaterCacheDirName: r3code-updater\n";
 
   it.effect("requires a packaged R3 feed even with mock updates enabled", () =>
     Effect.gen(function* () {

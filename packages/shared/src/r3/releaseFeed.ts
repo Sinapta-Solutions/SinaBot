@@ -2,8 +2,8 @@ import { fromYaml } from "../schemaYaml.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const R3_RELEASE_OWNER = "rohit3a";
-const R3_RELEASE_REPO = "r3-code-releases";
+const R3_RELEASE_OWNER = "Sinapta-Solutions";
+const R3_RELEASE_REPO = "r3-code";
 export const R3_RELEASE_REPOSITORY = `${R3_RELEASE_OWNER}/${R3_RELEASE_REPO}`;
 export const R3_RELEASE_TEAM = "BHAM5T9649";
 const R3_UPDATER_CACHE = "r3code-updater";

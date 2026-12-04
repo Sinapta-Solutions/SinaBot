@@ -216,6 +216,10 @@ export function unpublishableReason(
   const unknown = release.assets.find((asset) => !known.has(asset.name));
   if (unknown) return `${unknown.name} is not an R3 release asset`;
   for (const platform of R3_PLATFORMS) {
+    if (platform === "mac") {
+      const macAssets = [...releaseAssetNames(plan, platform), sealAssetName(platform)];
+      if (!release.assets.some(({ name }) => macAssets.includes(name))) continue;
+    }
     const seal = seals.get(platform);
     if (!seal) return `the ${platform} set is not sealed; finish its --draft step first`;
     if (
@@ -345,11 +349,10 @@ export const draftRelease = Effect.fn("r3Release.draft")(function* (input: {
   readonly plan: R3ReleasePlan;
   readonly manifest: Manifest;
   readonly output: string;
-  readonly target: string;
   readonly notes: string | undefined;
   readonly env: NodeJS.ProcessEnv;
 }) {
-  const { plan, manifest, output, target, notes, env } = input;
+  const { plan, manifest, output, notes, env } = input;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   let release = yield* findRelease(plan.tag, env);
@@ -367,7 +370,7 @@ export const draftRelease = Effect.fn("r3Release.draft")(function* (input: {
     yield* ensureNewerRelease(plan, env);
     const body = [
       sourceMarker(manifest),
-      `Source: https://github.com/rohit3a/t3code/commit/${manifest.sourceCommit}`,
+      `Source: https://github.com/${R3_RELEASE_REPOSITORY}/commit/${manifest.sourceCommit}`,
       `Upstream: https://github.com/pingdotgg/t3code/releases/tag/${plan.upstreamTag}`,
       notes?.trim(),
     ]
@@ -382,7 +385,7 @@ export const draftRelease = Effect.fn("r3Release.draft")(function* (input: {
       "--draft",
       "--latest=false",
       "--target",
-      target,
+      manifest.sourceCommit,
       "--title",
       `R3 Code ${plan.version}`,
       "--notes",

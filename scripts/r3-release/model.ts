@@ -1,7 +1,5 @@
 /**
- * Platforms one R3 release tag carries. Publishing requires a sealed, complete set for each one:
- * Windows builds read their update feed from the newest R3 release, so a release without the
- * Windows set breaks Windows update checks.
+ * Platforms the release tools can build. Sinapta requires Linux and Windows on every release.
  */
 export const R3_PLATFORMS = ["mac", "linux", "windows"] as const;
 export type R3Platform = (typeof R3_PLATFORMS)[number];

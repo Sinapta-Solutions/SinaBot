@@ -1,0 +1,204 @@
+name: Release Sinapta R3 Nightly
+
+on:
+  push:
+    branches: [feat/bots-v1]
+  schedule:
+    - cron: "43 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: R3 revision on the newest integrated T3 Nightly
+        required: true
+        type: string
+      publish:
+        description: Publish after verifying the draft
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sinapta-r3-nightly-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'Sinapta-Solutions/r3-code' &&
+      github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'workflow_dispatch' || vars.SINAPTA_R3_AUTO_RELEASE == 'true')
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      upstream: ${{ steps.version.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Select the newest integrated Nightly
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_REVISION: ${{ inputs.revision }}
+        shell: bash
+        run: |
+          nightlies=$(gh release list --repo pingdotgg/t3code --limit 100 \
+            --json tagName,isDraft,isPrerelease,publishedAt | jq -er '
+              map(select(.isPrerelease and (.isDraft | not) and .publishedAt and
+                (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\.[0-9]{8}\\.[0-9]+$"))))
+              | sort_by(.tagName | [scan("[0-9]+") | tonumber]) | reverse | .[].tagName
+            ')
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git \
+            '+refs/tags/v*:refs/tags/t3-upstream/v*'
+          upstream=
+          while IFS= read -r tag; do
+            if git merge-base --is-ancestor "refs/tags/t3-upstream/$tag" "$GITHUB_SHA"; then
+              upstream=$tag
+              break
+            fi
+          done <<< "$nightlies"
+          test -n "$upstream"
+
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            [[ $MANUAL_REVISION =~ ^[1-9][0-9]{0,8}$ ]]
+            revision=$MANUAL_REVISION
+          else
+            if jq -e --arg marker "<!-- r3-source: $GITHUB_SHA -->" '
+              any(.[][]; .draft == false and .prerelease and ((.body // "") | contains($marker)))
+            ' <<< "$releases" >/dev/null; then
+              echo 'This source commit already has a published Nightly.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            prefix="$upstream.r3."
+            revision=$(jq -er --arg prefix "$prefix" '
+              [ .[][] | .tag_name | select(startswith($prefix)) | ltrimstr($prefix)
+                | select(test("^[1-9][0-9]{0,8}$")) | tonumber ] | (max // 0) + 1
+            ' <<< "$releases")
+          fi
+          printf 'tag=%s.r3.%s\nupstream=%s\n' "$upstream" "$revision" "$upstream" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux
+          - runner: windows-2025
+            platform: windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      UPSTREAM_TAG: ${{ needs.plan.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          npm install --global "$(jq -er .packageManager package.json)"
+          pnpm install --frozen-lockfile
+      - name: Build and verify Linux
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          node scripts/r3-release.ts --dry-run --commit "$GITHUB_SHA" --tag "$RELEASE_TAG" \
+            --output-dir "$RUNNER_TEMP/r3-release"
+      - name: Build and verify Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $official = Join-Path $env:RUNNER_TEMP 'official-t3'
+          New-Item -ItemType Directory -Path $official | Out-Null
+          gh release download $env:UPSTREAM_TAG --repo pingdotgg/t3code --pattern '*-x64.exe' --dir $official
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installers = @(Get-ChildItem -File -LiteralPath $official -Filter '*.exe')
+          if ($installers.Count -ne 1) { throw 'Expected one official T3 x64 installer' }
+          Remove-Item Env:GH_TOKEN
+          pnpm exec node scripts/r3-release-windows.ts --commit $env:GITHUB_SHA --tag $env:RELEASE_TAG `
+            --output-dir (Join-Path $env:RUNNER_TEMP 'r3-release') --official-installer $installers[0].FullName
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r3-release-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/r3-release/*.AppImage
+            ${{ runner.temp }}/r3-release/*.exe
+            ${{ runner.temp }}/r3-release/*.blockmap
+            ${{ runner.temp }}/r3-release/nightly*.yml
+            ${{ runner.temp }}/r3-release/r3-release-*.json
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    needs: [plan, build]
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install release tooling dependencies
+        run: |
+          npm install --global "$(jq -er .packageManager package.json)"
+          pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.1
+        with:
+          pattern: r3-release-*
+          path: ${{ runner.temp }}/verified-r3
+      - name: Draft the complete release and publish if enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEFAULT_BRANCH" --jq '.sha')
+          if [[ $current != "$GITHUB_SHA" ]]; then
+            echo 'The default branch moved, leaving release to a run from the new tip.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          linux="$RUNNER_TEMP/verified-r3/r3-release-linux"
+          windows="$RUNNER_TEMP/verified-r3/r3-release-windows"
+          jq -es --arg commit "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
+            'length == 2 and all(.[]; .sourceCommit == $commit and .tag == $tag)' \
+            "$linux/r3-release-linux.json" "$windows/r3-release-windows.json" >/dev/null
+          node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$linux"
+          node scripts/r3-release.ts --draft --tag "$RELEASE_TAG" --output-dir "$windows"
+          if [[ $PUBLISH == true ]]; then
+            node scripts/r3-release.ts --publish --tag "$RELEASE_TAG" --output-dir "$linux"
+          fi

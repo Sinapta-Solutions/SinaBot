@@ -117,6 +117,17 @@ describe("platform-sealed R3 releases", () => {
     assert.match(unpublishableReason(complete, seals, plan, "d".repeat(40)) ?? "", /another build/);
   });
 
+  it("accepts a complete Sinapta Linux and Windows release without a macOS package", () => {
+    const complete = draft([...uploaded(linux), ...uploaded(windows)]);
+    const required = new Map<R3Platform, Manifest>([
+      ["linux", linux],
+      ["windows", windows],
+    ]);
+    assert.isUndefined(unpublishableReason(complete, required, plan, sourceCommit));
+    const partialMac = draft([...complete.assets, { ...mac.assets[0]!, state: "uploaded" }]);
+    assert.match(unpublishableReason(partialMac, required, plan, sourceCommit) ?? "", /mac set/);
+  });
+
   it("requires a complete Windows set to publish", () => {
     const required = [...uploaded(mac), ...uploaded(linux)];
     const withoutWindows = new Map([...seals].filter(([platform]) => platform !== "windows"));
@@ -294,7 +305,6 @@ it.effect("a draft interrupted mid-upload cannot be published until every platfo
           plan,
           manifest,
           output: outputs.get(manifest.platform ?? "mac")!,
-          target: "main",
           notes: undefined,
           env: { ...env, ...extra },
         });
@@ -324,11 +334,6 @@ it.effect("a draft interrupted mid-upload cannot be published until every platfo
         plan.linuxMetadata,
         "r3-release-linux.json",
       ]);
-      const unsealedMac = yield* Effect.result(publishRelease(plan, linux, env));
-      assert.isTrue(Result.isFailure(unsealedMac));
-      if (Result.isFailure(unsealedMac))
-        assert.include(String(unsealedMac.failure), "mac set is not sealed");
-
       yield* draftFor(mac);
       assert.equal((yield* uploads()).at(-1), "r3-release-mac.json");
       // Rerunning a finished draft step uploads nothing more.

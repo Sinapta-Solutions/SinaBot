@@ -113,7 +113,7 @@ describe("R3 Windows installer identity", () => {
           `version: ${plan.version}\nfiles:\n  - url: ${plan.windowsInstaller}\n    sha512: ${sha512}\n    size: ${size}\npath: ${plan.windowsInstaller}\nsha512: ${sha512}\nreleaseDate: '2026-12-04T00:00:00.000Z'\n`;
         yield* fs.writeFileString(path.join(output, "nightly.yml"), channelFile(installer.length));
         const r3Feed =
-          "provider: github\nowner: rohit3a\nrepo: r3-code-releases\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: r3code-updater\n";
+          "provider: github\nowner: Sinapta-Solutions\nrepo: r3-code\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: r3code-updater\n";
         const results = (feed: string | undefined) =>
           checkR3WindowsFeed({ feed, output, plan, scratch }).pipe(
             Effect.map((checks) => Object.fromEntries(checks.map((check) => [check.name, check]))),
@@ -125,7 +125,7 @@ describe("R3 Windows installer identity", () => {
         assert.isTrue(resolved?.ok, resolved?.detail);
         assert.include(
           resolved?.detail ?? "",
-          `https://github.com/rohit3a/r3-code-releases/releases/download/${plan.tag}/nightly.yml`,
+          `https://github.com/Sinapta-Solutions/r3-code/releases/download/${plan.tag}/nightly.yml`,
         );
 
         // No feed, T3 Code's feed, or a pinned publisher never passes.

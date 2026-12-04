@@ -85,8 +85,8 @@ describe("R3 release plan", () => {
         assert.deepEqual(config.publish, [
           {
             provider: "github",
-            owner: "rohit3a",
-            repo: "r3-code-releases",
+            owner: "Sinapta-Solutions",
+            repo: "r3-code",
             channel: plan.channel,
             releaseType: plan.prerelease ? "prerelease" : "release",
             updaterCacheDirName: "r3code-updater",
@@ -283,7 +283,7 @@ it.effect("keeps R3's update downloads out of T3 Code's updater cache", () =>
   Effect.gen(function* () {
     assert.strictEqual(r3ReleaseFeed("nightly").updaterCacheDirName, "r3code-updater");
     const feed = (cache: string) =>
-      `owner: rohit3a\nrepo: r3-code-releases\nprovider: github\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: ${cache}\n`;
+      `owner: Sinapta-Solutions\nrepo: r3-code\nprovider: github\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: ${cache}\n`;
     assert.isTrue(yield* readR3ReleaseFeed(feed("r3code-updater")));
     // The first signed build shipped with T3 Code's cache; it must not download updates.
     assert.isFalse(yield* readR3ReleaseFeed(feed("t3code-updater")));
@@ -298,7 +298,7 @@ it.effect("rewrites the packaged feed to R3's updater cache before signing", () 
       const file = `${dir}/app-update.yml`;
       yield* fs.writeFileString(
         file,
-        "owner: rohit3a\nrepo: r3-code-releases\nprovider: github\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: t3code-updater\n",
+        "owner: Sinapta-Solutions\nrepo: r3-code\nprovider: github\nchannel: nightly\nreleaseType: prerelease\nupdaterCacheDirName: t3code-updater\n",
       );
       assert.isTrue(useR3UpdaterCache(file));
       assert.isTrue(yield* readR3ReleaseFeed(yield* fs.readFileString(file)));

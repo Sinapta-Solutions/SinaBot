@@ -23,10 +23,34 @@ export function resolveDesktopBaseDir(input: {
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
   readonly t3Home: Option.Option<string>;
+  readonly defaultBaseDir?: string | undefined;
 }): string {
-  return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), () =>
-    input.joinPath(input.homeDirectory, ".t3"),
+  return Option.getOrElse(
+    normalizeConfiguredBaseDir(input.t3Home),
+    () => input.defaultBaseDir ?? input.joinPath(input.homeDirectory, ".t3"),
   );
+}
+
+export function resolveR3DesktopHome(input: {
+  readonly platform: NodeJS.Platform;
+  readonly homeDirectory: string;
+  readonly joinPath: JoinPath;
+  readonly xdgDataHome: Option.Option<string>;
+  readonly localAppDataDirectory: Option.Option<string>;
+}): string | undefined {
+  const { platform, homeDirectory, joinPath } = input;
+  if (platform === "win32") {
+    const local = Option.getOrElse(input.localAppDataDirectory, () =>
+      joinPath(homeDirectory, "AppData", "Local"),
+    );
+    return joinPath(local, "R3Code", "ServerHome");
+  }
+  if (platform === "linux") {
+    const data = Option.getOrElse(input.xdgDataHome, () =>
+      joinPath(homeDirectory, ".local", "share"),
+    );
+    return joinPath(data, "r3code", "server");
+  }
 }
 
 export function resolveDesktopStateDir(input: {

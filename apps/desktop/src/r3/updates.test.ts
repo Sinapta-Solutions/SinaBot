@@ -10,8 +10,11 @@ import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import { makeHarness } from "../updates/updatesTestHarness.ts";
 
 const r3Feed = (channel: "latest" | "nightly") =>
-  `provider: github\nowner: rohit3a\nrepo: r3-code-releases\nchannel: ${channel}\nupdaterCacheDirName: r3code-updater\n`;
+  `provider: github\nowner: Sinapta-Solutions\nrepo: r3-code\nchannel: ${channel}\nupdaterCacheDirName: r3code-updater\n`;
 const officialFeed = "provider: github\nowner: pingdotgg\nrepo: t3code\n";
+const upstreamR3Feed = r3Feed("nightly")
+  .replace("Sinapta-Solutions", "rohit3a")
+  .replace("repo: r3-code", "repo: r3-code-releases");
 const r3Version = "1.2.3-nightly.20261127.5.r3.1";
 
 describe("R3 updates on Windows", () => {
@@ -42,7 +45,12 @@ describe("R3 updates on Windows", () => {
 
   it.effect("never follows T3 Code's feed, an altered R3 feed, or a mirror", () =>
     Effect.gen(function* () {
-      const feeds = [undefined, officialFeed, `${r3Feed("nightly")}host: example.com\n`];
+      const feeds = [
+        undefined,
+        officialFeed,
+        upstreamR3Feed,
+        `${r3Feed("nightly")}host: example.com\n`,
+      ];
       const policies = [
         DesktopUpdatePolicy.unmanagedUpdatePolicy,
         {

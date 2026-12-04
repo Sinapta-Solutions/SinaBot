@@ -1,5 +1,21 @@
 # Updating R3 Code
 
+## Sinapta desktop channel
+
+The Sinapta fork ships the Linux x64 AppImage and Windows x64 NSIS installer together from
+[`Sinapta-Solutions/r3-code`](https://github.com/Sinapta-Solutions/r3-code/releases).
+The sync workflow proposes the merged source for review. After integration into the default
+branch, `sinapta-release-desktop.yml` builds and verifies both packages from the same source
+commit. Automatic publication is gated by `SINAPTA_R3_AUTO_RELEASE=true`. For a manual run,
+choose the R3 revision and leave `publish` off to stop at the verified draft.
+
+Existing local packages need one installation of a Sinapta release to pick up its channel.
+On relaunch, Linux defaults to `$XDG_DATA_HOME/r3code/server` (or
+`~/.local/share/r3code/server`) and Windows to `%LOCALAPPDATA%\R3Code\ServerHome`.
+An explicit `T3CODE_HOME` still takes precedence.
+
+## Upstream R3 release process
+
 R3 Code uses official T3 Code release tags as merge targets. Developer ID builds check for updates through the standard desktop updater, using the public [R3 Code Releases](https://github.com/rohit3a/r3-code-releases) feed. The local merge updater is available on a maintainer's local build when `~/.r3-code/update-config.json` exists.
 
 ## Signed releases
