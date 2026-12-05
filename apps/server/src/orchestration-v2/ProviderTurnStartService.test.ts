@@ -2957,6 +2957,12 @@ effectIt.effect("adds fixed operating rules separately from bot persona and apps
     expect(persona).toContain("follow the routine's instructions");
     expect(persona).toContain("Learn how the user likes to work and communicate");
     expect(persona).toContain("Use GitHub read-only.");
+    const rules = harness.startTurn.mock.calls[0]?.[0].appContext?.[1]?.text;
+    expect(rules).toContain(
+      "verify the result against the original request or the work is cancelled",
+    );
+    expect(rules).toContain("Use completion events to resume follow-up");
+    expect(rules).toContain("Schedule one authorized timed check");
   }),
 );
 
