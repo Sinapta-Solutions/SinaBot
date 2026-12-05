@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { LayersIcon } from "lucide-react";
 
+import { T3ConversationImport } from "../r3/T3ConversationImport";
 import { Button } from "../ui/button";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
@@ -57,6 +58,9 @@ export function ProjectsSettings() {
           />
         </div>
       ) : null}
+      <div className="shrink-0 px-6">
+        <T3ConversationImport />
+      </div>
       {value.project && projectScope ? (
         <ProjectSettingsPanel
           projectKey={value.project}

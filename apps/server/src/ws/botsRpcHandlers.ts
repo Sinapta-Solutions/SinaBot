@@ -231,6 +231,8 @@ export function makeBotsRpcHandlers(deps: {
   return {
     [WS_METHODS.r3ThreadsMove]: (input: Parameters<typeof threadMove.move>[0]) =>
       threadMove.move(input),
+    [WS_METHODS.r3ThreadsCopy]: (input: Parameters<typeof threadMove.copy>[0]) =>
+      threadMove.copy(input),
     [WS_METHODS.botsSubscribe]: (input: { readonly includeArchived?: boolean | undefined }) =>
       Stream.unwrap(
         Effect.gen(function* () {

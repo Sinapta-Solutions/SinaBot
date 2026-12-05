@@ -51,7 +51,13 @@ import {
   R3T3Autostart,
   R3T3AutostartSetInput,
 } from "./r3MoveIn.ts";
-import { R3ThreadMoveError, R3ThreadMoveInput, R3ThreadMoveResult } from "./r3ThreadMove.ts";
+import {
+  R3ThreadCopyInput,
+  R3ThreadCopyResult,
+  R3ThreadMoveError,
+  R3ThreadMoveInput,
+  R3ThreadMoveResult,
+} from "./r3ThreadMove.ts";
 
 export const BOT_WS_METHODS = {
   botsSubscribe: "bots.subscribe",
@@ -77,6 +83,7 @@ export const BOT_WS_METHODS = {
   botsSettingsGet: "bots.settings.get",
   botsSettingsUpdate: "bots.settings.update",
   r3ThreadsMove: "r3.threads.move",
+  r3ThreadsCopy: "r3.threads.copy",
   r3MoveInGet: "r3.moveIn.get",
   r3MoveInAcknowledge: "r3.moveIn.acknowledge",
   r3T3AutostartSet: "r3.t3Autostart.set",
@@ -223,6 +230,12 @@ const WsR3ThreadsMoveRpc = Rpc.make(BOT_WS_METHODS.r3ThreadsMove, {
   error: Schema.Union([R3ThreadMoveError, EnvironmentAuthorizationError]),
 });
 
+const WsR3ThreadsCopyRpc = Rpc.make(BOT_WS_METHODS.r3ThreadsCopy, {
+  payload: R3ThreadCopyInput,
+  success: R3ThreadCopyResult,
+  error: Schema.Union([R3ThreadMoveError, EnvironmentAuthorizationError]),
+});
+
 const R3MoveInRpcError = Schema.Union([R3MoveInError, EnvironmentAuthorizationError]);
 
 const WsR3MoveInGetRpc = Rpc.make(BOT_WS_METHODS.r3MoveInGet, {
@@ -267,6 +280,7 @@ export const BOT_RPCS = [
   WsBotsSettingsGetRpc,
   WsBotsSettingsUpdateRpc,
   WsR3ThreadsMoveRpc,
+  WsR3ThreadsCopyRpc,
   WsR3MoveInGetRpc,
   WsR3MoveInAcknowledgeRpc,
   WsR3T3AutostartSetRpc,

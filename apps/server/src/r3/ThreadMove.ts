@@ -7,6 +7,10 @@ import {
   type OrchestrationProjectShell,
   ProjectId,
   type ProviderDriverKind,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  R3_THREAD_COPY_MAX_ATTACHMENT_BYTES,
+  type R3ThreadCopyInput,
+  type R3ThreadCopyResult,
   type R3ThreadMoveInput,
   R3ThreadMoveError,
   type R3ThreadMoveResult,
@@ -31,6 +35,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
+import { importedMessageEvents } from "../orchestration-v2/importedHistory.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
@@ -58,6 +63,7 @@ import {
   moveNoticeEvent,
   movedThreadId,
   transferHistory,
+  type ImportedThread,
 } from "./ThreadTransfer.ts";
 
 /** The tool a linked machine answers a move with; only another machine's link calls it. */
@@ -90,6 +96,9 @@ export class ThreadMove extends Context.Service<
       readonly transfer: string;
       readonly targetProjectId?: ProjectId | undefined;
     }) => Effect.Effect<ThreadMoveReceived, R3ThreadMoveError>;
+    readonly copy: (
+      input: R3ThreadCopyInput,
+    ) => Effect.Effect<R3ThreadCopyResult, R3ThreadMoveError>;
   }
 >()("t3/r3/ThreadMove") {}
 
@@ -398,6 +407,143 @@ const make = Effect.gen(function* () {
     return project.defaultModelSelection ?? wanted;
   });
 
+  const saveHistory = Effect.fn("ThreadMove.saveHistory")(function* (imported: ImportedThread) {
+    for (const { attachment, bytes } of imported.attachments) {
+      const file = resolveAttachmentPath({ attachmentsDir: config.attachmentsDir, attachment });
+      if (file === null) continue;
+      yield* fs
+        .makeDirectory(path.dirname(file), { recursive: true })
+        .pipe(
+          Effect.andThen(fs.writeFile(file, bytes)),
+          Effect.mapError(because("Could not store an imported attachment.")),
+        );
+    }
+    yield* eventSink
+      .write({ events: imported.events })
+      .pipe(Effect.mapError(because("Could not store the imported conversation.")));
+  });
+
+  const copy: ThreadMove["Service"]["copy"] = Effect.fn("ThreadMove.copy")(function* (input) {
+    const here = yield* environment.getDescriptor;
+    if (input.source.environmentId === here.environmentId) {
+      return yield* refuse("Choose a different source environment.");
+    }
+    const threadId = yield* movedThreadId(input.source, "copied").pipe(
+      Effect.provideService(Digest.Digest, digest),
+    );
+    return yield* commands.withLock(
+      threadId,
+      Effect.gen(function* () {
+        const existing = yield* orchestrator
+          .getThreadShell(threadId)
+          .pipe(Effect.mapError(because("Could not check for an existing import.")));
+        if (existing !== null && existing.deletedAt === null) {
+          if (existing.projectId !== input.projectId) {
+            return yield* refuse("This conversation was already imported into another project.");
+          }
+          return { threadId, created: false };
+        }
+        if (existing !== null) return yield* refuse("This imported conversation was deleted here.");
+
+        const { project } = yield* resolveProject(null, input.projectId, "T3 Code");
+        const files = new Map<string, { base64: string; sizeBytes: number }>();
+        let textBytes = 0;
+        let fileBytes = 0;
+        for (const message of input.messages) {
+          textBytes += Buffer.byteLength(message.text);
+          for (const attachment of message.attachments) {
+            const { id, sizeBytes } = attachment;
+            const base64 = input.attachmentBytes[id];
+            if (
+              !Object.hasOwn(input.attachmentBytes, id) ||
+              base64 === undefined ||
+              base64.length !== Math.ceil(sizeBytes / 3) * 4
+            ) {
+              return yield* refuse("The imported conversation has an invalid attachment.");
+            }
+            const previous = files.get(id);
+            if (previous !== undefined) {
+              if (previous.sizeBytes !== sizeBytes) {
+                return yield* refuse("The imported attachment metadata is inconsistent.");
+              }
+              continue;
+            }
+            fileBytes += sizeBytes;
+            if (fileBytes > R3_THREAD_COPY_MAX_ATTACHMENT_BYTES) {
+              return yield* refuse("The imported conversation has too many attachment bytes.");
+            }
+            const contents = Buffer.from(base64, "base64");
+            if (contents.toString("base64") !== base64 || contents.length !== sizeBytes) {
+              return yield* refuse(
+                "The imported conversation has an invalid or oversized attachment.",
+              );
+            }
+            files.set(id, { base64, sizeBytes });
+          }
+        }
+        if (
+          textBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES ||
+          files.size !== Object.keys(input.attachmentBytes).length
+        ) {
+          return yield* refuse(
+            "The imported conversation is too large or has unexpected attachments.",
+          );
+        }
+
+        const events = input.messages.flatMap(({ role, text, createdAt, attachments }, index) =>
+          importedMessageEvents({
+            prefix: "r3-copy-source",
+            threadId: input.source.threadId,
+            index,
+            message: {
+              role,
+              text,
+              createdAt: DateTime.formatIso(createdAt),
+              attachments: attachments.map(({ source: _source, ...portable }) => portable),
+            },
+          }),
+        );
+        const imported = importThreadTransfer(
+          {
+            version: 1,
+            source: { ...input.source, label: "T3 Code" },
+            thread: {
+              title: input.title,
+              driver: input.driver,
+              modelSelection: input.modelSelection,
+              createdAt: input.createdAt,
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+            },
+            managingBotHandle: null,
+            repository: null,
+            messages: events
+              .filter((event) => event.type === "message.updated")
+              .map((event) => event.payload),
+            turnItems: events
+              .filter((event) => event.type === "turn-item.updated")
+              .map((event) => event.payload),
+            attachments: Array.from(files, ([id, { base64 }]) => ({ id, base64 })),
+          },
+          {
+            threadId,
+            environmentId: here.environmentId,
+            label: here.label,
+            projectId: project.id,
+            modelSelection: yield* modelSelectionHere(input.modelSelection, input.driver, project),
+            runtimeMode: "approval-required",
+            branch: null,
+            worktreePath: null,
+            now: yield* DateTime.now,
+            copy: true,
+          },
+        );
+        yield* saveHistory(imported);
+        return { threadId, created: true };
+      }),
+    );
+  });
+
   const receive: ThreadMove["Service"]["receive"] = Effect.fn("ThreadMove.receive")(
     function* (input) {
       const decoded = decodeThreadTransfer(input.transfer);
@@ -458,19 +604,7 @@ const make = Effect.gen(function* () {
         worktreePath: checkout.worktreePath,
         now: yield* DateTime.now,
       });
-      for (const { attachment, bytes } of imported.attachments) {
-        const file = resolveAttachmentPath({ attachmentsDir: config.attachmentsDir, attachment });
-        if (file === null) continue;
-        yield* fs
-          .makeDirectory(path.dirname(file), { recursive: true })
-          .pipe(
-            Effect.andThen(fs.writeFile(file, bytes)),
-            Effect.mapError(because("Could not store a moved attachment here.")),
-          );
-      }
-      yield* eventSink
-        .write({ events: imported.events })
-        .pipe(Effect.mapError(because("Could not create the moved thread here.")));
+      yield* saveHistory(imported);
       return {
         threadId,
         projectId: project.id,
@@ -480,7 +614,7 @@ const make = Effect.gen(function* () {
     },
   );
 
-  return ThreadMove.of({ move, receive });
+  return ThreadMove.of({ move, receive, copy });
 });
 
 export const layer = Layer.effect(ThreadMove, make).pipe(
