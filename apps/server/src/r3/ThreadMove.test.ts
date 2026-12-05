@@ -26,6 +26,8 @@ import {
 } from "../peer/PeerLinks.testkit.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as PeerForwarding from "../peer/PeerForwarding.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as ThreadMove from "./ThreadMove.ts";
 import {
   decodeThreadTransfer,
@@ -87,6 +89,8 @@ const serveBox = (received: Ref.Ref<ReadonlyArray<ThreadTransferV1>>) =>
         }),
       ),
       Layer.provide(Layer.mock(ThreadManagementService.ThreadManagementService)({})),
+      Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
     ),
   );
 

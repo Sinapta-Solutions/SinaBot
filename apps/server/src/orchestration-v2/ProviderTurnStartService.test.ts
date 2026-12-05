@@ -2951,12 +2951,18 @@ effectIt.effect("adds fixed operating rules separately from bot persona and apps
     const persona = harness.startTurn.mock.calls[0]?.[0].appContext?.[0]?.text;
     expect(persona).toContain("You are Relay Bot (@relay-bot).");
     expect(persona).toContain("## Working with the user");
+    expect(persona).toContain("When they mix languages, follow the language of the conversation");
+    expect(persona).toContain("Keep exact tool names, commands, technical terms and error details");
     expect(persona).toContain("a finding, a decision, or a blocker");
     expect(persona).toContain("say so respectfully and offer a practical alternative");
     expect(persona).toContain("follow the routine's instructions");
     expect(persona).toContain("Learn how the user likes to work and communicate");
     expect(persona).toContain("Use GitHub read-only.");
     const rules = harness.startTurn.mock.calls[0]?.[0].appContext?.[1]?.text;
+    expect(rules).toContain("tool_search");
+    expect(rules).toContain("t3_environment_links");
+    expect(rules).toContain("t3_environment_link to ask the user to authorize it");
+    expect(rules).toContain("t3_project_import or t3_thread_copy");
     expect(rules).toContain(
       "verify the result against the original request or the work is cancelled",
     );
@@ -3002,6 +3008,7 @@ effectIt.effect.each([
     expect(context?.[2]?.text).toContain("SinaBot prepares automatic memory capture");
     expect(context?.[2]?.text).toContain("bot_memory_remember");
     expect(context?.[2]?.text).toContain("Save communication habits as preference facts");
+    expect(context?.[2]?.text).toContain("how the user switches or mixes languages");
   }),
 );
 
