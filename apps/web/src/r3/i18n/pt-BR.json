@@ -568,5 +568,9 @@
   "de318ebdd1d56d75": "Selecione cada provedor com captura automática no OpenViking. O SinaBot cuida dos demais.",
   "7ce5a764dd2880bc": "Testar e salvar",
   "f88119b300ed80e3": "Desconectar OpenViking",
-  "0b2bd2d207318488": "Atualizar status"
+  "0b2bd2d207318488": "Atualizar status",
+  "9c2c305b9c763cc6": "Não foi possível salvar o vault padrão.",
+  "a022bc7a887a17d4": "Salvar configuração do vault",
+  "d9c172af587ea93a": "Vault padrão para novos bots",
+  "bfe3a521c8002d0c": "Novos bots usam este vault na máquina onde rodam. Os bots existentes mantêm suas pastas."
 }

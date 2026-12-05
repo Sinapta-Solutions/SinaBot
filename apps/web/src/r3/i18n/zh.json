@@ -529,5 +529,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "无法保存默认仓库。",
+  "a022bc7a887a17d4": "保存仓库设置",
+  "d9c172af587ea93a": "新机器人的默认仓库",
+  "bfe3a521c8002d0c": "新机器人会在运行它的设备上使用此仓库。现有机器人保留各自的文件夹。"
 }

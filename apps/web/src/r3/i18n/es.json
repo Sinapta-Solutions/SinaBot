@@ -562,5 +562,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "No se pudo guardar la bóveda predeterminada.",
+  "a022bc7a887a17d4": "Guardar configuración de la bóveda",
+  "d9c172af587ea93a": "Bóveda predeterminada para bots nuevos",
+  "bfe3a521c8002d0c": "Los bots nuevos usan esta bóveda en su equipo. Los bots existentes conservan sus carpetas."
 }

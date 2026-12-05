@@ -83,6 +83,9 @@ export class BotMemoryDestinationError extends Schema.TaggedError<
 export class BotMemoryService extends Context.Service<
   BotMemoryService,
   {
+    readonly createFolder: (
+      bot: MemoryBot,
+    ) => Effect.Effect<void, BotMemoryPathError | BotMemoryIoError>;
     readonly readFile: (
       bot: MemoryBot,
       relativePath: string,
@@ -564,6 +567,14 @@ const make = Effect.gen(function* () {
   });
 
   return BotMemoryService.of({
+    createFolder: Effect.fn("BotMemoryService.createFolder")(function* (bot) {
+      yield* verifyVault(bot, false);
+      yield* fs
+        .makeDirectory(path.dirname(bot.memoryRoot), { recursive: true })
+        .pipe(Effect.mapError(ioError("createFolder")));
+      yield* verifyVault(bot, false);
+      yield* fs.makeDirectory(bot.memoryRoot).pipe(Effect.mapError(ioError("createFolder")));
+    }),
     readFile,
     listFiles,
     relocate,

@@ -582,5 +582,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "Не удалось сохранить хранилище по умолчанию.",
+  "a022bc7a887a17d4": "Сохранить настройки хранилища",
+  "d9c172af587ea93a": "Хранилище по умолчанию для новых ботов",
+  "bfe3a521c8002d0c": "Новые боты используют это хранилище на своём компьютере. Существующие боты сохраняют свои папки."
 }

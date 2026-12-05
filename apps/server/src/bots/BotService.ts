@@ -177,7 +177,7 @@ export class BotService extends Context.Service<
     /** Saves the settings shared by every bot and tells live bot subscribers. */
     readonly updateSettings: (
       input: BotSettingsUpdateInput,
-    ) => Effect.Effect<BotGlobalSettings, BotServiceError>;
+    ) => Effect.Effect<BotGlobalSettings, BotServiceError | BotOperationError>;
     /** The live summaries now and after every bot write, with subscription ordered before the read. */
     readonly streamBotUpdates: (
       input?: BotListInput,
@@ -786,6 +786,10 @@ const make = Effect.gen(function* () {
       const handle = yield* uniqueHandle(baseHandle, { explicit: input.handle !== undefined });
       const rolePrompt = input.rolePrompt ?? "";
       const identityHash = yield* sha256(rolePrompt);
+      const { defaultVaultPath } = yield* store.getGlobalSettings.pipe(
+        Effect.mapError(serviceError("bots.getSettings")),
+      );
+      const vaultPath = defaultVaultPath == null ? null : yield* resolveVault(defaultVaultPath);
       const at = yield* nowIso;
       const provenance: BotProvenance =
         caller === undefined
@@ -819,7 +823,11 @@ const make = Effect.gen(function* () {
         connectedAppIds: input.connectedAppIds ?? [],
         browserProfileId: input.browserProfileId ?? null,
         mainThreadId: input.mainThreadId ?? null,
-        memoryRoot: path.join(config.stateDir, "bots", id),
+        memoryRoot:
+          vaultPath === null
+            ? path.join(config.stateDir, "bots", id)
+            : BotStore.vaultBotRoot(path, vaultPath, id),
+        ...(vaultPath === null ? {} : { vaultPath }),
         createdAt: at,
         updatedAt: at,
         archivedAt: null,
@@ -829,7 +837,15 @@ const make = Effect.gen(function* () {
       };
       let initialized = false;
       const initialize = Effect.gen(function* () {
-        initialized = true;
+        yield* memory.createFolder(bot).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              initialized = true;
+            }),
+          ),
+          Effect.uninterruptible,
+          Effect.mapError(memoryFailure("bots.createFolder")),
+        );
         yield* memory
           .writeFile(bot, { relativePath: "MEMORY.md", content: "", expectedSha256: null })
           .pipe(Effect.mapError(memoryFailure("bots.createMemory")));
@@ -843,14 +859,23 @@ const make = Effect.gen(function* () {
       yield* store.createBot(bot, initialize, { pastBurst: factory?.pastBurst }).pipe(
         Effect.onError(() =>
           initialized
-            ? fs.remove(bot.memoryRoot, { recursive: true, force: true }).pipe(Effect.ignore)
+            ? Effect.gen(function* () {
+                if (vaultPath !== null && (yield* fs.realPath(bot.memoryRoot)) !== bot.memoryRoot)
+                  return;
+                yield* fs.remove(bot.memoryRoot, { recursive: true, force: true });
+              }).pipe(Effect.ignore({ log: true }))
             : Effect.void,
         ),
-        Effect.mapError((error) =>
-          error._tag === "BotCreationLimitError"
-            ? new BotOperationError({ message: error.message })
-            : serviceError("bots.create")(error),
-        ),
+        Effect.mapError((error) => {
+          if (error._tag === "BotCreationLimitError")
+            return new BotOperationError({ message: error.message });
+          if (vaultPath !== null && error.operation === "bots.createFolder") {
+            return new BotOperationError({
+              message: "The bot's folder could not be created in the default vault.",
+            });
+          }
+          return serviceError("bots.create")(error);
+        }),
       );
       yield* publish;
       yield* pinNewMainThread(null, bot);
@@ -1163,12 +1188,27 @@ const make = Effect.gen(function* () {
     getSettings: store.getGlobalSettings.pipe(Effect.mapError(serviceError("bots.getSettings"))),
 
     updateSettings: Effect.fn("BotService.updateSettings")(function* (input) {
+      const current = yield* store.getGlobalSettings.pipe(
+        Effect.mapError(serviceError("bots.getSettings")),
+      );
+      const defaultVaultPath =
+        typeof input.defaultVaultPath === "string"
+          ? yield* resolveVault(input.defaultVaultPath)
+          : input.defaultVaultPath === null
+            ? null
+            : (current.defaultVaultPath ?? null);
       const settings = yield* store
-        .setGlobalSettings({ defaultModelSelection: input.defaultModelSelection })
+        .setGlobalSettings({
+          defaultModelSelection:
+            input.defaultModelSelection === undefined
+              ? current.defaultModelSelection
+              : input.defaultModelSelection,
+          defaultVaultPath,
+        })
         .pipe(Effect.mapError(serviceError("bots.updateSettings")));
       yield* publish;
       return settings;
-    }),
+    }, writes),
 
     streamBotUpdates: (input) =>
       Stream.unwrap(

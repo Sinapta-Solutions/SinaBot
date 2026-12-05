@@ -367,16 +367,18 @@ export function makeBotsRpcHandlers(deps: {
       bots.updateSettings(input).pipe(
         // Bots without their own model follow the new default from their next turn.
         Effect.tap(() =>
-          bots.list().pipe(
-            Effect.flatMap((records) =>
-              Effect.forEach(
-                records.filter((bot) => bot.preferredModelSelection === null),
-                syncMainThreadModelQuietly,
-                { discard: true },
+          input.defaultModelSelection === undefined
+            ? Effect.void
+            : bots.list().pipe(
+                Effect.flatMap((records) =>
+                  Effect.forEach(
+                    records.filter((bot) => bot.preferredModelSelection === null),
+                    syncMainThreadModelQuietly,
+                    { discard: true },
+                  ),
+                ),
+                Effect.ignore,
               ),
-            ),
-            Effect.ignore,
-          ),
         ),
         Effect.map((settings) => ({ settings })),
         Effect.mapError(operationError("Failed to save bot settings.")),

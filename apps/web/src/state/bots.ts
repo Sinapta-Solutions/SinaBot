@@ -167,7 +167,7 @@ export const botConnectedAppsCatalogAtom = Atom.family((environmentId: Environme
 );
 
 const EMPTY_BOT_SETTINGS: BotSettingsResult = { settings: { defaultModelSelection: null } };
-const botSettingsAtom = Atom.family((environmentId: EnvironmentId) =>
+export const botSettingsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     if (!get(botEnvironmentIdsAtom).includes(environmentId)) return emptyResult(EMPTY_BOT_SETTINGS);
     return get(botEnvironment.settings({ environmentId, input: {} }));
@@ -270,9 +270,10 @@ export function useCreateBot() {
 export function useUpdateBot(environmentId: EnvironmentId | null) {
   return useBotCommand<BotUpdateInput, unknown, unknown>(botEnvironment.update, environmentId);
 }
-export function useUpdateBotSettings() {
+export function useUpdateBotSettings(environmentId?: EnvironmentId) {
   return useBotCommand<BotSettingsUpdateInput, BotSettingsResult, unknown>(
     botEnvironment.updateSettings,
+    environmentId,
   );
 }
 export function useEnsureBotMainThread(environmentId: EnvironmentId | null) {

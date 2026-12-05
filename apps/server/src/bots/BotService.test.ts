@@ -69,6 +69,57 @@ import * as BotService from "./BotService.ts";
 import * as BotStore from "./BotStore.ts";
 import { hatchRetiredPromptHashes, hatchTemplate } from "./BotHatch.ts";
 
+it.effect("sets a vault for future bots without moving existing bots", () =>
+  withService(
+    Effect.gen(function* () {
+      const service = yield* BotService.BotService;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const vault = yield* fs.makeTempDirectoryScoped({ prefix: "sinabot-default-vault-" });
+      const local = yield* service.create({ name: "Local bot" });
+      const invalid = yield* Effect.flip(
+        service.updateSettings({ defaultModelSelection: null, defaultVaultPath: vault }),
+      );
+      assert.equal(invalid._tag, "BotOperationError");
+
+      yield* fs.makeDirectory(path.join(vault, ".obsidian"));
+      const realVault = yield* fs.realPath(vault);
+      yield* service.updateSettings({ defaultModelSelection: null, defaultVaultPath: vault });
+      yield* service.updateSettings({ defaultModelSelection: null });
+      assert.equal((yield* service.getSettings).defaultVaultPath, realVault);
+      const botFolder = path.join(vault, "SinaBot");
+      assert.isFalse(yield* fs.exists(botFolder));
+
+      yield* fs.writeFileString(botFolder, "Existing file");
+      const blocked = yield* Effect.flip(service.create({ name: "Blocked bot" }));
+      assert.equal(blocked._tag, "BotOperationError");
+      assert.equal(yield* fs.readFileString(botFolder), "Existing file");
+      assert.lengthOf(yield* service.list(), 1);
+      yield* fs.remove(botFolder);
+
+      const bot = yield* service.create({ name: "Vault bot", rolePrompt: "Vault identity" });
+      assert.equal(bot.memoryRoot, path.join(realVault, "SinaBot", bot.id));
+      assert.equal((yield* service.get({ id: bot.id }))?.vaultPath, realVault);
+      assert.equal(
+        yield* fs.readFileString(path.join(bot.memoryRoot, "IDENTITY.md")),
+        "Vault identity",
+      );
+      assert.equal(yield* fs.readFileString(path.join(bot.memoryRoot, "MEMORY.md")), "");
+      assert.equal((yield* service.get({ id: local.id }))?.memoryRoot, local.memoryRoot);
+
+      yield* fs.remove(path.join(vault, ".obsidian"));
+      const unavailable = yield* Effect.flip(service.create({ name: "Unavailable vault bot" }));
+      assert.equal(unavailable._tag, "BotOperationError");
+      assert.lengthOf(yield* service.list(), 2);
+
+      yield* service.updateSettings({ defaultVaultPath: null });
+      const next = yield* service.create({ name: "Next local bot" });
+      assert.isUndefined(next.vaultPath);
+      assert.equal((yield* service.get({ id: bot.id }))?.memoryRoot, bot.memoryRoot);
+    }),
+  ),
+);
+
 it.effect(
   "moves bot files to a vault and back without replacing an independently edited copy",
   () =>
@@ -1458,7 +1509,10 @@ it.effect("persists the global bot settings in the bots database", () =>
   withService(
     Effect.gen(function* () {
       const service = yield* BotService.BotService;
-      assert.deepStrictEqual(yield* service.getSettings, { defaultModelSelection: null });
+      assert.deepStrictEqual(yield* service.getSettings, {
+        defaultModelSelection: null,
+        defaultVaultPath: null,
+      });
       const selection = {
         instanceId: ProviderInstanceId.make("codex"),
         model: "gpt-5",
@@ -1468,7 +1522,10 @@ it.effect("persists the global bot settings in the bots database", () =>
       assert.deepStrictEqual(saved.defaultModelSelection, selection);
       assert.deepStrictEqual((yield* service.getSettings).defaultModelSelection, selection);
       yield* service.updateSettings({ defaultModelSelection: null });
-      assert.deepStrictEqual(yield* service.getSettings, { defaultModelSelection: null });
+      assert.deepStrictEqual(yield* service.getSettings, {
+        defaultModelSelection: null,
+        defaultVaultPath: null,
+      });
     }),
   ),
 );
