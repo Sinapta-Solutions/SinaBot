@@ -525,16 +525,28 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "read-only");
       const caller = "thread:laptop-full";
+      const botCapabilities = new Set<McpInvocationContext.McpCapability>([
+        "orchestration",
+        "bots",
+      ]);
+      const callAsBot = (name: string, args: Record<string, unknown>) =>
+        a.call(caller, name, args, botCapabilities);
       const projectArgs = {
         sourceEnvironmentId: box.environmentId,
         sourceProjectId: boxProject,
         workspaceRoot: "/laptop/checkout",
       };
-      expect(failureOf(yield* a.callAsClient("t3_project_import", projectArgs))).toMatchObject({
-        code: "capability_denied",
-      });
+      for (const attempt of [
+        a.call(caller, "t3_project_import", projectArgs),
+        a.callAsClient("t3_project_import", projectArgs),
+      ]) {
+        expect(yield* Effect.flip(attempt)).toMatchObject({
+          _tag: "InvalidParams",
+          message: "Tool 't3_project_import' not found",
+        });
+      }
       expect(yield* Ref.get(b.bearers)).toEqual([]);
-      const project = yield* a.call(caller, "t3_project_import", projectArgs);
+      const project = yield* callAsBot("t3_project_import", projectArgs);
       expect(project.structuredContent).toMatchObject({ title: "t3code", created: true });
       const { projectId } = yield* decodeImportedProject(project.structuredContent);
       const args = {
@@ -542,13 +554,13 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
         sourceThreadId: importThread,
         targetProjectId: projectId,
       };
-      const busy = yield* a.call(caller, "t3_thread_copy", { ...args, sourceThreadId: boxThread });
+      const busy = yield* callAsBot("t3_thread_copy", { ...args, sourceThreadId: boxThread });
       expect(failureOf(busy)).toMatchObject({
         code: "invalid_request",
         message: expect.stringContaining("idle"),
       });
       expect(yield* Ref.get(a.copied)).toBeNull();
-      const copied = yield* a.call(caller, "t3_thread_copy", args);
+      const copied = yield* callAsBot("t3_thread_copy", args);
       expect(copied.structuredContent).toMatchObject({
         threadId: "imported-here",
         created: true,
@@ -559,7 +571,7 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
         projectId: args.targetProjectId,
         messages: [{ role: "assistant", text: sourceText }],
       });
-      expect((yield* a.call(caller, "t3_thread_copy", args)).structuredContent).toMatchObject({
+      expect((yield* callAsBot("t3_thread_copy", args)).structuredContent).toMatchObject({
         threadId: "imported-here",
         created: false,
       });

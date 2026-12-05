@@ -80,7 +80,7 @@ const ProjectImportTool = Tool.make("t3_project_import", {
 })
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileLinksOff);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBotThread);
 
 const ThreadCopyTool = Tool.make("t3_thread_copy", {
   ...shared,
@@ -100,7 +100,7 @@ const ThreadCopyTool = Tool.make("t3_thread_copy", {
 })
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileLinksOff);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBotThread);
 
 export const R3Toolkit = Toolkit.make(
   ThreadMoveTool,

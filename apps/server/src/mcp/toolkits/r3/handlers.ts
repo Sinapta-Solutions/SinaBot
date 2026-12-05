@@ -16,10 +16,25 @@ import { R3Toolkit } from "./tools.ts";
 const refused = (error: { readonly message: string }) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
 
+const botImportScope = McpInvocationContext.McpInvocationContext.pipe(
+  Effect.filterOrFail(
+    (scope) => scope.thread !== undefined && scope.capabilities.has("bots"),
+    () =>
+      new OrchestratorMcpFailure({
+        code: "capability_denied",
+        message: "Import needs a bot session.",
+      }),
+  ),
+  Effect.filterOrFail(
+    (scope) => scope.linkedEnvironments !== false,
+    () => PeerForwarding.linkedEnvironmentsOff,
+  ),
+);
+
 export const layer = McpToolAccess.toLayer(R3Toolkit, {
   t3_project_import: McpToolAccess.writesEnvironment((input, check) =>
     Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const scope = yield* botImportScope;
       const { sourceEnvironmentId, sourceProjectId, workspaceRoot } = input;
       if (sourceEnvironmentId === scope.environmentId) {
         return yield* refused({ message: "Choose a different source environment." });
@@ -67,7 +82,7 @@ export const layer = McpToolAccess.toLayer(R3Toolkit, {
   ),
   t3_thread_copy: McpToolAccess.writesEnvironment((input, check) =>
     Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const scope = yield* botImportScope;
       if (input.sourceEnvironmentId === scope.environmentId) {
         return yield* refused({ message: "Choose a different source environment." });
       }
