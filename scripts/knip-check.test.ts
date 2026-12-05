@@ -5,8 +5,25 @@ import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import { expect, it } from "vite-plus/test";
 
-it("agrees with an uncached run after a new file takes over an import or an imported type changes", () => {
-  // Keeping the disposable project here gives it the same Effect installation as the scripts.
+const plainShape = `export type Shape = { id: number };`;
+
+it.each([
+  {
+    change: "a new file takes over an unchanged import",
+    initialShape: undefined,
+    updatedShape: plainShape,
+    initialStatus: 0,
+    updatedStatus: 1,
+  },
+  {
+    change: "an imported type changes",
+    initialShape: plainShape,
+    updatedShape: `import { schema } from "./schema"; export type Shape = typeof schema;`,
+    initialStatus: 1,
+    updatedStatus: 0,
+  },
+])("agrees with an uncached run when $change", (scenario) => {
+  // Keep the cache test's type graph small. knip-schemas.test.ts checks real Effect schemas.
   const cwd = NodeFS.mkdtempSync(NodePath.join(import.meta.dirname, ".knip-test-"));
   const write = (file: string, content: string) => {
     NodeFS.mkdirSync(NodePath.dirname(NodePath.join(cwd, file)), { recursive: true });
@@ -34,49 +51,43 @@ it("agrees with an uncached run after a new file takes over an import or an impo
         workspaces: { "apps/web": { entry: ["main.ts"], project: ["**/*.ts"] } },
       }),
     );
-    write(
-      "apps/web/package.json",
-      JSON.stringify({ name: "web", type: "module", dependencies: { effect: "*" } }),
-    );
+    write("apps/web/package.json", JSON.stringify({ name: "web", type: "module" }));
     write(
       "apps/web/tsconfig.json",
-      JSON.stringify({ compilerOptions: { module: "ESNext", moduleResolution: "Bundler" } }),
+      JSON.stringify({
+        compilerOptions: { module: "ESNext", moduleResolution: "Bundler", types: [] },
+      }),
     );
     write(
       "apps/web/main.ts",
       `
       import "./entry";
       const kept: import("./shape/index").Shape | undefined = undefined;
-      console.log(kept);
+      void kept;
     `,
     );
     write("apps/web/entry.ts", `export const Value = null as unknown as import("./shape").Shape;`);
     write(
-      "apps/web/shape/index.ts",
-      `import * as S from "effect/Schema"; export type Shape = typeof S.String;`,
+      "apps/web/schema.ts",
+      `export const schema = { "~effect/Schema/Schema": "~effect/Schema/Schema" } as const;`,
     );
+    write(
+      "apps/web/shape/index.ts",
+      `import { schema } from "../schema"; export type Shape = typeof schema;`,
+    );
+    if (scenario.initialShape !== undefined) write("apps/web/shape.ts", scenario.initialShape);
     const first = run();
-    expect(first.status, first.output).toBe(0);
-    // A second run answers from both caches.
+    expect(first.status, first.output).toBe(scenario.initialStatus);
     expect(run()).toEqual(first);
 
-    // "./shape" now resolves here; entry.ts and shape/index.ts are untouched.
-    write("apps/web/shape.ts", `export type Shape = { id: number };`);
-    const takenOver = run();
-    expect(takenOver.status, takenOver.output).toBe(1);
-    expect(takenOver.output).toContain("Value");
-    expect(takenOver.output).not.toContain("shape.ts");
-    expect(takenOver).toEqual(uncached());
-
-    // Only a file that entry.ts imports changes.
-    run();
-    write(
-      "apps/web/shape.ts",
-      `import * as S from "effect/Schema"; export type Shape = typeof S.Number;`,
-    );
-    const schemaAgain = run();
-    expect(schemaAgain.status, schemaAgain.output).toBe(0);
-    expect(schemaAgain).toEqual(uncached());
+    write("apps/web/shape.ts", scenario.updatedShape);
+    const updated = run();
+    expect(updated.status, updated.output).toBe(scenario.updatedStatus);
+    if (scenario.updatedStatus === 1) {
+      expect(updated.output).toContain("Value");
+      expect(updated.output).not.toContain("shape.ts");
+    }
+    expect(updated).toEqual(uncached());
   } finally {
     NodeFS.rmSync(cwd, { recursive: true, force: true });
   }
