@@ -82,14 +82,14 @@ function R3MoveInSettingsRow({
     <>
       <SettingsRow
         title={
-          machine === null ? gt`Moved in from R3 Code` : gt`Moved in from R3 Code on ${{ machine }}`
+          machine === null ? gt`Moved in from SinaBot` : gt`Moved in from SinaBot on ${{ machine }}`
         }
         description={
           view.record.status === "done"
-            ? gt`R3 Code's old data now lives in T3 Code's data folder.`
+            ? gt`SinaBot's old data now lives in T3 Code's data folder.`
             : view.record.status === "failed"
-              ? gt`The last move-in stopped early. R3 Code tries again when it next starts.`
-              : gt`R3 Code is moving its old data in.`
+              ? gt`The last move-in stopped early. SinaBot tries again when it next starts.`
+              : gt`SinaBot is moving its old data in.`
         }
         control={
           <Button
@@ -107,11 +107,11 @@ function R3MoveInSettingsRow({
           description={
             error ??
             (t3StartsAtLogin
-              ? gt`T3 Code starts at login and can take the shared data from R3 Code.`
+              ? gt`T3 Code starts at login and can take the shared data from SinaBot.`
               : cannotTurnOn
-                ? gt`R3 Code now runs on T3 Code's data, so T3 Code can't also open at login.`
+                ? gt`SinaBot now runs on T3 Code's data, so T3 Code can't also open at login.`
                 : view.t3Autostart.stoppedByR3
-                  ? gt`Off. R3 Code turned off T3 Code's startup entries so it keeps the shared data. Turning this on lets T3 Code start at login again.`
+                  ? gt`Off. SinaBot turned off T3 Code's startup entries so it keeps the shared data. Turning this on lets T3 Code start at login again.`
                   : gt`Off. T3 Code's startup entries are turned off. Turning this on lets T3 Code start at login again.`)
           }
           control={

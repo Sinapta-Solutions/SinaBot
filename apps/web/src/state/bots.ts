@@ -46,6 +46,7 @@ import { environmentServerConfigsAtom, primaryServerConfigAtom, serverEnvironmen
 import { useAtomCommand } from "./use-atom-command";
 
 const botEnvironment = createBotEnvironmentAtoms(connectionAtomRuntime);
+export const botAvatarAtom = botEnvironment.avatar;
 export const botNotesMdCheckAtom = botEnvironment.notesMdCheck;
 export const botOpenVikingAtom = botEnvironment.openViking;
 export const configureBotOpenVikingCommand = botEnvironment.configureOpenViking;

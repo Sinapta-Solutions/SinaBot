@@ -1,4 +1,6 @@
 import {
+  BOT_AVATAR_MAX_BYTES,
+  BOT_AVATAR_MAX_DIMENSION,
   BOT_HANDLE_PATTERN,
   type BotCreateInput,
   type BotFactoryPlaybook,
@@ -23,6 +25,7 @@ import {
   isLiveSubagentShell,
   linkOriginIsFenced,
 } from "@t3tools/contracts";
+import { readImageDimensions } from "@t3tools/shared/imageDimensions";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Digest from "effect/crypto/Digest";
@@ -155,6 +158,10 @@ export class BotService extends Context.Service<
       caller?: BotFactoryCaller,
     ) => Effect.Effect<BotRecord, BotServiceFailure>;
     readonly get: (input: BotGetInput) => Effect.Effect<BotRecord | null, BotServiceError>;
+    readonly getAvatarImage: (
+      botId: BotId,
+      hash: string,
+    ) => Effect.Effect<string | null, BotServiceError>;
     readonly notesMdStatus: (
       vaultPath: string,
     ) => Effect.Effect<BotNotesMdCheckResult, BotOperationError>;
@@ -219,6 +226,50 @@ const make = Effect.gen(function* () {
     digest
       .digest(Digest.sha256, new TextEncoder().encode(content))
       .pipe(Effect.map(Hex.encode), Effect.mapError(serviceError("hash")));
+
+  const prepareAvatarImage = Effect.fn("BotService.prepareAvatarImage")(function* (
+    base64: string | null | undefined,
+  ) {
+    if (base64 == null) return base64;
+    const bytes = Buffer.from(base64, "base64");
+    const dimensions = readImageDimensions(bytes);
+    if (
+      bytes.length < 20 ||
+      bytes.length > BOT_AVATAR_MAX_BYTES ||
+      bytes.toString("base64") !== base64 ||
+      bytes.toString("latin1", 0, 4) !== "RIFF" ||
+      bytes.toString("latin1", 8, 12) !== "WEBP" ||
+      bytes.readUInt32LE(4) !== bytes.length - 8 ||
+      dimensions === null ||
+      Math.max(dimensions.width, dimensions.height) > BOT_AVATAR_MAX_DIMENSION
+    ) {
+      return yield* new BotOperationError({
+        message: "Choose a valid WebP image up to 512 KB and 512 × 512 pixels.",
+      });
+    }
+    let still = false;
+    let frames = 0;
+    for (let offset = 12; offset < bytes.length;) {
+      if (offset + 8 > bytes.length)
+        return yield* new BotOperationError({ message: "The WebP file is incomplete." });
+      const type = bytes.toString("latin1", offset, offset + 4);
+      const size = bytes.readUInt32LE(offset + 4);
+      offset += 8 + size + (size % 2);
+      if (offset > bytes.length)
+        return yield* new BotOperationError({ message: "The WebP file is incomplete." });
+      if ((type === "VP8 " && size >= 10) || (type === "VP8L" && size >= 5)) still = true;
+      if (type === "ANMF" && size >= 24) frames++;
+    }
+    if ((!still && frames === 0) || frames > 120) {
+      return yield* new BotOperationError({
+        message: "The WebP must contain an image or up to 120 animation frames.",
+      });
+    }
+    const hash = yield* digest
+      .digest(Digest.sha256, bytes)
+      .pipe(Effect.map(Hex.encode), Effect.mapError(serviceError("hash")));
+    return { hash, base64 };
+  });
   const publish = PubSub.publish(changes, undefined);
 
   const requireValidHandle = (handle: string, original: string) =>
@@ -744,6 +795,12 @@ const make = Effect.gen(function* () {
   return BotService.of({
     create: Effect.fn("BotService.create")(function* (request, factory) {
       const caller = factory?.caller;
+      if (caller !== undefined && request.avatarImage !== undefined) {
+        return yield* new BotOperationError({
+          message: "Only the Bots UI can upload an avatar image.",
+        });
+      }
+      const image = yield* prepareAvatarImage(request.avatarImage);
       const creator = caller === undefined ? null : yield* requireFactoryCreator(caller);
       const template = request.template;
       const playbooks =
@@ -811,10 +868,13 @@ const make = Effect.gen(function* () {
         ...(input.description == null ? {} : { description: input.description }),
         rolePrompt,
         identityHash,
-        avatar: input.avatar ?? {
-          kind: "monogram",
-          value: monogramFor(input.name),
-          color: "blue",
+        avatar: {
+          ...(input.avatar ?? {
+            kind: "monogram",
+            value: monogramFor(input.name),
+            color: "blue",
+          }),
+          ...(image == null ? {} : { imageHash: image.hash }),
         },
         preferredModelSelection: input.preferredModelSelection ?? null,
         defaultRuntimeMode: input.defaultRuntimeMode ?? null,
@@ -856,27 +916,29 @@ const make = Effect.gen(function* () {
             .pipe(Effect.mapError(memoryFailure("bots.seedPlaybook")));
         }
       });
-      yield* store.createBot(bot, initialize, { pastBurst: factory?.pastBurst }).pipe(
-        Effect.onError(() =>
-          initialized
-            ? Effect.gen(function* () {
-                if (vaultPath !== null && (yield* fs.realPath(bot.memoryRoot)) !== bot.memoryRoot)
-                  return;
-                yield* fs.remove(bot.memoryRoot, { recursive: true, force: true });
-              }).pipe(Effect.ignore({ log: true }))
-            : Effect.void,
-        ),
-        Effect.mapError((error) => {
-          if (error._tag === "BotCreationLimitError")
-            return new BotOperationError({ message: error.message });
-          if (vaultPath !== null && error.operation === "bots.createFolder") {
-            return new BotOperationError({
-              message: "The bot's folder could not be created in the default vault.",
-            });
-          }
-          return serviceError("bots.create")(error);
-        }),
-      );
+      yield* store
+        .createBot(bot, initialize, { pastBurst: factory?.pastBurst, image: image ?? undefined })
+        .pipe(
+          Effect.onError(() =>
+            initialized
+              ? Effect.gen(function* () {
+                  if (vaultPath !== null && (yield* fs.realPath(bot.memoryRoot)) !== bot.memoryRoot)
+                    return;
+                  yield* fs.remove(bot.memoryRoot, { recursive: true, force: true });
+                }).pipe(Effect.ignore({ log: true }))
+              : Effect.void,
+          ),
+          Effect.mapError((error) => {
+            if (error._tag === "BotCreationLimitError")
+              return new BotOperationError({ message: error.message });
+            if (vaultPath !== null && error.operation === "bots.createFolder") {
+              return new BotOperationError({
+                message: "The bot's folder could not be created in the default vault.",
+              });
+            }
+            return serviceError("bots.create")(error);
+          }),
+        );
       yield* publish;
       yield* pinNewMainThread(null, bot);
       return bot;
@@ -887,6 +949,12 @@ const make = Effect.gen(function* () {
         .getBot(input.id)
         .pipe(Effect.mapError(serviceError("bots.get")));
       if (existing === null) return yield* new BotNotFoundError({ botId: input.id });
+      if (caller !== undefined && input.avatarImage !== undefined) {
+        return yield* new BotOperationError({
+          message: "Only the Bots UI can change an avatar image.",
+        });
+      }
+      const image = yield* prepareAvatarImage(input.avatarImage);
       if (caller !== undefined && input.vaultPath !== undefined) {
         return yield* new BotOperationError({
           message: "Only the Bots UI can change the bot's storage folder.",
@@ -987,6 +1055,8 @@ const make = Effect.gen(function* () {
         vaultPath == null
           ? path.join(config.stateDir, "bots", existing.id)
           : BotStore.vaultBotRoot(path, vaultPath, existing.id);
+      const { imageHash: previousImageHash, ...previousAppearance } = existing.avatar;
+      const imageHash = image === undefined ? previousImageHash : image?.hash;
       const bot: BotRecord = {
         ...base,
         name,
@@ -996,7 +1066,10 @@ const make = Effect.gen(function* () {
         rolePrompt,
         identityHash:
           rolePrompt === existing.rolePrompt ? existing.identityHash : yield* sha256(rolePrompt),
-        avatar: input.avatar ?? existing.avatar,
+        avatar: {
+          ...(input.avatar ?? previousAppearance),
+          ...(imageHash === undefined ? {} : { imageHash }),
+        },
         preferredModelSelection:
           input.preferredModelSelection === undefined
             ? existing.preferredModelSelection
@@ -1043,7 +1116,7 @@ const make = Effect.gen(function* () {
       const updated =
         memoryRoot === existing.memoryRoot
           ? yield* store
-              .updateBot(bot, identityUpdate)
+              .updateBot(bot, identityUpdate, undefined, image)
               .pipe(
                 Effect.mapError((error) =>
                   isMemoryConflict(error.cause)
@@ -1065,7 +1138,7 @@ const make = Effect.gen(function* () {
                     : undefined,
                   (fingerprint) =>
                     store
-                      .updateBot(bot, undefined, { root: existing.memoryRoot, fingerprint })
+                      .updateBot(bot, undefined, { root: existing.memoryRoot, fingerprint }, image)
                       .pipe(Effect.mapError(serviceError("bots.update"))),
                 )
                 .pipe(
@@ -1099,6 +1172,10 @@ const make = Effect.gen(function* () {
     get: Effect.fn("BotService.get")(function* (input) {
       return yield* store.getBot(input.id).pipe(Effect.mapError(serviceError("bots.get")));
     }),
+
+    getAvatarImage: Effect.fn("BotService.getAvatarImage")((botId, hash) =>
+      store.getAvatarImage(botId, hash).pipe(Effect.mapError(serviceError("bots.getAvatar"))),
+    ),
 
     notesMdStatus: Effect.fn("BotService.notesMdStatus")(function* (requested) {
       const vault = yield* resolveVault(requested);

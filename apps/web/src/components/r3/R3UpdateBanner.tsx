@@ -15,7 +15,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 const url = () => resolvePrimaryEnvironmentHttpUrl("/api/r3-update");
 const auth = async () => {
   const token = await readDesktopPrimaryBearerToken();
-  if (!token) throw new Error("R3 desktop session unavailable");
+  if (!token) throw new Error("SinaBot desktop session unavailable");
   return { Authorization: `Bearer ${token}` };
 };
 
@@ -94,26 +94,26 @@ function R3DesktopUpdateBanner() {
   if (!release && !busy && !failed && !status?.rolledBack) return null;
 
   const title = failedToLaunch
-    ? gt`Could not start the R3 updater`
+    ? gt`Could not start the SinaBot updater`
     : phase === "waiting-for-idle"
-      ? gt`Waiting for R3 Code to become idle`
+      ? gt`Waiting for SinaBot to become idle`
       : phase === "restoring"
-        ? gt`Restoring R3 Code`
+        ? gt`Restoring SinaBot`
         : phase === "backing-up"
-          ? gt`Backing up R3 Code`
+          ? gt`Backing up SinaBot`
           : phase === "verifying"
-            ? gt`Verifying R3 Code`
+            ? gt`Verifying SinaBot`
             : phase === "swapping" || phase === "quitting"
-              ? gt`Installing R3 update`
+              ? gt`Installing SinaBot update`
               : busy && status?.dryRun
-                ? gt`Preparing R3 update`
+                ? gt`Preparing SinaBot update`
                 : busy
-                  ? gt`Updating R3 Code`
+                  ? gt`Updating SinaBot`
                   : status?.rolledBack
-                    ? gt`Previous R3 version restored`
+                    ? gt`Previous SinaBot version restored`
                     : failed
-                      ? gt`R3 update failed`
-                      : gt`R3 update available`;
+                      ? gt`SinaBot update failed`
+                      : gt`SinaBot update available`;
   const detail =
     release &&
     gt`${{ release: release.name }} · ${plural(

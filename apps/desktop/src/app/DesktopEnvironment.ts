@@ -105,7 +105,7 @@ const DESKTOP_APP_FLAVOR_IDENTITIES = {
   },
   r3: {
     appId: "com.rohit3a.r3code",
-    baseName: "R3 Code",
+    baseName: "SinaBot",
     protocol: "r3code",
   },
 } as const;

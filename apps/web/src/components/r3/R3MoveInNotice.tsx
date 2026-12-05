@@ -213,22 +213,22 @@ export function R3MoveInDialog({
         <DialogHeader>
           <DialogTitle>
             {machine === null ? (
-              <T>R3 Code now uses T3 Code&apos;s data</T>
+              <T>SinaBot now uses T3 Code&apos;s data</T>
             ) : (
               <T>
-                R3 Code on <Var>{machine}</Var> now uses T3 Code&apos;s data
+                SinaBot on <Var>{machine}</Var> now uses T3 Code&apos;s data
               </T>
             )}
           </DialogTitle>
           <DialogDescription>
             {adopted ? (
               <T>
-                Everything from your R3 Code folder moved over, including its pairings and T3
+                Everything from your SinaBot folder moved over, including its pairings and T3
                 Connect identity, so your phone and other devices keep working.
               </T>
             ) : (
               <T>
-                T3 Code was already on this computer, so it kept its identity and your R3 Code work
+                T3 Code was already on this computer, so it kept its identity and your SinaBot work
                 was added next to its own.
               </T>
             )}
@@ -255,21 +255,21 @@ export function R3MoveInDialog({
               <ul className="list-disc space-y-1 ps-5 text-muted-foreground">
                 <li>
                   <T>
-                    R3 Code and T3 Code now share one data folder, so only one of them can run at a
+                    SinaBot and T3 Code now share one data folder, so only one of them can run at a
                     time.
                   </T>
                 </li>
                 <li>
                   <T>
-                    If T3 Code updates that data to a newer version, R3 Code waits for its own
+                    If T3 Code updates that data to a newer version, SinaBot waits for its own
                     update before opening it.
                   </T>
                 </li>
                 {adopted ? null : (
                   <li>
                     <T>
-                      Your phone may still list this computer twice. Remove the entry marked “· R3”
-                      and keep the T3 Code one.
+                      Your phone may still list this computer twice. Remove the old SinaBot
+                      connection and keep the T3 Code one.
                     </T>
                   </li>
                 )}
@@ -291,7 +291,7 @@ export function R3MoveInDialog({
                 <li>
                   <T>
                     Your old <code>~/.r3-code</code> folder was not changed. To go back, install the
-                    previous R3 Code, which still runs from it.
+                    previous SinaBot, which still runs from it.
                   </T>
                 </li>
               </ul>
@@ -306,7 +306,7 @@ export function R3MoveInDialog({
                   <p className="text-muted-foreground text-xs">
                     <T>
                       Turns off T3 Code&apos;s startup entries and stops its background service, so
-                      it doesn&apos;t take the data from R3 Code. T3 Code stays installed, and you
+                      it doesn&apos;t take the data from SinaBot. T3 Code stays installed, and you
                       can turn this back on in Settings.
                     </T>
                   </p>
@@ -318,7 +318,7 @@ export function R3MoveInDialog({
               <p className="text-muted-foreground text-xs">
                 <T>
                   T3 Code may also open at login from your system settings (
-                  <Var>{manual.map((entry) => entry.label).join(", ")}</Var>). R3 Code can&apos;t
+                  <Var>{manual.map((entry) => entry.label).join(", ")}</Var>). SinaBot can&apos;t
                   check or change that there; remove it if you don&apos;t want T3 Code to start.
                 </T>
               </p>

@@ -248,7 +248,11 @@ export function BotWorkspaceRightPanel(props: BotWorkspaceRightPanelProps) {
       className={cn("flex h-full min-h-0 flex-col bg-background", props.className)}
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 pe-12 sm:px-5 sm:pe-12">
-        <BotAvatarBadge avatar={props.bot.avatar} size="lg" />
+        <BotAvatarBadge
+          avatar={props.bot.avatar}
+          imageOwner={{ botId: props.bot.id, environmentId: props.environmentId }}
+          size="lg"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="min-w-0 truncate text-base font-semibold text-foreground">

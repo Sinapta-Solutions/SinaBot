@@ -10,21 +10,3 @@ export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
-
-export function R3Wordmark(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg {...props} viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg">
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M11 34V6h12c6 0 10 4 10 9s-4 9-10 9H11" />
-        <path d="M20 24l12 10" />
-        <path d="M42 7h14l-8 8h2c5.5 0 9 3.6 9 8.5 0 5.6-4.2 9.5-10 9.5-4.4 0-7.8-1.8-10-5" />
-      </g>
-    </svg>
-  );
-}

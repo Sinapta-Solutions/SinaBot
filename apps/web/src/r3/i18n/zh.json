@@ -77,10 +77,10 @@
   "3a16e63273d7d383": "Projects",
   "67f2c4f829d97ce3": "Where this bot can work. With none chosen, it can work in any project.",
   "c3b839c6241d1acd": "Used for the work this bot starts.",
-  "486de1aba91b486d": "Names for reference only. R3 Code does not load these skills for the bot; put anything it must follow in its role or a playbook.",
+  "01ab9e6eeb18cea8": "名称仅供参考。SinaBot 不会为机器人加载这些技能。请将机器人必须遵循的指令添加到它的角色或操作手册中。",
   "2d4f437e379f082d": "A teammate with its own role, memory, projects and tools.",
   "188cdcdb190fe686": "Needs setup",
-  "a9e4faa752fb4056": "IDENTITY.md was changed outside R3 Code",
+  "bb7a48e8fb9984fb": "IDENTITY.md 已在 SinaBot 外部被修改",
   "a26ba5fd426195ea": "Use the file as this bot's role, or restore the role it had.",
   "520f0ed8089e7474": "Use file",
   "4fc630d6b2bf647f": "Restore",
@@ -241,17 +241,17 @@
   "744733bf46d7060f": "更改访问权限",
   "08b6c2cfe79acd94": "正在移动…",
   "08ed4e714fe7e824": "移动",
-  "0efa8d2f289c9741": "无法启动 R3 更新程序",
-  "a68dc5ea2ab31737": "正在等待 R3 Code 完成当前工作",
-  "d3d39f32026e4ae6": "正在恢复 R3 Code",
-  "e5dc3cb30b6f28f1": "正在备份 R3 Code",
-  "69ffa2ecc6437d97": "正在验证 R3 Code",
-  "c79b74c30678e3b2": "正在安装 R3 更新",
-  "b4d3b4463a22efb3": "正在准备 R3 更新",
-  "d7ed38c8921f6447": "正在更新 R3 Code",
-  "7b3083040dbed94d": "已恢复上一版 R3",
-  "8bdbaaaddf164216": "R3 更新失败",
-  "8879a8dd82c88821": "有可用的 R3 更新",
+  "25b63da1d593f963": "无法启动 SinaBot 更新程序",
+  "d31f0457c34262b0": "正在等待 SinaBot 完成当前工作",
+  "da59b4fca2b79162": "正在恢复 SinaBot",
+  "1268cf440f07b9f5": "正在备份 SinaBot",
+  "3792f2ded7f226d3": "正在验证 SinaBot",
+  "cb769bf94881c424": "正在安装 SinaBot 更新",
+  "979ac239bc6d8e4c": "正在准备 SinaBot 更新",
+  "633c2ad155886899": "正在更新 SinaBot",
+  "65ef9cac49844ee8": "已恢复上一版 SinaBot",
+  "770f8ed282fb3ad7": "SinaBot 更新失败",
+  "b3f9af8313083dca": "有可用的 SinaBot 更新",
   "8fe0ae1aabae1549": [["release"], " · ", ["count"], " 项变更"],
   "431b67cfedeff5c8": "恢复上一版本",
   "0f4ca5f8aea89537": "移动到机器…",
@@ -267,13 +267,13 @@
   "80574a438950eaa2": "提及建议",
   "2d00ccadc1254577": ["欢迎使用 ", ["app"]],
   "fb3991d9b611327a": "重置为机器名称",
-  "c38378fbc757b5ae": "R3 Code 跟随自己的 Nightly 版本。",
+  "326669cbcd65de84": "SinaBot 跟随自己的 Nightly 版本。",
   "03027d58fe8e299a": "Bots",
   "4d79db3c7b1b580c": "Fork notice",
   "32383871cd82f2a2": "Unofficial fork based on T3 Code source code.",
   "a55a3578b8a7dd43": "Default model for bots",
   "a4f5ddcfd76fb001": "bot model effort reasoning automation agent default",
-  "4fc669231106756c": "R3 Code home",
+  "7eaf5a64cefbc93e": "SinaBot 首页",
   "29be2ccc73cc422e": "只读连接：无法在此更改此线程。",
   "52162eff414b0f70": ["已置顶。", ["reason"]],
   "60a26b8e7f8264ea": "Accent",
@@ -309,21 +309,21 @@
   "218e4d46714659bc": "Schedules",
   "53822e8ec285ab40": "Apps",
   "8467c978231ab38b": "Auto",
-  "52d12132b86929d9": "R3 Code 现在使用 T3 Code 的数据",
-  "fb77f44c86685d9f": [
+  "3c12ee89a18b36fb": "SinaBot 现在使用 T3 Code 的数据",
+  "729e3261a7fb58d0": [
     {
       "i": 1,
       "v": "v"
     },
-    " 上的 R3 Code 现在使用 T3 Code 的数据"
+    " 上的 SinaBot 现在使用 T3 Code 的数据"
   ],
-  "31c2ec4637691020": "R3 Code 文件夹中的所有内容都已迁移，包括配对和 T3 Connect 身份，因此你的手机和其他设备可以照常使用。",
-  "333fad774ed41606": "这台电脑上已有 T3 Code，因此保留了它的身份，你在 R3 Code 中的工作已添加到它旁边。",
+  "682efa0a84530740": "SinaBot 文件夹中的所有内容都已迁移，包括配对和 T3 Connect 身份，因此你的手机和其他设备可以照常使用。",
+  "3f6000d34f9fedb6": "这台电脑上已有 T3 Code，因此保留了它的身份，你在 SinaBot 中的工作已添加到它旁边。",
   "0815e0681eb430f1": "已迁移的内容",
   "5f2764a9b7b57698": "有哪些变化",
-  "980abfa7173d3423": "R3 Code 和 T3 Code 现在共用一个数据文件夹，因此同一时间只能运行其中一个。",
-  "94952656bb855b29": "如果 T3 Code 将这些数据更新到更新的版本，R3 Code 会等自己更新后再打开。",
-  "bc7fd56ffef9c868": "你的手机可能仍会显示两次这台电脑。请删除标有“· R3”的条目，保留 T3 Code 的条目。",
+  "c0405f8b88ec303c": "SinaBot 和 T3 Code 现在共用一个数据文件夹，因此同一时间只能运行其中一个。",
+  "3e51ebee60f4d063": "如果 T3 Code 将这些数据更新到更新的版本，SinaBot 会等自己更新后再打开。",
+  "77d48ca88d732d48": "手机上可能仍会显示这台电脑两次。请移除旧的 SinaBot 连接，保留 T3 Code 连接。",
   "9e300c347a246eca": "保持原样的内容",
   "e23f66169dac6049": "Codex、Claude 等提供方的登录状态不在此次迁移范围内。",
   "36d7dd57920daff3": [
@@ -335,24 +335,24 @@
     },
     " 中，线程仍会使用它们。"
   ],
-  "45b615d57bb80265": [
+  "034ad718c7003b1b": [
     "你原来的 ",
     {
       "t": "code",
       "i": 1,
       "c": "~/.r3-code"
     },
-    " 文件夹没有被更改。若要恢复，请安装之前的 R3 Code，它仍从该文件夹运行。"
+    " 文件夹没有被更改。若要恢复，请安装之前的 SinaBot，它仍从该文件夹运行。"
   ],
   "1dd16971af6694d0": "阻止 T3 Code 自行打开",
-  "d701dde9d5cc42f3": "关闭 T3 Code 的启动项并停止其后台服务，避免它从 R3 Code 手中接管数据。T3 Code 仍会保留安装，你可以在设置中重新开启。",
-  "4edd71997c13284a": [
+  "4dc2a135f12c3dea": "关闭 T3 Code 的启动项并停止其后台服务，避免它从 SinaBot 手中接管数据。T3 Code 仍会保留安装，你可以在设置中重新开启。",
+  "f12f4246665a97c3": [
     "T3 Code 也可能通过系统设置在登录时打开（",
     {
       "i": 1,
       "v": "v"
     },
-    "）。R3 Code 无法在那里检查或更改；如果不希望 T3 Code 启动，请将其移除。"
+    "）。SinaBot 无法在那里检查或更改；如果不希望 T3 Code 启动，请将其移除。"
   ],
   "a28dff6e4d10f8e1": "知道了",
   "0d420e0f5790903b": "无法保存此通知。请重试。",
@@ -438,14 +438,14 @@
     ]
   ],
   "52c616115ec30ea3": "无法更改 T3 Code 的启动设置。",
-  "7e89bfd66cab88b4": "已从 R3 Code 迁移",
-  "f940ebb7a23485e0": ["已在 ", ["machine"], " 上从 R3 Code 迁移"],
-  "edbccab386d818e0": "R3 Code 的旧数据现在位于 T3 Code 的数据文件夹中。",
-  "d629a9aebaf2a750": "上次迁移中途停止了。R3 Code 会在下次启动时重试。",
-  "5208827b33588c09": "R3 Code 正在迁移旧数据。",
+  "c48438630114669c": "已从 SinaBot 迁移",
+  "666434de45d76d7f": ["已在 ", ["machine"], " 上从 SinaBot 迁移"],
+  "4b15de92add75269": "SinaBot 的旧数据现在位于 T3 Code 的数据文件夹中。",
+  "04ca3026f0fa8a2d": "上次迁移中途停止了。SinaBot 会在下次启动时重试。",
+  "3876616887e684fb": "SinaBot 正在迁移旧数据。",
   "f9c793f9408886d3": "T3 Code 自行打开",
-  "651897b8e4031026": "已关闭。R3 Code 关闭了 T3 Code 的启动项，以保留共享数据。开启后，T3 Code 将再次在登录时启动。",
-  "80a3312df8d96625": "T3 Code 会在登录时启动，并可能从 R3 Code 手中接管共享数据。",
+  "7815a95aa850b3ec": "已关闭。SinaBot 关闭了 T3 Code 的启动项，以保留共享数据。开启后，T3 Code 将再次在登录时启动。",
+  "f869b6aea1993270": "T3 Code 会在登录时启动，并可能从 SinaBot 手中接管共享数据。",
   "b5fee16c5a98ef80": "已关闭。T3 Code 的启动项已关闭。开启后，T3 Code 将再次在登录时启动。",
   "71b4aff0e6c10d6f": [
     "点击 pull request 链接时在 ",
@@ -490,7 +490,7 @@
   ],
   "45d944fd72c4d123": ["我们如何处理你的数据，包括 ", ["app"], " 收集的假名化产品使用数据。"],
   "909059948b8512e8": [["app"], " 使用的依赖项、素材和可选工具的声明。"],
-  "03154adabf5b3ddb": "R3 Code 现在使用 T3 Code 的数据运行，因此 T3 Code 不能同时在登录时启动。",
+  "6ffed07cd3303247": "SinaBot 现在使用 T3 Code 的数据运行，因此 T3 Code 不能同时在登录时启动。",
   "757a334331171de0": "Enter the path of an existing Obsidian vault.",
   "aa173dff44796ccc": "NotesMD CLI was not found on the bot's machine.",
   "e9cdd68061cf5caf": "NotesMD CLI is installed. Register this vault to verify it.",
@@ -560,5 +560,12 @@
   "89d35f96068fbc93": "清除选择",
   "fa850dfbb99d7ce9": "进行中",
   "9e0e71048f2e77ca": "已归档",
-  "5cb7f9739cc1bbbd": "导入所选对话"
+  "5cb7f9739cc1bbbd": "导入所选对话",
+  "83a139fe93bcd1f9": "自定义头像（WebP）",
+  "6c717f906686a509": "支持 WebP 动画。最大 512 KB，尺寸不超过 512 × 512 像素。",
+  "7a0c208cda3f70c9": "选择不超过 512 KB 的 WebP 文件。",
+  "73ff6351bf789c1a": "请选择有效的 WebP 图像。",
+  "947e55e82ac699a4": "头像尺寸不能超过 512 × 512 像素。",
+  "2ced4d067a1ef1df": "无法读取头像。",
+  "25d112702c222616": "移除图像"
 }

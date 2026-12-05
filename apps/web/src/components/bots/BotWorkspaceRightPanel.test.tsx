@@ -292,7 +292,7 @@ describe("BotWorkspaceRightPanel", () => {
 
   it("renders identity drift and memory editing state", () => {
     const html = panelMarkup("memory");
-    expect(html).toContain("IDENTITY.md was changed outside R3 Code");
+    expect(html).toContain("IDENTITY.md was changed outside SinaBot");
     expect(html).toContain("Use file");
     expect(html).toContain("Restore");
     expect(html).toContain('role="alert"');

@@ -67,6 +67,11 @@ interface BotRow {
   readonly updated_at: string;
 }
 
+interface StoredBotAvatar {
+  readonly hash: string;
+  readonly base64: string;
+}
+
 /** A bot routine as early R3 recorded it, before routines posted into the bot's main chat. */
 export interface LegacyScheduleBotLink {
   readonly scheduledTaskId: ScheduledTaskId;
@@ -83,13 +88,20 @@ export class BotStore extends Context.Service<
     readonly createBot: (
       bot: BotRecord,
       initialize?: Effect.Effect<void, BotStoreError>,
-      options?: { readonly pastBurst?: boolean | undefined },
+      options?: {
+        readonly pastBurst?: boolean | undefined;
+        readonly image?: StoredBotAvatar | undefined;
+      },
     ) => Effect.Effect<void, BotStoreError | BotCreationLimitError>;
     readonly countFactoryCreations: (
       threadId: ThreadId,
       at: string,
     ) => Effect.Effect<FactoryCreationCounts, BotStoreError>;
     readonly getBot: (id: BotId) => Effect.Effect<BotRecord | null, BotStoreError>;
+    readonly getAvatarImage: (
+      id: BotId,
+      hash: string,
+    ) => Effect.Effect<string | null, BotStoreError>;
     readonly getBotByHandle: (handle: string) => Effect.Effect<BotRecord | null, BotStoreError>;
     readonly listBots: (input?: {
       readonly includeArchived?: boolean | undefined;
@@ -99,6 +111,7 @@ export class BotStore extends Context.Service<
       bot: BotRecord,
       syncIdentity?: Effect.Effect<unknown, BotStoreError>,
       snapshot?: { readonly root: string; readonly fingerprint: string },
+      image?: StoredBotAvatar | null,
     ) => Effect.Effect<boolean, BotStoreError>;
     readonly memorySnapshot: (
       botId: BotId,
@@ -208,6 +221,15 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
     };
   });
 
+  const saveAvatarImage = (botId: BotId, image: StoredBotAvatar | null) =>
+    (image === null
+      ? sql`DELETE FROM bot_avatars WHERE bot_id = ${botId}`
+      : sql`
+          INSERT INTO bot_avatars (bot_id, hash, base64) VALUES (${botId}, ${image.hash}, ${image.base64})
+          ON CONFLICT (bot_id) DO UPDATE SET hash = excluded.hash, base64 = excluded.base64
+        `
+    ).pipe(Effect.mapError(storeError("bots.avatar")));
+
   return BotStore.of({
     countFactoryCreations: Effect.fn("BotStore.countFactoryCreations")(creationCounts),
 
@@ -242,6 +264,7 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
             VALUES (${bot.id}, ${threadId}, ${bot.createdAt})
           `.pipe(Effect.mapError(storeError("bots.recordCreation")));
             }
+            if (options?.image !== undefined) yield* saveAvatarImage(bot.id, options.image);
             if (initialize !== undefined) yield* initialize;
           }),
         )
@@ -256,6 +279,13 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
       );
       const row = rows[0];
       return row === undefined ? null : yield* decodeBotRow(row);
+    }),
+
+    getAvatarImage: Effect.fn("BotStore.getAvatarImage")(function* (id, hash) {
+      const [row] = yield* sql<{ readonly base64: string }>`
+        SELECT base64 FROM bot_avatars WHERE bot_id = ${id} AND hash = ${hash}
+      `.pipe(Effect.mapError(storeError("bots.avatar.get")));
+      return row?.base64 ?? null;
     }),
 
     getBotByHandle: Effect.fn("BotStore.getBotByHandle")(function* (handle) {
@@ -279,6 +309,7 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
       bot: BotRecord,
       syncIdentity?: Effect.Effect<unknown, BotStoreError>,
       snapshot?: { readonly root: string; readonly fingerprint: string },
+      image?: StoredBotAvatar | null,
     ) {
       const payloadJson = yield* encodeBot(bot).pipe(Effect.mapError(storeError("bots.encode")));
       const update = sql`
@@ -288,13 +319,14 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
         WHERE id = ${bot.id}
         RETURNING id
       `.pipe(Effect.mapError(storeError("bots.update")));
-      if (syncIdentity === undefined && snapshot === undefined) {
+      if (syncIdentity === undefined && snapshot === undefined && image === undefined) {
         return (yield* update).length > 0;
       }
       return yield* sql
         .withTransaction(
           Effect.gen(function* () {
             if ((yield* update).length === 0) return false;
+            if (image !== undefined) yield* saveAvatarImage(bot.id, image);
             if (syncIdentity !== undefined) yield* syncIdentity;
             if (snapshot !== undefined) {
               yield* sql`

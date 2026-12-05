@@ -11,12 +11,16 @@ import type {
   ProjectId,
   RuntimeMode,
 } from "@t3tools/contracts";
+import { BOT_AVATAR_MAX_BYTES, BOT_AVATAR_MAX_DIMENSION } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { useAtomValue } from "@effect/atom-react";
+import * as Base64 from "effect/encoding/Base64";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { createElement, useState } from "react";
+import { createElement, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { lucideIconByName } from "~/lib/lucideIconByName";
+import { environmentServerConfigsAtom } from "~/state/server";
 import { BOT_AVATAR_COLORS, BotAvatarBadge, resolveBotAvatarColor } from "./BotAvatarBadge";
 import { BotPreferredModelPicker } from "./BotModelPicker";
 import { BotStorageSettings } from "./BotStorageSettings";
@@ -224,6 +228,13 @@ function BotEditorBody({
   const [avatarColor, setAvatarColor] = useState(
     resolveBotAvatarColor(initialBot?.avatar.color ?? "accent"),
   );
+  const [avatarImage, setAvatarImage] = useState<string | null | undefined>(undefined);
+  const avatarImageInput = useRef<HTMLInputElement>(null);
+  const [readingAvatar, setReadingAvatar] = useState(false);
+  const serverConfigs = useAtomValue(environmentServerConfigsAtom);
+  const canUploadAvatar =
+    environmentId !== undefined &&
+    serverConfigs?.get(environmentId)?.environment.capabilities.botCustomAvatar === true;
   const [assignedProjectIds, setAssignedProjectIds] = useState<readonly ProjectId[]>(
     initialBot?.assignedProjectIds ?? [],
   );
@@ -248,7 +259,14 @@ function BotEditorBody({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const avatar: BotAvatar = { kind: avatarKind, value: avatarValue, color: avatarColor };
+  const avatar: BotAvatar = {
+    kind: avatarKind,
+    value: avatarValue,
+    color: avatarColor,
+    ...(initialBot?.avatar.imageHash === undefined
+      ? {}
+      : { imageHash: initialBot.avatar.imageHash }),
+  };
   const selectedPreset =
     PERSONA_PRESETS.find((preset) => preset.prompt === rolePrompt)?.key ?? CUSTOM_PRESET_KEY;
 
@@ -280,6 +298,27 @@ function BotEditorBody({
     );
   };
 
+  const readAvatar = async (file: File) => {
+    if (file.size === 0 || file.size > BOT_AVATAR_MAX_BYTES) {
+      throw new Error(gt`Choose a WebP file up to 512 KB.`);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const tag = new TextDecoder().decode(bytes.slice(0, 12));
+    if (!tag.startsWith("RIFF") || !tag.endsWith("WEBP")) {
+      throw new Error(gt`Choose a valid WebP image.`);
+    }
+    const base64 = Base64.encode(bytes);
+    const preview = new Image();
+    preview.src = `data:image/webp;base64,${base64}`;
+    await preview.decode().catch(() => {
+      throw new Error(gt`Choose a valid WebP image.`);
+    });
+    if (Math.max(preview.naturalWidth, preview.naturalHeight) > BOT_AVATAR_MAX_DIMENSION) {
+      throw new Error(gt`The avatar must be at most 512 × 512 pixels.`);
+    }
+    setAvatarImage(base64);
+  };
+
   const resolveBrowserProfileId = async (botName: string): Promise<string | null> => {
     if (browserProfileId === DEFAULT_BROWSER_PROFILE_VALUE) return null;
     if (browserProfileId !== NEW_BROWSER_PROFILE_VALUE) return browserProfileId;
@@ -301,7 +340,7 @@ function BotEditorBody({
     const shared = {
       name: trimmedName,
       handle: normalizedHandle,
-      avatar: { ...avatar, value: avatarValue.trim() },
+      avatar: { kind: avatarKind, value: avatarValue.trim(), color: avatarColor },
       preferredModelSelection: preferredModel,
       defaultRuntimeMode: runtimeMode,
       assignedProjectIds: [...assignedProjectIds],
@@ -317,6 +356,7 @@ function BotEditorBody({
       await onSubmit({
         ...shared,
         id: initialBot.id,
+        ...(avatarImage === undefined ? {} : { avatarImage }),
         title: title.trim() || null,
         description: description.trim() || null,
         ...(rolePrompt === initialBot.rolePrompt
@@ -333,6 +373,7 @@ function BotEditorBody({
     } else {
       await onSubmit({
         ...shared,
+        ...(avatarImage == null ? {} : { avatarImage }),
         rolePrompt,
         ...(template === null ? {} : { template }),
         ...(title.trim() ? { title: title.trim() } : {}),
@@ -344,7 +385,7 @@ function BotEditorBody({
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || readingAvatar) return;
     setError(null);
     setSaving(true);
     void save()
@@ -450,6 +491,12 @@ function BotEditorBody({
               <div className="flex items-center gap-3">
                 <BotAvatarBadge
                   avatar={avatar}
+                  imageData={avatarImage}
+                  imageOwner={
+                    initialBot && environmentId
+                      ? { botId: initialBot.id, environmentId }
+                      : undefined
+                  }
                   size="lg"
                   decorative={false}
                   label={name || handle}
@@ -476,6 +523,58 @@ function BotEditorBody({
                   </Toggle>
                 </ToggleGroup>
               </div>
+              {canUploadAvatar ? (
+                <div className="space-y-2">
+                  <Label htmlFor="bot-avatar-image">{gt`Custom avatar (WebP)`}</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      ref={avatarImageInput}
+                      id="bot-avatar-image"
+                      type="file"
+                      accept="image/webp,.webp"
+                      aria-describedby="bot-avatar-image-help"
+                      className="max-w-72"
+                      disabled={saving || readingAvatar}
+                      onChange={(event) => {
+                        const input = event.currentTarget;
+                        const file = input.files?.[0];
+                        if (!file) return;
+                        setError(null);
+                        setReadingAvatar(true);
+                        void readAvatar(file)
+                          .catch((cause: unknown) => {
+                            input.value = "";
+                            setError(
+                              thrownErrorMessage(cause, m) ?? gt`Could not read the avatar.`,
+                            );
+                          })
+                          .finally(() => setReadingAvatar(false));
+                      }}
+                    />
+                    {(
+                      avatarImage === undefined
+                        ? avatar.imageHash !== undefined
+                        : avatarImage !== null
+                    ) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={saving || readingAvatar}
+                        onClick={() => {
+                          setAvatarImage(null);
+                          if (avatarImageInput.current) avatarImageInput.current.value = "";
+                        }}
+                      >
+                        <T>Remove image</T>
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p id="bot-avatar-image-help" className="text-xs text-muted-foreground">
+                    <T>Animated WebP is supported. Up to 512 KB and 512 × 512 pixels.</T>
+                  </p>
+                </div>
+              ) : null}
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={gt`Avatar color`}>
                 {BOT_AVATAR_COLORS.map((color) => (
                   <button
@@ -769,7 +868,7 @@ function BotEditorBody({
         <Button type="button" variant="outline" onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button disabled={saving} type="submit">
+        <Button disabled={saving || readingAvatar} type="submit">
           {mode === "create" ? <T>Create bot</T> : <T>Save</T>}
         </Button>
       </DialogFooter>

@@ -433,7 +433,7 @@ it("refuses a transfer from another format version in words a person can act on"
   const newer = encodeThreadTransfer(exported).replace('"version":1', '"version":2');
   const decoded = decodeThreadTransfer(newer);
   expect(Result.isFailure(decoded) && decoded.failure).toBe(
-    "This machine reads thread transfer version 1, not 2. Update R3 Code on both machines.",
+    "This machine reads thread transfer version 1, not 2. Update SinaBot on both machines.",
   );
   expect(Result.isFailure(decodeThreadTransfer("{"))).toBe(true);
 });

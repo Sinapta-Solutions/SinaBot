@@ -77,10 +77,10 @@
   "3a16e63273d7d383": "Projects",
   "67f2c4f829d97ce3": "Where this bot can work. With none chosen, it can work in any project.",
   "c3b839c6241d1acd": "Used for the work this bot starts.",
-  "486de1aba91b486d": "Names for reference only. R3 Code does not load these skills for the bot; put anything it must follow in its role or a playbook.",
+  "01ab9e6eeb18cea8": "Names for reference only. SinaBot does not load these skills for the bot; put anything it must follow in its role or a playbook.",
   "2d4f437e379f082d": "A teammate with its own role, memory, projects and tools.",
   "188cdcdb190fe686": "Needs setup",
-  "a9e4faa752fb4056": "IDENTITY.md was changed outside R3 Code",
+  "bb7a48e8fb9984fb": "IDENTITY.md was changed outside SinaBot",
   "a26ba5fd426195ea": "Use the file as this bot's role, or restore the role it had.",
   "520f0ed8089e7474": "Use file",
   "4fc630d6b2bf647f": "Restore",
@@ -241,17 +241,17 @@
   "744733bf46d7060f": "Change access",
   "08b6c2cfe79acd94": "Moving…",
   "08ed4e714fe7e824": "Move",
-  "0efa8d2f289c9741": "Could not start the R3 updater",
-  "a68dc5ea2ab31737": "Waiting for R3 Code to become idle",
-  "d3d39f32026e4ae6": "Restoring R3 Code",
-  "e5dc3cb30b6f28f1": "Backing up R3 Code",
-  "69ffa2ecc6437d97": "Verifying R3 Code",
-  "c79b74c30678e3b2": "Installing R3 update",
-  "b4d3b4463a22efb3": "Preparing R3 update",
-  "d7ed38c8921f6447": "Updating R3 Code",
-  "7b3083040dbed94d": "Previous R3 version restored",
-  "8bdbaaaddf164216": "R3 update failed",
-  "8879a8dd82c88821": "R3 update available",
+  "25b63da1d593f963": "Could not start the SinaBot updater",
+  "d31f0457c34262b0": "Waiting for SinaBot to become idle",
+  "da59b4fca2b79162": "Restoring SinaBot",
+  "1268cf440f07b9f5": "Backing up SinaBot",
+  "3792f2ded7f226d3": "Verifying SinaBot",
+  "cb769bf94881c424": "Installing SinaBot update",
+  "979ac239bc6d8e4c": "Preparing SinaBot update",
+  "633c2ad155886899": "Updating SinaBot",
+  "65ef9cac49844ee8": "Previous SinaBot version restored",
+  "770f8ed282fb3ad7": "SinaBot update failed",
+  "b3f9af8313083dca": "SinaBot update available",
   "8fe0ae1aabae1549": [
     ["release"],
     " · ",
@@ -278,13 +278,13 @@
   "80574a438950eaa2": "Mention suggestions",
   "2d00ccadc1254577": ["Welcome to ", ["app"]],
   "fb3991d9b611327a": "Reset to the machine’s name",
-  "c38378fbc757b5ae": "R3 Code follows its own Nightly releases.",
+  "326669cbcd65de84": "SinaBot follows its own Nightly releases.",
   "03027d58fe8e299a": "Bots",
   "4d79db3c7b1b580c": "Fork notice",
   "32383871cd82f2a2": "Unofficial fork based on T3 Code source code.",
   "a55a3578b8a7dd43": "Default model for bots",
   "a4f5ddcfd76fb001": "bot model effort reasoning automation agent default",
-  "4fc669231106756c": "R3 Code home",
+  "7eaf5a64cefbc93e": "SinaBot home",
   "29be2ccc73cc422e": "Read-only connection: this thread can't be changed here.",
   "52162eff414b0f70": ["Pinned. ", ["reason"]],
   "60a26b8e7f8264ea": "Accent",
@@ -320,22 +320,22 @@
   "218e4d46714659bc": "Schedules",
   "53822e8ec285ab40": "Apps",
   "8467c978231ab38b": "Auto",
-  "52d12132b86929d9": "R3 Code now uses T3 Code's data",
-  "fb77f44c86685d9f": [
-    "R3 Code on ",
+  "3c12ee89a18b36fb": "SinaBot now uses T3 Code's data",
+  "729e3261a7fb58d0": [
+    "SinaBot on ",
     {
       "i": 1,
       "v": "v"
     },
     " now uses T3 Code's data"
   ],
-  "31c2ec4637691020": "Everything from your R3 Code folder moved over, including its pairings and T3 Connect identity, so your phone and other devices keep working.",
-  "333fad774ed41606": "T3 Code was already on this computer, so it kept its identity and your R3 Code work was added next to its own.",
+  "682efa0a84530740": "Everything from your SinaBot folder moved over, including its pairings and T3 Connect identity, so your phone and other devices keep working.",
+  "3f6000d34f9fedb6": "T3 Code was already on this computer, so it kept its identity and your SinaBot work was added next to its own.",
   "0815e0681eb430f1": "What moved",
   "5f2764a9b7b57698": "What changed",
-  "980abfa7173d3423": "R3 Code and T3 Code now share one data folder, so only one of them can run at a time.",
-  "94952656bb855b29": "If T3 Code updates that data to a newer version, R3 Code waits for its own update before opening it.",
-  "bc7fd56ffef9c868": "Your phone may still list this computer twice. Remove the entry marked “· R3” and keep the T3 Code one.",
+  "c0405f8b88ec303c": "SinaBot and T3 Code now share one data folder, so only one of them can run at a time.",
+  "3e51ebee60f4d063": "If T3 Code updates that data to a newer version, SinaBot waits for its own update before opening it.",
+  "77d48ca88d732d48": "Your phone may still list this computer twice. Remove the old SinaBot connection and keep the T3 Code one.",
   "9e300c347a246eca": "What stayed where it was",
   "e23f66169dac6049": "Provider sign-ins, such as Codex and Claude, are not part of this move.",
   "36d7dd57920daff3": [
@@ -347,24 +347,24 @@
     },
     ", and threads still use them."
   ],
-  "45b615d57bb80265": [
+  "034ad718c7003b1b": [
     "Your old ",
     {
       "t": "code",
       "i": 1,
       "c": "~/.r3-code"
     },
-    " folder was not changed. To go back, install the previous R3 Code, which still runs from it."
+    " folder was not changed. To go back, install the previous SinaBot, which still runs from it."
   ],
   "1dd16971af6694d0": "Stop T3 Code opening by itself",
-  "d701dde9d5cc42f3": "Turns off T3 Code's startup entries and stops its background service, so it doesn't take the data from R3 Code. T3 Code stays installed, and you can turn this back on in Settings.",
-  "4edd71997c13284a": [
+  "4dc2a135f12c3dea": "Turns off T3 Code's startup entries and stops its background service, so it doesn't take the data from SinaBot. T3 Code stays installed, and you can turn this back on in Settings.",
+  "f12f4246665a97c3": [
     "T3 Code may also open at login from your system settings (",
     {
       "i": 1,
       "v": "v"
     },
-    "). R3 Code can't check or change that there; remove it if you don't want T3 Code to start."
+    "). SinaBot can't check or change that there; remove it if you don't want T3 Code to start."
   ],
   "a28dff6e4d10f8e1": "Got it",
   "0d420e0f5790903b": "The notice could not be saved. Try again.",
@@ -459,14 +459,14 @@
     ]
   ],
   "52c616115ec30ea3": "T3 Code's startup could not be changed.",
-  "7e89bfd66cab88b4": "Moved in from R3 Code",
-  "f940ebb7a23485e0": ["Moved in from R3 Code on ", ["machine"]],
-  "edbccab386d818e0": "R3 Code's old data now lives in T3 Code's data folder.",
-  "d629a9aebaf2a750": "The last move-in stopped early. R3 Code tries again when it next starts.",
-  "5208827b33588c09": "R3 Code is moving its old data in.",
+  "c48438630114669c": "Moved in from SinaBot",
+  "666434de45d76d7f": ["Moved in from SinaBot on ", ["machine"]],
+  "4b15de92add75269": "SinaBot's old data now lives in T3 Code's data folder.",
+  "04ca3026f0fa8a2d": "The last move-in stopped early. SinaBot tries again when it next starts.",
+  "3876616887e684fb": "SinaBot is moving its old data in.",
   "f9c793f9408886d3": "T3 Code opens by itself",
-  "651897b8e4031026": "Off. R3 Code turned off T3 Code's startup entries so it keeps the shared data. Turning this on lets T3 Code start at login again.",
-  "80a3312df8d96625": "T3 Code starts at login and can take the shared data from R3 Code.",
+  "7815a95aa850b3ec": "Off. SinaBot turned off T3 Code's startup entries so it keeps the shared data. Turning this on lets T3 Code start at login again.",
+  "f869b6aea1993270": "T3 Code starts at login and can take the shared data from SinaBot.",
   "b5fee16c5a98ef80": "Off. T3 Code's startup entries are turned off. Turning this on lets T3 Code start at login again.",
   "71b4aff0e6c10d6f": [
     "Clicking a pull request link opens it in ",
@@ -523,7 +523,7 @@
     ["app"],
     "."
   ],
-  "03154adabf5b3ddb": "R3 Code now runs on T3 Code's data, so T3 Code can't also open at login.",
+  "6ffed07cd3303247": "SinaBot now runs on T3 Code's data, so T3 Code can't also open at login.",
   "757a334331171de0": "Enter the path of an existing Obsidian vault.",
   "aa173dff44796ccc": "NotesMD CLI was not found on the bot's machine.",
   "e9cdd68061cf5caf": "NotesMD CLI is installed. Register this vault to verify it.",
@@ -593,5 +593,12 @@
   "89d35f96068fbc93": "Clear selection",
   "fa850dfbb99d7ce9": "Turn in progress",
   "9e0e71048f2e77ca": "Archived",
-  "5cb7f9739cc1bbbd": "Import selected conversations"
+  "5cb7f9739cc1bbbd": "Import selected conversations",
+  "83a139fe93bcd1f9": "Custom avatar (WebP)",
+  "6c717f906686a509": "Animated WebP is supported. Up to 512 KB and 512 × 512 pixels.",
+  "7a0c208cda3f70c9": "Choose a WebP file up to 512 KB.",
+  "73ff6351bf789c1a": "Choose a valid WebP image.",
+  "947e55e82ac699a4": "The avatar must be at most 512 × 512 pixels.",
+  "2ced4d067a1ef1df": "Could not read the avatar.",
+  "25d112702c222616": "Remove image"
 }

@@ -28,7 +28,7 @@ const links = (html: string) =>
 describe("R3 startup screens", () => {
   it("shows the import's step and never offers to leave mid-import", () => {
     const html = buildR3ScreenHtml({ _tag: "Importing", progress: { current: 2, total: 8 } });
-    expect(html).toContain("Bringing your R3 Code data over");
+    expect(html).toContain("Bringing your SinaBot data over");
     expect(html).toContain("Step 2 of 8");
     expect(html).toContain('style="width:25%"');
     expect(links(html)).toEqual([]);
@@ -58,7 +58,7 @@ describe("R3 startup screens", () => {
       canOpenT3: true,
     });
     expect(installed).toContain(
-      "T3 Code updated your data to a newer version than this R3 Code. Nothing is lost.",
+      "T3 Code updated your data to a newer version than this SinaBot. Nothing is lost.",
     );
     expect(links(installed)).toEqual(["update", "open-t3", "quit"]);
 
@@ -79,7 +79,7 @@ describe("R3 startup screens", () => {
       writtenBy: "r3",
       canOpenT3: true,
     });
-    expect(source).toContain("A newer R3 Code wrote your old R3 Code data");
+    expect(source).toContain("A newer SinaBot wrote your old SinaBot data");
     expect(source).not.toContain("T3 Code updated your data");
     expect(links(source)).toEqual(["update", "quit"]);
   });
@@ -92,7 +92,7 @@ describe("R3 startup screens", () => {
       writtenBy: "t3",
       canOpenT3: true,
     });
-    expect(checking).toContain("Checking for a newer R3 Code…");
+    expect(checking).toContain("Checking for a newer SinaBot…");
     expect(links(checking)).toEqual(["open-t3", "quit"]);
 
     const newest = buildR3ScreenHtml({
@@ -102,7 +102,7 @@ describe("R3 startup screens", () => {
       writtenBy: "t3",
       canOpenT3: true,
     });
-    expect(newest).toContain("This is the newest R3 Code.");
+    expect(newest).toContain("This is the newest SinaBot.");
     expect(links(newest)).toEqual(["update", "open-t3", "quit"]);
   });
 
@@ -111,12 +111,12 @@ describe("R3 startup screens", () => {
       describeR3UpdateResult(
         update({ status: "downloading", availableVersion: "0.1.14", downloadPercent: 42.7 }),
       ),
-    ).toBe("Downloading R3 Code 0.1.14 (42%)…");
+    ).toBe("Downloading SinaBot 0.1.14 (42%)…");
     expect(
       describeR3UpdateResult(update({ status: "downloaded", downloadedVersion: "0.1.14" })),
-    ).toBe("Installing R3 Code 0.1.14. R3 Code restarts by itself.");
+    ).toBe("Installing SinaBot 0.1.14. SinaBot restarts by itself.");
     expect(describeR3UpdateResult(update({ status: "error", message: "offline" }))).toBe(
-      "Could not update R3 Code: offline",
+      "Could not update SinaBot: offline",
     );
   });
 

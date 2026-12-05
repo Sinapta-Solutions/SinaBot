@@ -193,7 +193,7 @@ const COMPOSIO_BACKED_APP_IDS = new Set(["gmail", "slack", "notion", "linear", "
 
 const readAppName = Effect.fnUntraced(function* () {
   const env = yield* HostProcess.Environment;
-  return env["T3CODE_APP_FLAVOR"]?.trim().toLowerCase() === "r3" ? "R3 Code" : "T3 Code";
+  return env["T3CODE_APP_FLAVOR"]?.trim().toLowerCase() === "r3" ? "SinaBot" : "T3 Code";
 });
 
 type UnknownRecord = Record<string, unknown>;

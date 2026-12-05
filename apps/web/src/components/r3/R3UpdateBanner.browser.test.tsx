@@ -39,14 +39,14 @@ const renderBanner = () =>
     </SidebarProvider>,
   );
 
-describe("R3 update banner", () => {
+describe("SinaBot update banner", () => {
   it("shows no local updater when the server disables the maintainer route", async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 404 }));
     using _fetch = stubGlobal("fetch", fetch);
     await using _screen = await renderBanner();
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     await expect
-      .element(page.getByRole("button", { name: /R3 update|^Install$/ }))
+      .element(page.getByRole("button", { name: /SinaBot update|^Install$/ }))
       .not.toBeInTheDocument();
   });
 
@@ -54,7 +54,7 @@ describe("R3 update banner", () => {
     const fetch = fakeUpdater({ configured: true, release, status: null });
     using _fetch = stubGlobal("fetch", fetch);
     await using _screen = await renderBanner();
-    await page.getByRole("button", { name: /R3 update available/ }).click();
+    await page.getByRole("button", { name: /SinaBot update available/ }).click();
     await expect.element(page.getByText("Faster worktree setup")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await page.getByRole("button", { name: "Install", exact: true }).click();
@@ -65,7 +65,7 @@ describe("R3 update banner", () => {
         headers: { Authorization: "Bearer test-bearer", "Content-Type": "application/json" },
       }),
     );
-    await expect.element(page.getByRole("button", { name: /Updating R3 Code/ })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /Updating SinaBot/ })).toBeVisible();
   });
 
   it("offers restore after a failed installation", async () => {
@@ -85,7 +85,7 @@ describe("R3 update banner", () => {
     });
     using _fetch = stubGlobal("fetch", fetch);
     await using _screen = await renderBanner();
-    await page.getByRole("button", { name: "R3 update failed" }).click();
+    await page.getByRole("button", { name: "SinaBot update failed" }).click();
     await expect.element(page.getByText("Server did not start")).toBeVisible();
     await page.getByRole("button", { name: "Restore previous version" }).click();
     await vi.waitFor(() =>

@@ -389,7 +389,7 @@ function AboutVersionSection() {
           description={
             // R3 publishes Nightly builds on its own feed; the switch flow targets T3's npm package.
             IS_R3_CODE ? (
-              gt`R3 Code follows its own Nightly releases.`
+              gt`SinaBot follows its own Nightly releases.`
             ) : nightlyDeniedBy !== undefined ? (
               selectedUpdateChannel === "nightly" ? (
                 gt`${{ policy: managedUpdatesMessage(nightlyDeniedBy, messages) }} Nightly builds are not available; switch to Stable to keep getting updates.`

@@ -103,7 +103,7 @@ export const make = Effect.gen(function* () {
         if (yield* servesT3Home(stateDir)) {
           return yield* new R3MoveInError({
             message:
-              "R3 Code now runs on T3 Code's data, so T3 Code can't also open at login: both would start on the same data.",
+              "SinaBot now runs on T3 Code's data, so T3 Code can't also open at login: both would start on the same data.",
           });
         }
         const { stillOff } = yield* startT3Autostart();

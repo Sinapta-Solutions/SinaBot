@@ -576,7 +576,11 @@ function BotWorkspace({ bot }: { readonly bot: EnvironmentBot & BotActivity }) {
       <div className="flex min-h-0 flex-1 flex-col">
         <WorkspacePageHeader electron={isElectron}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <BotAvatarBadge avatar={bot.avatar} size="sm" />
+            <BotAvatarBadge
+              avatar={bot.avatar}
+              imageOwner={{ botId: bot.id, environmentId }}
+              size="sm"
+            />
             <h1 className="truncate text-sm font-medium">{bot.name}</h1>
             <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:inline">
               @{bot.handle}

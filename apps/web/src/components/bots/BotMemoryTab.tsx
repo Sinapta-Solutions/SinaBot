@@ -154,7 +154,7 @@ export function BotMemoryTab(props: BotMemoryTabProps) {
         <Alert variant="warning">
           <CircleAlert aria-hidden />
           <AlertTitle>
-            <T>IDENTITY.md was changed outside R3 Code</T>
+            <T>IDENTITY.md was changed outside SinaBot</T>
           </AlertTitle>
           <AlertDescription>
             <T>Use the file as this bot's role, or restore the role it had.</T>
