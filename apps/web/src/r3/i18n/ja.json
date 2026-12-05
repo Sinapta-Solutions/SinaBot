@@ -536,5 +536,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "既定の保管庫を保存できませんでした。",
+  "a022bc7a887a17d4": "保管庫の設定を保存",
+  "d9c172af587ea93a": "新しいボットの既定の保管庫",
+  "bfe3a521c8002d0c": "新しいボットは実行先のマシンでこの保管庫を使用します。既存のボットは現在のフォルダーを維持します。"
 }

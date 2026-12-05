@@ -536,5 +536,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "기본 보관함을 저장하지 못했습니다.",
+  "a022bc7a887a17d4": "보관함 설정 저장",
+  "d9c172af587ea93a": "새 봇의 기본 보관함",
+  "bfe3a521c8002d0c": "새 봇은 실행되는 기기에서 이 보관함을 사용합니다. 기존 봇은 현재 폴더를 유지합니다."
 }

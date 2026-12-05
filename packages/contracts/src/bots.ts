@@ -510,6 +510,7 @@ export type BotConnectedAppConfigureResult = typeof BotConnectedAppConfigureResu
 export const BotGlobalSettings = Schema.Struct({
   /** The model a bot without its own preferred model runs on; null falls back to the workspace. */
   defaultModelSelection: Schema.NullOr(ModelSelection),
+  defaultVaultPath: Schema.optional(BotVaultPath),
 });
 export type BotGlobalSettings = typeof BotGlobalSettings.Type;
 
@@ -517,7 +518,8 @@ export const BotSettingsGetInput = Schema.Struct({});
 export type BotSettingsGetInput = typeof BotSettingsGetInput.Type;
 
 export const BotSettingsUpdateInput = Schema.Struct({
-  defaultModelSelection: Schema.NullOr(ModelSelection),
+  defaultModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
+  defaultVaultPath: Schema.optional(BotVaultPath),
 });
 export type BotSettingsUpdateInput = typeof BotSettingsUpdateInput.Type;
 

@@ -583,5 +583,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "Nie udało się zapisać domyślnego skarbca.",
+  "a022bc7a887a17d4": "Zapisz ustawienia skarbca",
+  "d9c172af587ea93a": "Domyślny skarbiec nowych botów",
+  "bfe3a521c8002d0c": "Nowe boty używają tego skarbca na swojej maszynie. Istniejące boty zachowują swoje foldery."
 }

@@ -258,6 +258,7 @@ it.effect("bot WS handlers integrate CRUD, main chats, memory, playbooks, apps a
       };
       assert.deepEqual((yield* handlers[WS_METHODS.botsSettingsGet]({})).settings, {
         defaultModelSelection: null,
+        defaultVaultPath: null,
       });
       const savedSettings = yield* handlers[WS_METHODS.botsSettingsUpdate]({
         defaultModelSelection: botsDefault,

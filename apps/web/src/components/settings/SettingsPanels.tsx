@@ -148,6 +148,7 @@ import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
 import { BotsDefaultModelPicker } from "../bots/BotModelPicker";
+import { BotDefaultVaultSettings } from "../bots/BotDefaultVaultSettings";
 import { OpenVikingSettings } from "../bots/OpenVikingSettings";
 import { usePrimaryBotsSupported } from "../../state/bots";
 import { APP_BASE_NAME } from "~/branding";
@@ -1027,6 +1028,7 @@ export function GeneralSettingsPanel() {
             }
             control={<BotsDefaultModelPicker />}
           />
+          <BotDefaultVaultSettings />
           <OpenVikingSettings />
         </SettingsSection>
       ) : null}

@@ -570,5 +570,9 @@
   "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
-  "0b2bd2d207318488": "Refresh status"
+  "0b2bd2d207318488": "Refresh status",
+  "9c2c305b9c763cc6": "Impossible d’enregistrer le coffre par défaut.",
+  "a022bc7a887a17d4": "Enregistrer les paramètres du coffre",
+  "d9c172af587ea93a": "Coffre par défaut des nouveaux bots",
+  "bfe3a521c8002d0c": "Les nouveaux bots utilisent ce coffre sur leur machine. Les bots existants conservent leurs dossiers."
 }

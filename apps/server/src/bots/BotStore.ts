@@ -160,7 +160,10 @@ const BotGlobalSettingsJson = Schema.fromJsonString(BotGlobalSettingsSchema);
 const encodeGlobalSettings = Schema.encodeEffect(BotGlobalSettingsJson);
 const decodeGlobalSettings = Schema.decodeUnknownEffect(BotGlobalSettingsJson);
 const GLOBAL_SETTINGS_KEY = "global";
-const DEFAULT_BOT_GLOBAL_SETTINGS: BotGlobalSettings = { defaultModelSelection: null };
+const DEFAULT_BOT_GLOBAL_SETTINGS: BotGlobalSettings = {
+  defaultModelSelection: null,
+  defaultVaultPath: null,
+};
 
 const storeError = (operation: string) => (cause: unknown) =>
   new BotStoreError({ operation, cause });
@@ -419,6 +422,7 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
       if (row === undefined) return DEFAULT_BOT_GLOBAL_SETTINGS;
       // A row an older or newer build cannot read falls back to defaults rather than failing bots.
       return yield* decodeGlobalSettings(row.value_json).pipe(
+        Effect.map((settings) => ({ ...DEFAULT_BOT_GLOBAL_SETTINGS, ...settings })),
         Effect.orElseSucceed(() => DEFAULT_BOT_GLOBAL_SETTINGS),
       );
     }),

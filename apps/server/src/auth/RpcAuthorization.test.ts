@@ -56,6 +56,12 @@ describe("RPC authorization scopes", () => {
       AuthOrchestrationOperateScope,
       AuthFilesystemWriteScope,
     ]);
+    expect(
+      clientRpcRequiredScopes(WS_METHODS.botsSettingsUpdate, { defaultVaultPath: null }),
+    ).toEqual([AuthOrchestrationOperateScope, AuthSettingsWriteScope, AuthFilesystemWriteScope]);
+    expect(
+      clientRpcRequiredScopes(WS_METHODS.botsSettingsUpdate, { defaultModelSelection: null }),
+    ).toEqual([AuthOrchestrationOperateScope]);
     expect(requiredScopeForRpcMethod(WS_METHODS.botsNotesMdCheck)).toBe(AuthFilesystemReadScope);
   });
 

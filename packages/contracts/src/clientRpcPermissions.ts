@@ -16,7 +16,7 @@ import {
   mcpClientScopes,
 } from "./auth.ts";
 import { PeerLinkLinkPairingInput } from "./peerLink.ts";
-import { BotUpdateInput } from "./bots.ts";
+import { BotSettingsUpdateInput, BotUpdateInput } from "./bots.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
 
@@ -146,6 +146,7 @@ const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThread
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
 const decodeLinkPairing = Schema.decodeUnknownSync(PeerLinkLinkPairingInput);
 const decodeBotUpdate = Schema.decodeUnknownSync(BotUpdateInput);
+const decodeBotSettingsUpdate = Schema.decodeUnknownSync(BotSettingsUpdateInput);
 
 export function clientRpcRequiredScopes(
   method: string,
@@ -158,6 +159,13 @@ export function clientRpcRequiredScopes(
     if (decodeBotUpdate(input).vaultPath !== undefined) {
       return [AuthOrchestrationOperateScope, AuthFilesystemWriteScope];
     }
+  }
+  if (
+    method === WS_METHODS.botsSettingsUpdate &&
+    input !== undefined &&
+    decodeBotSettingsUpdate(input).defaultVaultPath !== undefined
+  ) {
+    return [AuthOrchestrationOperateScope, AuthSettingsWriteScope, AuthFilesystemWriteScope];
   }
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);

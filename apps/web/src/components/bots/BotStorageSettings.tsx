@@ -11,7 +11,7 @@ import {
   type BotNotesMdCheckResult,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { botNotesMdCheckAtom } from "~/state/bots";
 import { useEnvironments } from "~/state/environments";
@@ -34,8 +34,9 @@ const notesMdMessages = {
 
 export function BotStorageSettings(props: {
   readonly environmentId: EnvironmentId;
-  readonly activePath: string;
-  readonly unavailable: boolean;
+  readonly activePath?: string;
+  readonly unavailable?: boolean;
+  readonly environmentLabel?: string;
   readonly enabled: boolean;
   readonly path: string;
   readonly busy: boolean;
@@ -44,6 +45,7 @@ export function BotStorageSettings(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const id = useId();
   const { environments } = useEnvironments();
   const environment = environments.find((entry) => entry.environmentId === props.environmentId);
   const platform = getEnvironmentBrowsePlatform(environment?.serverConfig?.environment.platform.os);
@@ -82,13 +84,26 @@ export function BotStorageSettings(props: {
   };
 
   return (
-    <section className="space-y-2" aria-labelledby="bot-storage-heading">
-      <h3 className="text-sm font-medium" id="bot-storage-heading">
-        <T>Bot files</T>
+    <section className="space-y-2" aria-labelledby={`${id}-heading`}>
+      <h3 className="text-sm font-medium" id={`${id}-heading`}>
+        {props.environmentLabel === undefined ? (
+          <T>Bot files</T>
+        ) : (
+          <>
+            <T>Default vault for new bots</T>{" "}
+            <span className="text-muted-foreground">· {props.environmentLabel}</span>
+          </>
+        )}
       </h3>
-      <p className="text-xs text-muted-foreground">
-        <T>Active folder</T> <span className="font-mono break-all">{props.activePath}</span>
-      </p>
+      {props.activePath === undefined ? (
+        <p className="text-sm text-muted-foreground">
+          <T>New bots use this vault on their machine. Existing bots keep their folders.</T>
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          <T>Active folder</T> <span className="font-mono break-all">{props.activePath}</span>
+        </p>
+      )}
       {props.unavailable ? (
         <p className="text-sm text-destructive" role="status">
           <T>The active vault is unavailable.</T>
@@ -96,7 +111,7 @@ export function BotStorageSettings(props: {
       ) : null}
       <div className="flex items-center gap-2">
         <Checkbox
-          id="bot-vault-enabled"
+          id={`${id}-enabled`}
           checked={props.enabled}
           disabled={!canEdit || props.busy}
           onCheckedChange={(value) => {
@@ -105,18 +120,18 @@ export function BotStorageSettings(props: {
             setBrowsing(false);
           }}
         />
-        <Label htmlFor="bot-vault-enabled">
+        <Label htmlFor={`${id}-enabled`}>
           <T>Use an Obsidian vault</T>
         </Label>
       </div>
       {props.enabled ? (
         <div className="space-y-2">
-          <Label htmlFor="bot-vault-path">
+          <Label htmlFor={`${id}-path`}>
             <T>Vault folder</T>
           </Label>
           <div className="flex gap-2">
             <Input
-              id="bot-vault-path"
+              id={`${id}-path`}
               value={props.path}
               autoComplete="off"
               spellCheck={false}
@@ -134,9 +149,11 @@ export function BotStorageSettings(props: {
               <T>Browse folders</T>
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            <T>Choose an existing vault on the machine that runs this bot.</T>
-          </p>
+          {props.activePath !== undefined ? (
+            <p className="text-xs text-muted-foreground">
+              <T>Choose an existing vault on the machine that runs this bot.</T>
+            </p>
+          ) : null}
           {browsing ? (
             <div className="space-y-1 rounded-md border p-2">
               <div className="flex gap-2">
