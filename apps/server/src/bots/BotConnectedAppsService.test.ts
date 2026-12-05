@@ -160,7 +160,7 @@ it.effect("denies every connected app by default", () =>
     expect(resolution.unknownAppIds).toEqual([]);
     expect(resolution.inactiveAppIds).toEqual([]);
     expect(resolution.promptInstructions).toContain("deny-by-default");
-    expect(resolution.promptInstructions).toContain("No connected apps are granted");
+    expect(resolution.promptInstructions).toContain("You have no connected apps.");
   }).pipe(Effect.provide(layerForSettings(DEFAULT_SERVER_SETTINGS))),
 );
 
@@ -184,6 +184,7 @@ it.effect("generates read and write scope instructions with an outbound confirma
     expect(resolution.promptInstructions).toContain("slack");
     expect(resolution.promptInstructions).toContain("externally visible or outbound action");
     expect(resolution.promptInstructions).toContain("read-only: read/search/list only");
+    expect(resolution.promptInstructions).toContain("use bot_app_tools and then bot_app_call");
     expect(resolution.promptInstructions).not.toContain("missing-app");
   }).pipe(Effect.provide(layerForSettings(DEFAULT_SERVER_SETTINGS))),
 );
@@ -197,7 +198,7 @@ it.effect("ignores unknown app ids without failing resolution", () =>
 
     expect(resolution.apps).toEqual([]);
     expect(resolution.unknownAppIds).toEqual(["unknown", "also-unknown"]);
-    expect(resolution.promptInstructions).toContain("No connected apps are granted");
+    expect(resolution.promptInstructions).toContain("You have no connected apps.");
   }).pipe(Effect.provide(layerForSettings(DEFAULT_SERVER_SETTINGS))),
 );
 

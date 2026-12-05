@@ -2934,7 +2934,7 @@ effectIt.effect("adds fixed operating rules separately from bot persona and apps
       sideChat: { contextRun: "delivered" },
       bot: {
         id: botId,
-        memoryContext: "## Bot identity\nRelay identity",
+        memoryContext: "## Agent identity\nRelay identity",
         connectedAppInstructions: "## Connected apps\nUse GitHub read-only.",
       },
     });
@@ -2949,9 +2949,20 @@ effectIt.effect("adds fixed operating rules separately from bot persona and apps
         text: expect.stringContaining("schedule_task"),
       }),
     ]);
-    expect(harness.startTurn.mock.calls[0]?.[0].appContext?.[0]?.text).toContain(
-      "Use GitHub read-only.",
+    const persona = harness.startTurn.mock.calls[0]?.[0].appContext?.[0]?.text;
+    expect(persona).toContain("You are Relay Bot (@relay-bot).");
+    expect(persona).toContain("## Working with the user");
+    expect(persona).toContain("a finding, a decision, or a blocker");
+    expect(persona).toContain("say so respectfully and offer a practical alternative");
+    expect(persona).toContain("follow the routine's instructions");
+    expect(persona).toContain("Learn how the user likes to work and communicate");
+    expect(persona).toContain("Use GitHub read-only.");
+    const rules = harness.startTurn.mock.calls[0]?.[0].appContext?.[1]?.text;
+    expect(rules).toContain(
+      "verify the result against the original request or the work is cancelled",
     );
+    expect(rules).toContain("Use completion events to resume follow-up");
+    expect(rules).toContain("Schedule one authorized timed check");
   }),
 );
 
@@ -2992,7 +3003,11 @@ effectIt.effect.each([
       expect(context?.[1]?.key).toBe("sinabot_operating_rules");
       expect(context?.[2]?.key).toBe(`bot_long_term_memory_${bot}`);
       expect(context?.[2]?.text.includes("Use exponential retry.")).toBe(!test.unavailable);
+      expect(context?.[2]?.text).toContain("the user's communication preferences would help");
       expect(context?.[2]?.text.includes("bot_memory_remember")).toBe(!test.externalCapture);
+      expect(context?.[2]?.text.includes("Save communication habits as preference facts")).toBe(
+        !test.externalCapture,
+      );
     }),
 );
 
