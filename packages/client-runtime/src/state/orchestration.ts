@@ -4,6 +4,7 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   type EnvironmentId,
   type ThreadId,
+  type ProjectId,
   type OrchestrationV2ThreadLinkMetadata,
   type OrchestrationGetTurnDiffResult,
   type OrchestrationV2GetTurnItemInput,
@@ -36,6 +37,7 @@ import * as ManagedRelayDpopSigner from "../relay/managedRelay.ts";
 import { EnvironmentRpcUnavailableError, request } from "../rpc/client.ts";
 import type { EnvironmentShellState } from "./shell.ts";
 import { fetchEnvironmentThreadTranscript } from "./threadTranscriptHttp.ts";
+import { fetchEnvironmentShellSnapshot } from "./shellSnapshotHttp.ts";
 
 export function createOrchestrationEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | HttpClient.HttpClient | R, E>,
@@ -119,6 +121,42 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
             id,
             { title, projectId: null } satisfies OrchestrationV2ThreadLinkMetadata,
           ]),
+        );
+      }),
+    }),
+    projectConversations: createEnvironmentCommand(runtime, {
+      label: "environment-data:orchestration:project-conversations",
+      execute: Effect.fn("orchestration.projectConversations")(function* (input: {
+        readonly projectId: ProjectId;
+      }) {
+        const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+        const prepared = yield* SubscriptionRef.get(supervisor.prepared);
+        const disconnected = () =>
+          new EnvironmentRpcUnavailableError({
+            environmentId: supervisor.target.environmentId,
+            ...translatableMessage(msg("The source environment is not connected.")),
+          });
+        if (Option.isNone(prepared)) return yield* disconnected();
+        const [snapshot, archived] = yield* Effect.all(
+          [
+            fetchEnvironmentShellSnapshot({
+              prepared: prepared.value,
+              signer: yield* Effect.serviceOption(ManagedRelayDpopSigner.ManagedRelayDpopSigner),
+              remoteAuthorization: yield* Effect.serviceOption(
+                RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization,
+              ),
+            }),
+            request(ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot, {}),
+          ],
+          { concurrency: 2 },
+        );
+        if ("resumable" in snapshot) return yield* disconnected();
+        return Array.from(
+          new Map(
+            [...snapshot.threads, ...snapshot.archivedThreads, ...archived.threads]
+              .filter((thread) => thread.projectId === input.projectId)
+              .map((thread) => [thread.id, thread]),
+          ).values(),
         );
       }),
     }),

@@ -36,3 +36,7 @@ Conversation import is best-effort:
 - Keeps the first user prompt and the most recent visible user/assistant messages (up to 200 messages total), omitting tool activity and attachments.
 - Skips malformed/empty sessions, files over 4 GiB, sessions over 32 MiB of kept text/metadata, or sessions with over 100,000 records.
 - Each import pass reads up to 100 conversations and 4 GiB per project. Reopen the Welcome page and select the project in **Review all** to continue importing a larger batch; already-imported conversations are skipped.
+
+## Copy conversations from T3 Code into SinaBot
+
+Connect the T3 Code installation in **Settings → Environments**. In SinaBot, open **Settings → Projects → Import conversations from T3 Code**, select the source project and an existing SinaBot project, and choose the conversations to copy. The import copies messages and available attachments. The next reply starts a new agent session with the copied conversation as context. The source stays intact, and importing the same conversation again leaves the existing copy in place.

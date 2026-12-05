@@ -459,5 +459,9 @@ it.effect("the same source thread always lands on the same id", () =>
       first,
     );
     expect(first).toMatch(/^moved:[0-9a-f]{32}$/);
+    const copied = yield* movedThreadId(source, "copied");
+    expect(copied).toMatch(/^copied:[0-9a-f]{32}$/);
+    expect(yield* movedThreadId(source, "copied")).toBe(copied);
+    expect(copied).not.toBe(first);
   }).pipe(Effect.provide(NodeCrypto.layer)),
 );

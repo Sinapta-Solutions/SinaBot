@@ -1,6 +1,15 @@
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId, GitRefName, ProjectId, ThreadId } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  GitRefName,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+import { ChatFileAttachment, ChatImageAttachment } from "./chatAttachment.ts";
+import { ModelSelection } from "./modelSelection.ts";
+import { ProviderDriverKind } from "./providerInstance.ts";
 
 /** Moves a thread, with its history and branch, to a linked R3 environment. */
 export const R3ThreadMoveInput = Schema.Struct({
@@ -23,6 +32,35 @@ export const R3ThreadMoveResult = Schema.Struct({
   uncommittedBranch: Schema.NullOr(GitRefName),
 });
 export type R3ThreadMoveResult = typeof R3ThreadMoveResult.Type;
+
+export const R3_THREAD_COPY_MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024;
+export const R3ThreadCopyAttachment = Schema.Union([ChatImageAttachment, ChatFileAttachment]);
+export type R3ThreadCopyAttachment = typeof R3ThreadCopyAttachment.Type;
+
+export const R3ThreadCopyInput = Schema.Struct({
+  source: Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId }),
+  projectId: ProjectId,
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+  modelSelection: ModelSelection,
+  driver: Schema.NullOr(ProviderDriverKind),
+  createdAt: Schema.DateTimeUtc,
+  messages: Schema.NonEmptyArray(
+    Schema.Struct({
+      role: Schema.Literals(["user", "assistant"]),
+      text: Schema.String,
+      createdAt: Schema.DateTimeUtc,
+      attachments: Schema.Array(R3ThreadCopyAttachment),
+    }),
+  ).check(Schema.isMaxLength(10_000)),
+  attachmentBytes: Schema.Record(ChatFileAttachment.fields.id, Schema.String),
+});
+export type R3ThreadCopyInput = typeof R3ThreadCopyInput.Type;
+
+export const R3ThreadCopyResult = Schema.Struct({
+  threadId: ThreadId,
+  created: Schema.Boolean,
+});
+export type R3ThreadCopyResult = typeof R3ThreadCopyResult.Type;
 
 export class R3ThreadMoveError extends Schema.TaggedError<R3ThreadMoveError>()(
   "R3ThreadMoveError",

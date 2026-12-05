@@ -223,12 +223,13 @@ export function exportThreadTransfer(input: {
 
 /** The same thread moved from the same place always lands on the same id, so a retry finds it. */
 export const movedThreadId = Effect.fn("ThreadTransfer.movedThreadId")(function* (
-  source: ThreadTransferV1["source"],
+  source: Pick<ThreadTransferV1["source"], "environmentId" | "threadId">,
+  kind: "moved" | "copied" = "moved",
 ) {
   const digest = yield* Digest.Digest;
   const bytes = new TextEncoder().encode(`${source.environmentId}\0${source.threadId}`);
   const hash = Hex.encode(yield* digest.digest(Digest.sha256, bytes).pipe(Effect.orDie));
-  return ThreadId.make(`moved:${hash.slice(0, 32)}`);
+  return ThreadId.make(`${kind}:${hash.slice(0, 32)}`);
 });
 
 const TERMINAL_ITEM_STATUS = new Set(["completed", "failed", "cancelled", "interrupted", "idle"]);
@@ -259,6 +260,7 @@ export function importThreadTransfer(
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly now: DateTime.Utc;
+    readonly copy?: boolean;
   },
 ): ImportedThread {
   const { threadId, now } = target;
@@ -454,9 +456,9 @@ export function importThreadTransfer(
 
   const notice = moveNoticeEvent({
     threadId,
-    itemId: TurnItemId.make(`${threadId}:moved-from`),
+    itemId: TurnItemId.make(`${threadId}:${target.copy === true ? "copied" : "moved"}-from`),
     runId: null,
-    message: `Moved here from ${noticeLabel(transfer.source.label)}: ${transfer.thread.title}. Its earlier turns ran there; the next turn starts a fresh session here with this history.`,
+    message: `${target.copy === true ? "Copied" : "Moved"} here from ${noticeLabel(transfer.source.label)}: ${transfer.thread.title}. Its earlier turns ran there; the next turn starts a fresh session here with this history.`,
     at: now,
   });
 

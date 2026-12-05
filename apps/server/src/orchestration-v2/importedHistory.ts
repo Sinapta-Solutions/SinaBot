@@ -6,6 +6,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2TurnItem,
+  type ChatAttachment,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -14,6 +15,7 @@ export interface ImportedHistoryMessage {
   readonly role: "user" | "assistant" | "reasoning";
   readonly text: string;
   readonly createdAt: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
 }
 
 /**
@@ -31,6 +33,7 @@ export function importedMessageEvents(input: {
   const messageId = MessageId.make(`${input.threadId}:${suffix}`);
   const turnItemId = TurnItemId.make(`${input.prefix}:turn-item:${input.threadId}:${suffix}`);
   const at = DateTime.makeUnsafe(input.message.createdAt);
+  const attachments = input.message.attachments ?? [];
   const common = {
     id: turnItemId,
     threadId: input.threadId,
@@ -68,7 +71,7 @@ export function importedMessageEvents(input: {
     nodeId: null,
     role: input.message.role,
     text: input.message.text,
-    attachments: [],
+    attachments,
     streaming: false,
     createdAt: at,
     updatedAt: at,
@@ -83,7 +86,7 @@ export function importedMessageEvents(input: {
           messageId,
           inputIntent: "turn_start",
           text: input.message.text,
-          attachments: [],
+          attachments,
         }
       : {
           ...common,
@@ -91,6 +94,7 @@ export function importedMessageEvents(input: {
           messageId,
           text: input.message.text,
           streaming: false,
+          ...(attachments.length > 0 ? { attachments } : {}),
         };
   return [
     {

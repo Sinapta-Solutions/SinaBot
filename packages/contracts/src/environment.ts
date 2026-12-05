@@ -238,6 +238,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server stores and manages bots. */
   bots: Schema.optionalKey(Schema.Boolean),
   botOpenViking: Schema.optionalKey(Schema.Boolean),
+  r3ThreadCopy: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
