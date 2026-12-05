@@ -109,7 +109,11 @@ export function sidebarBotDetailKind(
 function BotAvatarWithStatus({ bot, size }: { bot: SidebarBot; size: "sm" | "md" }) {
   return (
     <span className="relative inline-flex shrink-0">
-      <BotAvatarBadge avatar={bot.avatar} size={size} />
+      <BotAvatarBadge
+        avatar={bot.avatar}
+        imageOwner={{ botId: bot.id, environmentId: bot.environmentId }}
+        size={size}
+      />
       <BotStatusDot
         status={bot.activity}
         decorative

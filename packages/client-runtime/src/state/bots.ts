@@ -80,6 +80,11 @@ export function createBotEnvironmentAtoms<R, E>(
 
   return {
     live,
+    avatar: createEnvironmentGuardedRpcQueryAtomFamily(runtime, {
+      label: "environment-data:bots:avatar",
+      tag: WS_METHODS.botsGetAvatar,
+      staleTimeMs: 5 * 60_000,
+    }),
     settings,
     openViking,
     configureOpenViking: createEnvironmentRpcCommand(runtime, {

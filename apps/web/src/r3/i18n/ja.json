@@ -77,10 +77,10 @@
   "3a16e63273d7d383": "Projects",
   "67f2c4f829d97ce3": "Where this bot can work. With none chosen, it can work in any project.",
   "c3b839c6241d1acd": "Used for the work this bot starts.",
-  "486de1aba91b486d": "Names for reference only. R3 Code does not load these skills for the bot; put anything it must follow in its role or a playbook.",
+  "01ab9e6eeb18cea8": "名前は参照用です。SinaBot はこれらのスキルをボットに読み込みません。従うべき指示はロールやプレイブックに記載してください。",
   "2d4f437e379f082d": "A teammate with its own role, memory, projects and tools.",
   "188cdcdb190fe686": "Needs setup",
-  "a9e4faa752fb4056": "IDENTITY.md was changed outside R3 Code",
+  "bb7a48e8fb9984fb": "IDENTITY.md は SinaBot の外部で変更されました",
   "a26ba5fd426195ea": "Use the file as this bot's role, or restore the role it had.",
   "520f0ed8089e7474": "Use file",
   "4fc630d6b2bf647f": "Restore",
@@ -241,17 +241,17 @@
   "744733bf46d7060f": "アクセスを変更",
   "08b6c2cfe79acd94": "移動中…",
   "08ed4e714fe7e824": "移動",
-  "0efa8d2f289c9741": "R3 アップデーターを起動できませんでした",
-  "a68dc5ea2ab31737": "R3 Code の処理が終わるまで待機中",
-  "d3d39f32026e4ae6": "R3 Code を復元中",
-  "e5dc3cb30b6f28f1": "R3 Code をバックアップ中",
-  "69ffa2ecc6437d97": "R3 Code を検証中",
-  "c79b74c30678e3b2": "R3 のアップデートをインストール中",
-  "b4d3b4463a22efb3": "R3 のアップデートを準備中",
-  "d7ed38c8921f6447": "R3 Code を更新中",
-  "7b3083040dbed94d": "以前の R3 バージョンを復元しました",
-  "8bdbaaaddf164216": "R3 のアップデートに失敗しました",
-  "8879a8dd82c88821": "R3 のアップデートが利用可能です",
+  "25b63da1d593f963": "SinaBot アップデーターを起動できませんでした",
+  "d31f0457c34262b0": "SinaBot の処理が終わるまで待機中",
+  "da59b4fca2b79162": "SinaBot を復元中",
+  "1268cf440f07b9f5": "SinaBot をバックアップ中",
+  "3792f2ded7f226d3": "SinaBot を検証中",
+  "cb769bf94881c424": "SinaBot のアップデートをインストール中",
+  "979ac239bc6d8e4c": "SinaBot のアップデートを準備中",
+  "633c2ad155886899": "SinaBot を更新中",
+  "65ef9cac49844ee8": "以前の SinaBot バージョンを復元しました",
+  "770f8ed282fb3ad7": "SinaBot のアップデートに失敗しました",
+  "b3f9af8313083dca": "SinaBot のアップデートが利用可能です",
   "8fe0ae1aabae1549": [["release"], " · 変更 ", ["count"], " 件"],
   "431b67cfedeff5c8": "以前のバージョンを復元",
   "0f4ca5f8aea89537": "マシンに移動…",
@@ -267,13 +267,13 @@
   "80574a438950eaa2": "メンションの候補",
   "2d00ccadc1254577": [["app"], " へようこそ"],
   "fb3991d9b611327a": "マシン名に戻す",
-  "c38378fbc757b5ae": "R3 Code は独自の Nightly リリースに従います。",
+  "326669cbcd65de84": "SinaBot は独自の Nightly リリースに従います。",
   "03027d58fe8e299a": "Bots",
   "4d79db3c7b1b580c": "Fork notice",
   "32383871cd82f2a2": "Unofficial fork based on T3 Code source code.",
   "a55a3578b8a7dd43": "Default model for bots",
   "a4f5ddcfd76fb001": "bot model effort reasoning automation agent default",
-  "4fc669231106756c": "R3 Code home",
+  "7eaf5a64cefbc93e": "SinaBot のホーム",
   "29be2ccc73cc422e": "読み取り専用の接続です。このスレッドはここでは変更できません。",
   "52162eff414b0f70": ["ピン留め済み。", ["reason"]],
   "60a26b8e7f8264ea": "Accent",
@@ -309,21 +309,21 @@
   "218e4d46714659bc": "Schedules",
   "53822e8ec285ab40": "Apps",
   "8467c978231ab38b": "Auto",
-  "52d12132b86929d9": "R3 Code は T3 Code のデータを使うようになりました",
-  "fb77f44c86685d9f": [
+  "3c12ee89a18b36fb": "SinaBot は T3 Code のデータを使うようになりました",
+  "729e3261a7fb58d0": [
     {
       "i": 1,
       "v": "v"
     },
-    " の R3 Code は T3 Code のデータを使うようになりました"
+    " の SinaBot は T3 Code のデータを使うようになりました"
   ],
-  "31c2ec4637691020": "R3 Code フォルダーの内容は、ペアリングと T3 Connect の ID も含めてすべて移行されたので、スマートフォンや他のデバイスはそのまま使えます。",
-  "333fad774ed41606": "このコンピューターにはすでに T3 Code があったため、T3 Code の ID はそのままで、R3 Code の作業がその横に追加されました。",
+  "682efa0a84530740": "SinaBot フォルダーの内容は、ペアリングと T3 Connect の ID も含めてすべて移行されたので、スマートフォンや他のデバイスはそのまま使えます。",
+  "3f6000d34f9fedb6": "このコンピューターにはすでに T3 Code があったため、T3 Code の ID はそのままで、SinaBot の作業がその横に追加されました。",
   "0815e0681eb430f1": "移行したもの",
   "5f2764a9b7b57698": "変わったこと",
-  "980abfa7173d3423": "R3 Code と T3 Code は 1 つのデータフォルダーを共有するようになったため、同時に実行できるのはどちらか一方だけです。",
-  "94952656bb855b29": "T3 Code がそのデータを新しいバージョンに更新した場合、R3 Code は自身のアップデートを待ってから開きます。",
-  "bc7fd56ffef9c868": "スマートフォンにこのコンピューターがまだ 2 つ表示されている場合があります。「· R3」の付いた項目を削除し、T3 Code の項目を残してください。",
+  "c0405f8b88ec303c": "SinaBot と T3 Code は 1 つのデータフォルダーを共有するようになったため、同時に実行できるのはどちらか一方だけです。",
+  "3e51ebee60f4d063": "T3 Code がそのデータを新しいバージョンに更新した場合、SinaBot は自身のアップデートを待ってから開きます。",
+  "77d48ca88d732d48": "スマートフォンにこのコンピューターが 2 件表示されることがあります。古い SinaBot 接続を削除し、T3 Code の接続を残してください。",
   "9e300c347a246eca": "そのままのもの",
   "e23f66169dac6049": "Codex や Claude などのプロバイダーへのサインインは、この移行の対象外です。",
   "36d7dd57920daff3": [
@@ -335,24 +335,24 @@
     },
     " に残り、スレッドは引き続きそれを使います。"
   ],
-  "45b615d57bb80265": [
+  "034ad718c7003b1b": [
     "以前の ",
     {
       "t": "code",
       "i": 1,
       "c": "~/.r3-code"
     },
-    " フォルダーは変更されていません。元に戻すには、そのフォルダーで動く以前の R3 Code をインストールしてください。"
+    " フォルダーは変更されていません。元に戻すには、そのフォルダーで動く以前の SinaBot をインストールしてください。"
   ],
   "1dd16971af6694d0": "T3 Code が自動で開かないようにする",
-  "d701dde9d5cc42f3": "T3 Code のスタートアップ項目をオフにしてバックグラウンドサービスを停止し、R3 Code からデータを奪わないようにします。T3 Code はインストールされたままで、設定からいつでも元に戻せます。",
-  "4edd71997c13284a": [
+  "4dc2a135f12c3dea": "T3 Code のスタートアップ項目をオフにしてバックグラウンドサービスを停止し、SinaBot からデータを奪わないようにします。T3 Code はインストールされたままで、設定からいつでも元に戻せます。",
+  "f12f4246665a97c3": [
     "T3 Code はシステム設定からログイン時に開く場合もあります（",
     {
       "i": 1,
       "v": "v"
     },
-    "）。R3 Code ではそこを確認も変更もできないため、T3 Code を起動させたくない場合は削除してください。"
+    "）。SinaBot ではそこを確認も変更もできないため、T3 Code を起動させたくない場合は削除してください。"
   ],
   "a28dff6e4d10f8e1": "了解",
   "0d420e0f5790903b": "お知らせを保存できませんでした。もう一度お試しください。",
@@ -438,14 +438,14 @@
     ]
   ],
   "52c616115ec30ea3": "T3 Code の起動設定を変更できませんでした。",
-  "7e89bfd66cab88b4": "R3 Code から移行済み",
-  "f940ebb7a23485e0": [["machine"], " で R3 Code から移行済み"],
-  "edbccab386d818e0": "R3 Code の以前のデータは、T3 Code のデータフォルダーに移りました。",
-  "d629a9aebaf2a750": "前回の移行は途中で止まりました。R3 Code は次回の起動時にもう一度試します。",
-  "5208827b33588c09": "R3 Code が以前のデータを移行しています。",
+  "c48438630114669c": "SinaBot から移行済み",
+  "666434de45d76d7f": [["machine"], " で SinaBot から移行済み"],
+  "4b15de92add75269": "SinaBot の以前のデータは、T3 Code のデータフォルダーに移りました。",
+  "04ca3026f0fa8a2d": "前回の移行は途中で止まりました。SinaBot は次回の起動時にもう一度試します。",
+  "3876616887e684fb": "SinaBot が以前のデータを移行しています。",
   "f9c793f9408886d3": "T3 Code を自動で開く",
-  "651897b8e4031026": "オフ。共有データを使い続けられるよう、R3 Code が T3 Code のスタートアップ項目をオフにしました。オンにすると、ログイン時に T3 Code が再び起動します。",
-  "80a3312df8d96625": "T3 Code はログイン時に起動し、R3 Code から共有データを奪うことがあります。",
+  "7815a95aa850b3ec": "オフ。共有データを使い続けられるよう、SinaBot が T3 Code のスタートアップ項目をオフにしました。オンにすると、ログイン時に T3 Code が再び起動します。",
+  "f869b6aea1993270": "T3 Code はログイン時に起動し、SinaBot から共有データを奪うことがあります。",
   "b5fee16c5a98ef80": "オフ。T3 Code のスタートアップ項目はオフになっています。オンにすると、ログイン時に T3 Code が再び起動します。",
   "71b4aff0e6c10d6f": [
     "プルリクエストのリンクをクリックすると ",
@@ -497,7 +497,7 @@
     " が収集する仮名化された製品の使用状況データを含め、データの取り扱いについて。"
   ],
   "909059948b8512e8": [["app"], " が使用する依存関係、アセット、オプションのツールに関する通知。"],
-  "03154adabf5b3ddb": "R3 Code は T3 Code のデータで動作しているため、T3 Code をログイン時に同時に起動することはできません。",
+  "6ffed07cd3303247": "SinaBot は T3 Code のデータで動作しているため、T3 Code をログイン時に同時に起動することはできません。",
   "757a334331171de0": "Enter the path of an existing Obsidian vault.",
   "aa173dff44796ccc": "NotesMD CLI was not found on the bot's machine.",
   "e9cdd68061cf5caf": "NotesMD CLI is installed. Register this vault to verify it.",
@@ -567,5 +567,12 @@
   "89d35f96068fbc93": "選択を解除",
   "fa850dfbb99d7ce9": "ターン実行中",
   "9e0e71048f2e77ca": "アーカイブ済み",
-  "5cb7f9739cc1bbbd": "選択した会話をインポート"
+  "5cb7f9739cc1bbbd": "選択した会話をインポート",
+  "83a139fe93bcd1f9": "カスタムアバター（WebP）",
+  "6c717f906686a509": "アニメーション WebP に対応しています。最大 512 KB、512 × 512 ピクセルです。",
+  "7a0c208cda3f70c9": "512 KB 以下の WebP ファイルを選択してください。",
+  "73ff6351bf789c1a": "有効な WebP 画像を選択してください。",
+  "947e55e82ac699a4": "アバターは 512 × 512 ピクセル以下にしてください。",
+  "2ced4d067a1ef1df": "アバターを読み込めませんでした。",
+  "25d112702c222616": "画像を削除"
 }

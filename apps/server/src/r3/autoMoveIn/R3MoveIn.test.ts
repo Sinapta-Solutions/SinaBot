@@ -140,7 +140,7 @@ it.layer(NodeServices.layer)("R3 move-in RPCs", (it) => {
       assert.isFalse(service.enabled);
 
       const refused = yield* moveIn.setT3Autostart({ enabled: true }).pipe(host, Effect.flip);
-      assert.match(refused.message, /R3 Code now runs on T3 Code's data/);
+      assert.match(refused.message, /SinaBot now runs on T3 Code's data/);
       assert.isFalse(service.enabled);
       assert.isFalse(service.commands.some((command) => command.includes(" enable ")));
       const view = yield* moveIn.get.pipe(host);

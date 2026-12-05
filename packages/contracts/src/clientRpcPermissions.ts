@@ -116,6 +116,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.botsList]: AuthOrchestrationReadScope,
   [WS_METHODS.botsGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsGetAvatar]: AuthOrchestrationReadScope,
   [WS_METHODS.botsMemoryList]: AuthOrchestrationReadScope,
   [WS_METHODS.botsMemoryRead]: AuthOrchestrationReadScope,
   [WS_METHODS.botsPlaybooksList]: AuthOrchestrationReadScope,

@@ -66,7 +66,7 @@ export const r3OffPathCliCommand = Effect.fn("R3CliCommand.make")(function* <E>(
   yield* removeOlderR3Links(environment).pipe(Effect.provideService(FileSystem.FileSystem, fs));
   const launcher = DesktopCliShim.launcherPath(environment);
   const refuse = Effect.fail(
-    fail("R3 Code does not add a command to your PATH, so `t3` stays T3 Code's."),
+    fail("SinaBot does not add a command to your PATH, so `t3` stays T3 Code's."),
   );
   // Recovery screens run the launcher by path when it exists.
   const state = fs.stat(launcher).pipe(

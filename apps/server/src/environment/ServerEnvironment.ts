@@ -238,6 +238,7 @@ export const make = Effect.gen(function* () {
       issueLinkedThreads: true,
       issueTrackerAccounts: true,
       bots: true,
+      botCustomAvatar: true,
       botOpenViking: true,
       r3ThreadCopy: true,
       sideChats: true,

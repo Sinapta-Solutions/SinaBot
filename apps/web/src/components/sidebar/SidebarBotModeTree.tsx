@@ -167,7 +167,7 @@ function botGroupRowId(groupId: string) {
   return `bot-group:${groupId}`;
 }
 
-type SidebarActivityBot = BotWithLiveState & BotActivity;
+type SidebarActivityBot = BotWithLiveState & BotActivity & Pick<BotOwner, "environmentId">;
 
 interface SidebarBotTreeGroup {
   readonly id: string;
@@ -346,7 +346,11 @@ function SidebarBotGroupHeader({
           className="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1 pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="relative inline-flex shrink-0">
-            <BotAvatarBadge avatar={bot.avatar} size="sm" />
+            <BotAvatarBadge
+              avatar={bot.avatar}
+              imageOwner={{ botId: bot.id, environmentId: bot.environmentId }}
+              size="sm"
+            />
             <BotStatusDot
               status={bot.activity}
               decorative

@@ -84,7 +84,7 @@ it("tells an R3-only machine everything moved, and stops T3 Code opening by itse
       onClose={onClose}
     />,
   );
-  await expect.element(page.getByText("R3 Code now uses T3 Code's data")).toBeVisible();
+  await expect.element(page.getByText("SinaBot now uses T3 Code's data")).toBeVisible();
   await expect
     .element(page.getByText(/including its pairings and T3 Connect identity/))
     .toBeVisible();
@@ -139,11 +139,11 @@ it("tells a machine that had T3 Code what it kept, and leaves T3's startup alone
     />,
   );
   await expect
-    .element(page.getByText("R3 Code on rog-workstation now uses T3 Code's data"))
+    .element(page.getByText("SinaBot on rog-workstation now uses T3 Code's data"))
     .toBeVisible();
-  await expect.element(page.getByText(/Remove the entry marked “· R3”/)).toBeVisible();
+  await expect.element(page.getByText(/Remove the old SinaBot connection/)).toBeVisible();
   await expect.element(page.getByText("2 items not moved")).toBeVisible();
-  await expect.element(page.getByText(/R3 Code can't check or change that there/)).toBeVisible();
+  await expect.element(page.getByText(/SinaBot can't check or change that there/)).toBeVisible();
   await userEvent.click(page.getByRole("switch", { name: "Stop T3 Code opening by itself" }));
   await userEvent.click(page.getByRole("button", { name: "Got it" }));
   await vi.waitFor(() => expect(onClose).toHaveBeenCalled());

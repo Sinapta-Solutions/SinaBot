@@ -216,7 +216,7 @@ describe("DesktopAppIdentity", () => {
       { calls, environment },
     );
   });
-  it.effect("uses the fully isolated R3 Code identity in production", () => {
+  it.effect("uses the fully isolated SinaBot identity in production", () => {
     const calls: ElectronAppCalls = {
       setAboutPanelOptions: [],
       setDockIcon: [],
@@ -233,14 +233,14 @@ describe("DesktopAppIdentity", () => {
         assert.equal(environment.appProtocol, "r3code");
         assert.equal(environment.baseDir, "/Users/alice/.t3");
         assert.equal(environment.stateDir, "/Users/alice/.t3/userdata");
-        assert.equal(environment.displayName, "R3 Code (Beta)");
+        assert.equal(environment.displayName, "SinaBot (Beta)");
         assert.equal(environment.appUserModelId, "com.rohit3a.r3code");
         assert.equal(
           yield* identity.resolveUserDataPath,
           "/Users/alice/Library/Application Support/r3code",
         );
-        assert.equal(calls.setName[0], "R3 Code Beta");
-        assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "R3 Code (Beta)");
+        assert.equal(calls.setName[0], "SinaBot Beta");
+        assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "SinaBot (Beta)");
       }),
       {
         calls,

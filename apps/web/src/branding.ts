@@ -32,7 +32,7 @@ export const APP_DISPLAY_NAME =
   formatAppDisplayName({ baseName: APP_BASE_NAME, stageLabel: APP_STAGE_LABEL });
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
 const R3_DESKTOP_DOWNLOAD_URL = `https://github.com/${R3_RELEASE_REPOSITORY}/releases`;
-export const IS_R3_CODE = APP_BASE_NAME === "R3 Code";
+export const IS_R3_CODE = APP_BASE_NAME === "SinaBot" || APP_BASE_NAME === "R3 Code";
 export const DESKTOP_DOWNLOAD_URL = IS_R3_CODE
   ? R3_DESKTOP_DOWNLOAD_URL
   : "https://t3.codes/download";

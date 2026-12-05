@@ -69,6 +69,33 @@ import * as BotService from "./BotService.ts";
 import * as BotStore from "./BotStore.ts";
 import { hatchRetiredPromptHashes, hatchTemplate } from "./BotHatch.ts";
 
+it.effect("stores animated avatars separately and preserves them until explicitly removed", () =>
+  withService(
+    Effect.gen(function* () {
+      const service = yield* BotService.BotService;
+      const animatedWebp =
+        "UklGRrwAAABXRUJQVlA4WAoAAAACAAAABwAABwAAQU5JTQYAAAD/////AABBTk1GRAAAAAAAAAAAAAcAAAcAAJYAAAJWUDggLAAAAJABAJ0BKggACAACADQloAJ0ugADmAD++ZNv/5Af/5Af/5Af/yA/4hd7IDAAQU5NRkQAAAAAAAAAAAAHAAAHAACWAAAAVlA4ICwAAADUAQCdASoIAAgAAAA0JaACdLoB+AADsAD+8Oj3/yC5YXXI1/5sCua5+agAAA==";
+      const bot = yield* service.create({ name: "Avatar test", avatarImage: animatedWebp });
+      const hash = bot.avatar.imageHash;
+      assert.isDefined(hash);
+      assert.notInclude(JSON.stringify(yield* service.listSummaries()), animatedWebp);
+      assert.equal(yield* service.getAvatarImage(bot.id, hash!), animatedWebp);
+
+      const failure = yield* Effect.flip(
+        service.update({ id: bot.id, avatarImage: "bm90IGFuIGltYWdl" }),
+      );
+      assert.equal(failure._tag, "BotOperationError");
+      const edited = yield* service.update({ id: bot.id, title: "Existing avatar kept" });
+      assert.equal(edited.avatar.imageHash, hash);
+      assert.equal(yield* service.getAvatarImage(bot.id, hash!), animatedWebp);
+
+      const cleared = yield* service.update({ id: bot.id, avatarImage: null });
+      assert.isUndefined(cleared.avatar.imageHash);
+      assert.isNull(yield* service.getAvatarImage(bot.id, hash!));
+    }),
+  ),
+);
+
 it.effect("sets a vault for future bots without moving existing bots", () =>
   withService(
     Effect.gen(function* () {

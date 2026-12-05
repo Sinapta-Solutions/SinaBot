@@ -91,7 +91,7 @@ function BotOption({
   isActive,
   onHighlight,
   onSelect,
-}: MentionOptionProps & { bot: BotWithLiveState & BotActivity }) {
+}: MentionOptionProps & { bot: EnvironmentBot & BotActivity }) {
   const label = `${bot.name} (@${bot.handle})`;
   return (
     <SharedTooltipTrigger
@@ -115,7 +115,11 @@ function BotOption({
       }
       label={label}
     >
-      <BotAvatarBadge avatar={bot.avatar} size="md" />
+      <BotAvatarBadge
+        avatar={bot.avatar}
+        imageOwner={{ botId: bot.id, environmentId: bot.environmentId }}
+        size="md"
+      />
       <BotStatusDot
         status={bot.activity}
         decorative
@@ -154,7 +158,12 @@ function BotMentionChip(props: {
       title={bot ? `@${bot.handle}` : props.label}
     >
       {bot ? (
-        <BotAvatarBadge avatar={bot.avatar} size="sm" className="size-[1em] self-center text-3xs" />
+        <BotAvatarBadge
+          avatar={bot.avatar}
+          imageOwner={{ botId: bot.id, environmentId: bot.environmentId }}
+          size="sm"
+          className="size-[1em] self-center text-3xs"
+        />
       ) : (
         <BotIcon aria-hidden />
       )}

@@ -28,12 +28,24 @@ const BotName = TrimmedNonEmptyString.check(Schema.isMaxLength(100));
 const BotTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
 const BotSlug = TrimmedNonEmptyString.check(Schema.isPattern(/^[a-z0-9][a-z0-9-_]{0,63}$/));
 
-export const BotAvatar = Schema.Struct({
+const BotAvatarAppearance = Schema.Struct({
   kind: Schema.Literals(["icon", "emoji", "monogram"]),
   value: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
   color: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
 });
+export const BotAvatar = Schema.Struct({
+  ...BotAvatarAppearance.fields,
+  imageHash: Schema.optionalKey(Sha256Hex),
+});
 export type BotAvatar = typeof BotAvatar.Type;
+
+export const BOT_AVATAR_MAX_BYTES = 512_000;
+export const BOT_AVATAR_MAX_DIMENSION = 512;
+const BotAvatarBase64 = Schema.String.check(
+  Schema.isMaxLength(Math.ceil(BOT_AVATAR_MAX_BYTES / 3) * 4),
+);
+export const BotAvatarImageInput = Schema.Struct({ botId: BotId, hash: Sha256Hex });
+export const BotAvatarImageResult = Schema.Struct({ base64: Schema.NullOr(BotAvatarBase64) });
 
 export const BotProvenance = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("user"), createdAt: IsoDateTime }),
@@ -134,7 +146,8 @@ export const BotCreateInput = Schema.Struct({
   title: Schema.optional(Schema.NullOr(BotTitle)),
   description: Schema.optional(Schema.NullOr(Schema.String)),
   rolePrompt: Schema.optional(Schema.String),
-  avatar: Schema.optional(BotAvatar),
+  avatar: Schema.optional(BotAvatarAppearance),
+  avatarImage: Schema.optionalKey(BotAvatarBase64),
   preferredModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optional(Schema.NullOr(RuntimeMode)),
   assignedProjectIds: Schema.optional(Schema.Array(ProjectId)),
@@ -154,7 +167,8 @@ export const BotUpdateInput = Schema.Struct({
   rolePrompt: Schema.optional(Schema.String),
   vaultPath: Schema.optional(BotVaultPath),
   expectedIdentitySha256: Schema.optional(Schema.NullOr(Sha256Hex)),
-  avatar: Schema.optional(BotAvatar),
+  avatar: Schema.optional(BotAvatarAppearance),
+  avatarImage: Schema.optionalKey(Schema.NullOr(BotAvatarBase64)),
   preferredModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optional(Schema.NullOr(RuntimeMode)),
   assignedProjectIds: Schema.optional(Schema.Array(ProjectId)),
@@ -297,11 +311,13 @@ export type BotFactoryPlaybook = typeof BotFactoryPlaybook.Type;
 const {
   template: _template,
   mainThreadId: _createMainThreadId,
+  avatarImage: _createAvatarImage,
   ...agentCreateFields
 } = BotCreateInput.fields;
 const {
   canCreateBots: _grant,
   mainThreadId: _updateMainThreadId,
+  avatarImage: _updateAvatarImage,
   ...agentUpdateFields
 } = BotUpdateInput.fields;
 

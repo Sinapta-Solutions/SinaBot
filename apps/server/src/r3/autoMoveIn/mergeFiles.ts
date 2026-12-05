@@ -329,7 +329,7 @@ export const mergeIdentityFiles = Effect.fn("R3AutoMoveIn.mergeFiles")(function*
     skipped.push({
       kind: "identity",
       name: "paired devices",
-      reason: `${paired} sign-ins paired with R3's old environment stayed behind. Those devices show a stale entry ending in “· R3”: remove it, then pair again with this machine.`,
+      reason: `${paired} sign-ins for the old SinaBot environment stayed behind. Remove that old connection on those devices and pair them again with this machine.`,
     });
   }
   const peers = yield* count("SELECT count(*) AS n FROM peer_environment_links");

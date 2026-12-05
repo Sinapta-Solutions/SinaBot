@@ -3,6 +3,8 @@ import * as Rpc from "effect/rpc/Rpc";
 
 import { EnvironmentAuthorizationError } from "./auth.ts";
 import {
+  BotAvatarImageInput,
+  BotAvatarImageResult,
   BotConnectedAppCatalogResult,
   BotConnectedAppConfigureInput,
   BotConnectedAppConfigureResult,
@@ -63,6 +65,7 @@ export const BOT_WS_METHODS = {
   botsSubscribe: "bots.subscribe",
   botsList: "bots.list",
   botsGet: "bots.get",
+  botsGetAvatar: "bots.avatar.get",
   botsCreate: "bots.create",
   botsUpdate: "bots.update",
   botsNotesMdCheck: "bots.notesMd.check",
@@ -107,6 +110,12 @@ const WsBotsListRpc = Rpc.make(BOT_WS_METHODS.botsList, {
 const WsBotsGetRpc = Rpc.make(BOT_WS_METHODS.botsGet, {
   payload: BotGetInput,
   success: BotGetResult,
+  error: BotRpcError,
+});
+
+const WsBotsGetAvatarRpc = Rpc.make(BOT_WS_METHODS.botsGetAvatar, {
+  payload: BotAvatarImageInput,
+  success: BotAvatarImageResult,
   error: BotRpcError,
 });
 
@@ -260,6 +269,7 @@ export const BOT_RPCS = [
   WsBotsSubscribeRpc,
   WsBotsListRpc,
   WsBotsGetRpc,
+  WsBotsGetAvatarRpc,
   WsBotsCreateRpc,
   WsBotsUpdateRpc,
   WsBotsNotesMdCheckRpc,

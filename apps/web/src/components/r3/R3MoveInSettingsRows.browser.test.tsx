@@ -95,7 +95,7 @@ function appStyles(): Disposable {
 it("reads T3's startup from the machine, lets it open by itself again, and turns that back off", async () => {
   using _styles = appStyles();
   await using _screen = await render(<R3MoveInSettingsRows />);
-  await expect.element(page.getByText("Moved in from R3 Code")).toBeVisible();
+  await expect.element(page.getByText("Moved in from SinaBot")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Details" })).toBeVisible();
   const toggle = page.getByRole("switch", { name: "T3 Code opens by itself" });
   await expect.element(toggle).not.toBeChecked();
@@ -110,7 +110,7 @@ it("reads T3's startup from the machine, lets it open by itself again, and turns
   await vi.waitFor(() => expect(setAutostart).toHaveBeenLastCalledWith({ enabled: false }));
   await expect.element(toggle).not.toBeChecked();
   await expect
-    .element(page.getByText(/R3 Code turned off T3 Code's startup entries/))
+    .element(page.getByText(/SinaBot turned off T3 Code's startup entries/))
     .toBeVisible();
 });
 
@@ -123,7 +123,7 @@ it("keeps T3 Code from opening at login while R3 runs on T3 Code's data", async 
   await expect.element(toggle).toBeDisabled();
   await expect
     .element(
-      page.getByText("R3 Code now runs on T3 Code's data, so T3 Code can't also open at login."),
+      page.getByText("SinaBot now runs on T3 Code's data, so T3 Code can't also open at login."),
     )
     .toBeVisible();
 });

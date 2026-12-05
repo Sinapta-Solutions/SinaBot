@@ -484,7 +484,7 @@ export function BotEcosystemTab(props: BotEcosystemTabProps) {
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
               <T>
-                Names for reference only. R3 Code does not load these skills for the bot; put
+                Names for reference only. SinaBot does not load these skills for the bot; put
                 anything it must follow in its role or a playbook.
               </T>
             </p>

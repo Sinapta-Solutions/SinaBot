@@ -1,7 +1,9 @@
-import type { BotAvatar } from "@t3tools/contracts";
+import type { BotAvatar, BotId, EnvironmentId } from "@t3tools/contracts";
 import { msg, type Msg } from "gt-react";
 import { BotIcon } from "lucide-react";
 import { createElement } from "react";
+import { botAvatarAtom } from "~/state/bots";
+import { useEnvironmentQueryData } from "~/state/query";
 
 import { lucideIconByName } from "~/lib/lucideIconByName";
 import { cn } from "~/lib/utils";
@@ -112,12 +114,18 @@ const ICON_SIZE_CLASS_NAMES = {
 
 export function BotAvatarBadge({
   avatar,
+  imageOwner,
+  imageData,
   size = "md",
   decorative = true,
   label,
   className,
 }: {
   readonly avatar: BotAvatar;
+  readonly imageOwner?:
+    | { readonly botId: BotId; readonly environmentId: EnvironmentId }
+    | undefined;
+  readonly imageData?: string | null | undefined;
   readonly size?: keyof typeof SIZE_CLASS_NAMES;
   readonly decorative?: boolean;
   readonly label?: string;
@@ -125,6 +133,15 @@ export function BotAvatarBadge({
 }) {
   const color = resolveBotAvatarColor(avatar.color);
   const icon = avatar.kind === "icon" ? lucideIconByName(avatar.value) : undefined;
+  const stored = useEnvironmentQueryData(
+    imageData === undefined && imageOwner !== undefined && avatar.imageHash !== undefined
+      ? botAvatarAtom({
+          environmentId: imageOwner.environmentId,
+          input: { botId: imageOwner.botId, hash: avatar.imageHash },
+        })
+      : null,
+  );
+  const image = imageData === undefined ? stored?.base64 : imageData;
   return (
     <span
       role={decorative ? undefined : "img"}
@@ -137,17 +154,26 @@ export function BotAvatarBadge({
         className,
       )}
     >
-      {avatar.kind === "emoji" ? (
-        <span aria-hidden>{avatar.value}</span>
-      ) : avatar.kind === "monogram" ? (
-        <span aria-hidden className="max-w-full truncate uppercase">
-          {avatar.value.slice(0, 2)}
-        </span>
-      ) : icon ? (
-        createElement(icon, { "aria-hidden": true, className: ICON_SIZE_CLASS_NAMES[size] })
-      ) : (
-        <BotIcon aria-hidden className={ICON_SIZE_CLASS_NAMES[size]} />
-      )}
+      {image ? (
+        <img
+          alt=""
+          src={`data:image/webp;base64,${image}`}
+          className="size-full object-contain motion-reduce:hidden"
+        />
+      ) : null}
+      <span className={image ? "hidden motion-reduce:contents" : "contents"}>
+        {avatar.kind === "emoji" ? (
+          <span aria-hidden>{avatar.value}</span>
+        ) : avatar.kind === "monogram" ? (
+          <span aria-hidden className="max-w-full truncate uppercase">
+            {avatar.value.slice(0, 2)}
+          </span>
+        ) : icon ? (
+          createElement(icon, { "aria-hidden": true, className: ICON_SIZE_CLASS_NAMES[size] })
+        ) : (
+          <BotIcon aria-hidden className={ICON_SIZE_CLASS_NAMES[size]} />
+        )}
+      </span>
     </span>
   );
 }

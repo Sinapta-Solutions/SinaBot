@@ -8,7 +8,7 @@ import { SettingsScopeProvider } from "../components/settings/SettingsScopeConte
 
 vi.mock(import("~/branding"), async (original) => ({
   ...(await original()),
-  APP_BASE_NAME: "R3 Code",
+  APP_BASE_NAME: "SinaBot",
 }));
 
 it("names the running app, not T3 Code, in copy that means this app", async () => {
@@ -22,6 +22,6 @@ it("names the running app, not T3 Code, in copy that means this app", async () =
     </RegistryContext.Provider>,
   );
   await expect
-    .element(screen.getByText(/Applies to this device while R3 Code is open\./))
+    .element(screen.getByText(/Applies to this device while SinaBot is open\./))
     .toBeInTheDocument();
 });

@@ -89,13 +89,13 @@ export function decodeThreadTransfer(json: string): Result.Result<ThreadTransfer
   if (Result.isFailure(version)) return Result.fail("The thread transfer is not valid JSON.");
   if (version.success.version !== THREAD_TRANSFER_VERSION) {
     return Result.fail(
-      `This machine reads thread transfer version ${THREAD_TRANSFER_VERSION}, not ${String(version.success.version)}. Update R3 Code on both machines.`,
+      `This machine reads thread transfer version ${THREAD_TRANSFER_VERSION}, not ${String(version.success.version)}. Update SinaBot on both machines.`,
     );
   }
   return Result.mapError(
     decodeJson(json),
     () =>
-      "The thread transfer does not match this R3 Code version. Update R3 Code on both machines.",
+      "The thread transfer does not match this SinaBot version. Update SinaBot on both machines.",
   );
 }
 

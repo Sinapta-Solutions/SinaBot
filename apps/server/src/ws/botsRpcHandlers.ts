@@ -248,6 +248,11 @@ export function makeBotsRpcHandlers(deps: {
         }),
       ).pipe(Stream.mapError(operationError("Failed to subscribe to bots."))),
     [WS_METHODS.botsList]: botListResult,
+    [WS_METHODS.botsGetAvatar]: (input: { readonly botId: BotId; readonly hash: string }) =>
+      bots.getAvatarImage(input.botId, input.hash).pipe(
+        Effect.map((base64) => ({ base64 })),
+        Effect.mapError(operationError("Failed to load the bot avatar.", input.botId)),
+      ),
     [WS_METHODS.botsGet]: (input: { readonly id: BotId }) =>
       bots.getSummary({ id: input.id }).pipe(
         Effect.mapError(operationError("Failed to load bot.", input.id)),

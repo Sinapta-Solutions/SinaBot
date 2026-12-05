@@ -57,6 +57,7 @@ it.effect("migration creates the bot tables and indexes and bot CRUD round-trips
         rows.map((row) => row.name),
         [
           "bot_archive_paused_routines",
+          "bot_avatars",
           "bot_factory_creations",
           "bot_factory_creations_thread",
           "bot_memory_snapshots",

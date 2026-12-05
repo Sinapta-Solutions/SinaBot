@@ -77,10 +77,10 @@
   "3a16e63273d7d383": "Projects",
   "67f2c4f829d97ce3": "Where this bot can work. With none chosen, it can work in any project.",
   "c3b839c6241d1acd": "Used for the work this bot starts.",
-  "486de1aba91b486d": "Names for reference only. R3 Code does not load these skills for the bot; put anything it must follow in its role or a playbook.",
+  "01ab9e6eeb18cea8": "Namnen är endast en referens. SinaBot läser inte in dessa färdigheter åt boten. Lägg instruktioner som boten ska följa i dess roll eller i en handbok.",
   "2d4f437e379f082d": "A teammate with its own role, memory, projects and tools.",
   "188cdcdb190fe686": "Needs setup",
-  "a9e4faa752fb4056": "IDENTITY.md was changed outside R3 Code",
+  "bb7a48e8fb9984fb": "IDENTITY.md ändrades utanför SinaBot",
   "a26ba5fd426195ea": "Use the file as this bot's role, or restore the role it had.",
   "520f0ed8089e7474": "Use file",
   "4fc630d6b2bf647f": "Restore",
@@ -241,17 +241,17 @@
   "744733bf46d7060f": "Ändra åtkomst",
   "08b6c2cfe79acd94": "Flyttar…",
   "08ed4e714fe7e824": "Flytta",
-  "0efa8d2f289c9741": "Det gick inte att starta R3-uppdateraren",
-  "a68dc5ea2ab31737": "Väntar tills R3 Code är ledigt",
-  "d3d39f32026e4ae6": "Återställer R3 Code",
-  "e5dc3cb30b6f28f1": "Säkerhetskopierar R3 Code",
-  "69ffa2ecc6437d97": "Verifierar R3 Code",
-  "c79b74c30678e3b2": "Installerar uppdateringen av R3",
-  "b4d3b4463a22efb3": "Förbereder uppdateringen av R3",
-  "d7ed38c8921f6447": "Uppdaterar R3 Code",
-  "7b3083040dbed94d": "Föregående R3-version återställd",
-  "8bdbaaaddf164216": "R3-uppdateringen misslyckades",
-  "8879a8dd82c88821": "En R3-uppdatering finns tillgänglig",
+  "25b63da1d593f963": "Det gick inte att starta SinaBot-uppdateraren",
+  "d31f0457c34262b0": "Väntar tills SinaBot är ledigt",
+  "da59b4fca2b79162": "Återställer SinaBot",
+  "1268cf440f07b9f5": "Säkerhetskopierar SinaBot",
+  "3792f2ded7f226d3": "Verifierar SinaBot",
+  "cb769bf94881c424": "Installerar uppdateringen av SinaBot",
+  "979ac239bc6d8e4c": "Förbereder uppdateringen av SinaBot",
+  "633c2ad155886899": "Uppdaterar SinaBot",
+  "65ef9cac49844ee8": "Föregående SinaBot-version återställd",
+  "770f8ed282fb3ad7": "SinaBot-uppdateringen misslyckades",
+  "b3f9af8313083dca": "En SinaBot-uppdatering finns tillgänglig",
   "8fe0ae1aabae1549": [
     ["release"],
     " · ",
@@ -278,13 +278,13 @@
   "80574a438950eaa2": "Förslag på omnämnanden",
   "2d00ccadc1254577": ["Välkommen till ", ["app"]],
   "fb3991d9b611327a": "Återställ till datorns namn",
-  "c38378fbc757b5ae": "R3 Code följer sina egna Nightly-versioner.",
+  "326669cbcd65de84": "SinaBot följer sina egna Nightly-versioner.",
   "03027d58fe8e299a": "Bots",
   "4d79db3c7b1b580c": "Fork notice",
   "32383871cd82f2a2": "Unofficial fork based on T3 Code source code.",
   "a55a3578b8a7dd43": "Default model for bots",
   "a4f5ddcfd76fb001": "bot model effort reasoning automation agent default",
-  "4fc669231106756c": "R3 Code home",
+  "7eaf5a64cefbc93e": "Startsida för SinaBot",
   "29be2ccc73cc422e": "Skrivskyddad anslutning: den här tråden kan inte ändras här.",
   "52162eff414b0f70": ["Fäst. ", ["reason"]],
   "60a26b8e7f8264ea": "Accent",
@@ -320,22 +320,22 @@
   "218e4d46714659bc": "Schedules",
   "53822e8ec285ab40": "Apps",
   "8467c978231ab38b": "Auto",
-  "52d12132b86929d9": "R3 Code använder nu T3 Codes data",
-  "fb77f44c86685d9f": [
-    "R3 Code på ",
+  "3c12ee89a18b36fb": "SinaBot använder nu T3 Codes data",
+  "729e3261a7fb58d0": [
+    "SinaBot på ",
     {
       "i": 1,
       "v": "v"
     },
     " använder nu T3 Codes data"
   ],
-  "31c2ec4637691020": "Allt från din R3 Code-mapp har flyttats över, inklusive parkopplingar och T3 Connect-identitet, så din telefon och andra enheter fortsätter att fungera.",
-  "333fad774ed41606": "T3 Code fanns redan på den här datorn, så det behöll sin identitet och ditt arbete från R3 Code lades till bredvid dess eget.",
+  "682efa0a84530740": "Allt från din SinaBot-mapp har flyttats över, inklusive parkopplingar och T3 Connect-identitet, så din telefon och andra enheter fortsätter att fungera.",
+  "3f6000d34f9fedb6": "T3 Code fanns redan på den här datorn, så det behöll sin identitet och ditt arbete från SinaBot lades till bredvid dess eget.",
   "0815e0681eb430f1": "Vad som flyttades",
   "5f2764a9b7b57698": "Vad som har ändrats",
-  "980abfa7173d3423": "R3 Code och T3 Code delar nu en datamapp, så bara en av dem kan köras åt gången.",
-  "94952656bb855b29": "Om T3 Code uppdaterar de data till en nyare version väntar R3 Code på sin egen uppdatering innan den öppnar dem.",
-  "bc7fd56ffef9c868": "Din telefon kan fortfarande visa den här datorn två gånger. Ta bort posten märkt ”· R3” och behåll den för T3 Code.",
+  "c0405f8b88ec303c": "SinaBot och T3 Code delar nu en datamapp, så bara en av dem kan köras åt gången.",
+  "3e51ebee60f4d063": "Om T3 Code uppdaterar de data till en nyare version väntar SinaBot på sin egen uppdatering innan den öppnar dem.",
+  "77d48ca88d732d48": "Telefonen kan fortfarande visa den här datorn två gånger. Ta bort den gamla SinaBot-anslutningen och behåll T3 Code-anslutningen.",
   "9e300c347a246eca": "Vad som ligger kvar",
   "e23f66169dac6049": "Inloggningar hos leverantörer, som Codex och Claude, ingår inte i flytten.",
   "36d7dd57920daff3": [
@@ -347,24 +347,24 @@
     },
     " och trådarna använder dem fortfarande."
   ],
-  "45b615d57bb80265": [
+  "034ad718c7003b1b": [
     "Din gamla mapp ",
     {
       "t": "code",
       "i": 1,
       "c": "~/.r3-code"
     },
-    " har inte ändrats. Installera föregående R3 Code för att gå tillbaka, den körs fortfarande därifrån."
+    " har inte ändrats. Installera föregående SinaBot för att gå tillbaka, den körs fortfarande därifrån."
   ],
   "1dd16971af6694d0": "Hindra T3 Code från att öppnas av sig självt",
-  "d701dde9d5cc42f3": "Stänger av T3 Codes startposter och stoppar dess bakgrundstjänst, så att det inte tar data från R3 Code. T3 Code förblir installerat och du kan slå på det igen i Inställningar.",
-  "4edd71997c13284a": [
+  "4dc2a135f12c3dea": "Stänger av T3 Codes startposter och stoppar dess bakgrundstjänst, så att det inte tar data från SinaBot. T3 Code förblir installerat och du kan slå på det igen i Inställningar.",
+  "f12f4246665a97c3": [
     "T3 Code kan också öppnas vid inloggning via dina systeminställningar (",
     {
       "i": 1,
       "v": "v"
     },
-    "). R3 Code kan inte kontrollera eller ändra det där; ta bort det om du inte vill att T3 Code ska starta."
+    "). SinaBot kan inte kontrollera eller ändra det där; ta bort det om du inte vill att T3 Code ska starta."
   ],
   "a28dff6e4d10f8e1": "Uppfattat",
   "0d420e0f5790903b": "Meddelandet kunde inte sparas. Försök igen.",
@@ -459,14 +459,14 @@
     ]
   ],
   "52c616115ec30ea3": "T3 Codes start kunde inte ändras.",
-  "7e89bfd66cab88b4": "Flyttat från R3 Code",
-  "f940ebb7a23485e0": ["Flyttat från R3 Code på ", ["machine"]],
-  "edbccab386d818e0": "R3 Codes gamla data finns nu i T3 Codes datamapp.",
-  "d629a9aebaf2a750": "Den senaste flytten avbröts i förtid. R3 Code försöker igen nästa gång det startar.",
-  "5208827b33588c09": "R3 Code flyttar in sina gamla data.",
+  "c48438630114669c": "Flyttat från SinaBot",
+  "666434de45d76d7f": ["Flyttat från SinaBot på ", ["machine"]],
+  "4b15de92add75269": "SinaBots gamla data finns nu i T3 Codes datamapp.",
+  "04ca3026f0fa8a2d": "Den senaste flytten avbröts i förtid. SinaBot försöker igen nästa gång det startar.",
+  "3876616887e684fb": "SinaBot flyttar in sina gamla data.",
   "f9c793f9408886d3": "T3 Code öppnas av sig självt",
-  "651897b8e4031026": "Av. R3 Code stängde av T3 Codes startposter så att det behåller de delade data. Om du slår på detta startar T3 Code vid inloggning igen.",
-  "80a3312df8d96625": "T3 Code startar vid inloggning och kan ta de delade data från R3 Code.",
+  "7815a95aa850b3ec": "Av. SinaBot stängde av T3 Codes startposter så att det behåller de delade data. Om du slår på detta startar T3 Code vid inloggning igen.",
+  "f869b6aea1993270": "T3 Code startar vid inloggning och kan ta de delade data från SinaBot.",
   "b5fee16c5a98ef80": "Av. T3 Codes startposter är avstängda. Om du slår på detta startar T3 Code vid inloggning igen.",
   "71b4aff0e6c10d6f": [
     "När du klickar på en länk till en pull request öppnas den i ",
@@ -523,7 +523,7 @@
     ["app"],
     " använder."
   ],
-  "03154adabf5b3ddb": "R3 Code körs nu på T3 Codes data, så T3 Code kan inte också starta vid inloggning.",
+  "6ffed07cd3303247": "SinaBot körs nu på T3 Codes data, så T3 Code kan inte också starta vid inloggning.",
   "757a334331171de0": "Enter the path of an existing Obsidian vault.",
   "aa173dff44796ccc": "NotesMD CLI was not found on the bot's machine.",
   "e9cdd68061cf5caf": "NotesMD CLI is installed. Register this vault to verify it.",
@@ -593,5 +593,12 @@
   "89d35f96068fbc93": "Rensa markering",
   "fa850dfbb99d7ce9": "Svar pågår",
   "9e0e71048f2e77ca": "Arkiverad",
-  "5cb7f9739cc1bbbd": "Importera valda konversationer"
+  "5cb7f9739cc1bbbd": "Importera valda konversationer",
+  "83a139fe93bcd1f9": "Egen avatar (WebP)",
+  "6c717f906686a509": "Animerad WebP stöds. Upp till 512 KB och 512 × 512 pixlar.",
+  "7a0c208cda3f70c9": "Välj en WebP-fil på högst 512 KB.",
+  "73ff6351bf789c1a": "Välj en giltig WebP-bild.",
+  "947e55e82ac699a4": "Avataren får vara högst 512 × 512 pixlar.",
+  "2ced4d067a1ef1df": "Det gick inte att läsa avataren.",
+  "25d112702c222616": "Ta bort bild"
 }

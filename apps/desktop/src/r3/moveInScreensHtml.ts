@@ -44,11 +44,11 @@ const quitLink = () => actionLink("quit", m(msg({ context: "button, quits the ap
 export function r3ScreenTitle(screen: R3Screen): string {
   switch (screen._tag) {
     case "Importing":
-      return m(msg`Bringing your R3 Code data over`);
+      return m(msg`Bringing your SinaBot data over`);
     case "T3Open":
       return m(msg`T3 Code is open on this machine`);
     case "NewerData":
-      return m(msg`R3 Code needs an update`);
+      return m(msg`SinaBot needs an update`);
   }
 }
 
@@ -57,24 +57,24 @@ export function describeR3UpdateResult(update: DesktopUpdateState): string {
   switch (update.status) {
     case "idle":
     case "checking":
-      return m(msg`Checking for a newer R3 Code…`);
+      return m(msg`Checking for a newer SinaBot…`);
     case "available":
     case "downloading":
       return update.downloadPercent === null
-        ? m(msg`Downloading R3 Code ${{ version: update.availableVersion ?? "" }}…`)
+        ? m(msg`Downloading SinaBot ${{ version: update.availableVersion ?? "" }}…`)
         : m(
-            msg`Downloading R3 Code ${{ version: update.availableVersion ?? "" }} (${{ percent: String(Math.floor(update.downloadPercent)) }}%)…`,
+            msg`Downloading SinaBot ${{ version: update.availableVersion ?? "" }} (${{ percent: String(Math.floor(update.downloadPercent)) }}%)…`,
           );
     case "downloaded":
       return m(
-        msg`Installing R3 Code ${{ version: update.downloadedVersion ?? "" }}. R3 Code restarts by itself.`,
+        msg`Installing SinaBot ${{ version: update.downloadedVersion ?? "" }}. SinaBot restarts by itself.`,
       );
     case "up-to-date":
-      return m(msg`This is the newest R3 Code. A newer one isn't out yet, so try again later.`);
+      return m(msg`This is the newest SinaBot. A newer one isn't out yet, so try again later.`);
     case "disabled":
-      return update.message ?? m(msg`R3 Code can't update itself on this computer.`);
+      return update.message ?? m(msg`SinaBot can't update itself on this computer.`);
     case "error":
-      return m(msg`Could not update R3 Code: ${{ message: update.message ?? "" }}`);
+      return m(msg`Could not update SinaBot: ${{ message: update.message ?? "" }}`);
   }
 }
 
@@ -91,15 +91,15 @@ function body(screen: R3Screen): string {
           : m(
               msg`Step ${{ current: String(screen.progress.current) }} of ${{ total: String(screen.progress.total) }}`,
             );
-      return `<p>${escapeHtml(m(msg`R3 Code now keeps its data in T3 Code's folder, so this computer has one identity for your phone and other devices. This happens once and can take a few minutes.`))}</p>
+      return `<p>${escapeHtml(m(msg`SinaBot now keeps its data in T3 Code's folder, so this computer has one identity for your phone and other devices. This happens once and can take a few minutes.`))}</p>
 <div class="bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><div style="width:${percent}%"></div></div>
 <p class="muted">${escapeHtml(step)}</p>
-<p class="muted">${escapeHtml(m(msg`Keep R3 Code open. Your old R3 Code folder is not changed.`))}</p>`;
+<p class="muted">${escapeHtml(m(msg`Keep SinaBot open. Your old SinaBot folder is not changed.`))}</p>`;
     }
     case "T3Open": {
       const explain = escapeHtml(
         m(
-          msg`R3 Code and T3 Code now share their data, so only one of them can run at a time. Quit T3 Code to continue.`,
+          msg`SinaBot and T3 Code now share their data, so only one of them can run at a time. Quit T3 Code to continue.`,
         ),
       );
       const service =
@@ -121,7 +121,7 @@ function body(screen: R3Screen): string {
         ["idle", "checking", "available", "downloading", "downloaded"].includes(
           screen.update.status,
         );
-      const update = busy ? "" : actionLink("update", m(msg`Update R3 now`), true);
+      const update = busy ? "" : actionLink("update", m(msg`Update SinaBot now`), true);
       // Opening T3 Code would give the home a new identity, so a later move-in can't adopt R3's.
       const openT3 =
         screen.canOpenT3 && screen.writtenBy === "t3"
@@ -129,12 +129,12 @@ function body(screen: R3Screen): string {
           : "";
       const explain =
         screen.writtenBy === "t3"
-          ? m(msg`T3 Code updated your data to a newer version than this R3 Code. Nothing is lost.`)
+          ? m(msg`T3 Code updated your data to a newer version than this SinaBot. Nothing is lost.`)
           : m(
-              msg`A newer R3 Code wrote your old R3 Code data, so this one can't bring it over yet. Nothing is lost.`,
+              msg`A newer SinaBot wrote your old SinaBot data, so this one can't bring it over yet. Nothing is lost.`,
             );
       return `<p>${escapeHtml(explain)}</p>
-<p class="muted">${escapeHtml(m(msg`R3 Code doesn't open data from a newer version, so it can't damage it. Update R3 Code to keep going.`))}</p>
+<p class="muted">${escapeHtml(m(msg`SinaBot doesn't open data from a newer version, so it can't damage it. Update SinaBot to keep going.`))}</p>
 ${result}<div class="actions">${update}${openT3}${quitLink()}</div>`;
     }
   }
