@@ -248,7 +248,7 @@ const make = Effect.gen(function* () {
   };
 
   const appName =
-    (yield* HostProcess.Environment).T3CODE_APP_FLAVOR === "r3" ? "R3 Code" : "T3 Code";
+    (yield* HostProcess.Environment).T3CODE_APP_FLAVOR === "r3" ? "SinaBot" : "T3 Code";
 
   const sha256 = Effect.fnUntraced(function* (content: string) {
     return yield* digest
@@ -751,11 +751,11 @@ const make = Effect.gen(function* () {
         .map((entry) => entry.relativePath)
         .filter((relativePath) => relativePath.startsWith("playbooks/"));
       const sections = [
-        "## Bot identity",
-        `You are a bot running inside ${appName}.`,
+        "## Agent identity",
+        `You work in ${appName}.`,
         identity?.content ?? bot.rolePrompt,
         "",
-        "## Bot memory and playbook paths",
+        "## Memory and playbook paths",
         `Memory root: ${memoryRoot}`,
         `Playbooks directory: ${path.join(memoryRoot, "playbooks")}`,
         "Use `bot_memory_read` and `bot_playbook_list` or read directly from the paths above.",
@@ -766,7 +766,7 @@ const make = Effect.gen(function* () {
         "",
         "## Memory upkeep",
         "`MEMORY.md` is auto-loaded every turn; `topics/recent-activity.md` tracks recent managed runs.",
-        "When you learn durable user preferences, repo quirks, or key decisions, persist them with `bot_memory_write`.",
+        "Use `bot_memory_write` for durable local working notes. When only local memory is configured, keep brief user preferences and key decisions in `MEMORY.md`. Save each preference in one memory store.",
         "",
         "## Available memory files",
         topics.length === 0 ? "Topics: none" : `Topics: ${topics.join(", ")}`,

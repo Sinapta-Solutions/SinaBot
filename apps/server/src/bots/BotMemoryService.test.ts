@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { type BotRecord, BotId } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -164,6 +165,7 @@ it.effect("syncs identity, detects drift, parses playbooks and bounds prompt mem
       assert.include(playbookFile?.content ?? "", "1. Inspect\n2. Report");
 
       const context = yield* memory.buildBotPromptContext(subject);
+      assert.include(context, "You work in SinaBot.");
       assert.include(context, rolePrompt);
       assert.include(context, `Memory root: ${memoryRoot}`);
       assert.include(context, `Playbooks directory: ${path.join(memoryRoot, "playbooks")}`);
@@ -177,7 +179,7 @@ it.effect("syncs identity, detects drift, parses playbooks and bounds prompt mem
       );
       assert.include(
         context,
-        "When you learn durable user preferences, repo quirks, or key decisions, persist them with `bot_memory_write`.",
+        "When only local memory is configured, keep brief user preferences and key decisions in `MEMORY.md`.",
       );
       assert.notInclude(context, "TAIL");
 
@@ -192,5 +194,5 @@ it.effect("syncs identity, detects drift, parses playbooks and bounds prompt mem
       yield* memory.deleteFile(subject, "IDENTITY.md");
       assert.isTrue(yield* memory.identityDrift(subject));
     }),
-  ),
+  ).pipe(Effect.provideService(HostProcess.Environment, { T3CODE_APP_FLAVOR: "r3" })),
 );
