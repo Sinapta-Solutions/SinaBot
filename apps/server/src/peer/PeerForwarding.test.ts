@@ -4,14 +4,18 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
+  MessageId,
+  type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type SourceControlCloneRepositoryInput,
   ProjectId,
   OrchestratorMcpFailure,
   ProviderInstanceId,
+  type R3ThreadCopyInput,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -21,8 +25,9 @@ import * as Layer from "effect/Layer";
 import * as HandoffTestkit from "./handoff/ThreadHandoff.testkit.ts";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { McpSchema, McpServer } from "effect/ai";
+import { McpSchema, McpServer, Tool } from "effect/ai";
 
 import * as ServerConfig from "../config.ts";
 import type { ProjectionTimelinePageOptions } from "../orchestration-v2/ProjectionStore.ts";
@@ -42,11 +47,15 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as RemoteDelegation from "./RemoteDelegation.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpToolExposure from "../mcp/McpToolExposure.ts";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import * as R3Handlers from "../mcp/toolkits/r3/handlers.ts";
+import { R3Toolkit } from "../mcp/toolkits/r3/tools.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
 import * as ThreadImportService from "../orchestration-v2/ThreadImportService.ts";
+import * as ThreadMove from "../r3/ThreadMove.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
@@ -78,6 +87,8 @@ const nothingSeen: Seen = {
 
 /** The box user's own thread, which no link started. */
 const usersThread = ThreadId.make("thread:box-users-own");
+const importThread = ThreadId.make("thread:box-import");
+const sourceText = "a".repeat(19_999) + "🌧️ end of the imported answer";
 
 /**
  * B's threads: one `auto` thread in `boxProject` that the laptop's link
@@ -90,6 +101,34 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
     Effect.map((sessionId) => ({ ...base, linkOrigin: { sessionId, label: "T3 Code · Laptop" } })),
   );
   const users = { ...liveThreadShell(usersThread, { runtimeMode: "auto" }), projectId: boxProject };
+  const idle = { ...liveThreadShell(importThread, { activeRunId: null }), projectId: boxProject };
+  const itemId = TurnItemId.make("item:import-answer");
+  const answer: OrchestrationV2ProjectedTurnItem = {
+    position: 1,
+    visibility: "local",
+    sourceThreadId: importThread,
+    sourceItemId: itemId,
+    item: {
+      id: itemId,
+      threadId: importThread,
+      runId: null,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 1,
+      status: "completed",
+      title: null,
+      startedAt: idle.createdAt,
+      completedAt: idle.updatedAt,
+      updatedAt: idle.updatedAt,
+      type: "assistant_message",
+      messageId: MessageId.make("message:import-answer"),
+      text: sourceText,
+      streaming: false,
+    },
+  };
   const run = (status: OrchestrationV2Run["status"]) =>
     ({
       id: boxRun,
@@ -100,13 +139,23 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
       startedAt: null,
       completedAt: null,
     }) as unknown as OrchestrationV2Run;
-  const shellOf = (threadId: ThreadId): Effect.Effect<OrchestrationV2ThreadShell | null> =>
-    threadId === boxThread ? linked : Effect.succeed(threadId === usersThread ? users : null);
+  const shellOf = (threadId: ThreadId): Effect.Effect<OrchestrationV2ThreadShell | null> => {
+    if (threadId === boxThread) return linked;
+    return Effect.succeed(
+      threadId === importThread ? idle : threadId === usersThread ? users : null,
+    );
+  };
   const projectionOf = (threadId: ThreadId) =>
     shellOf(threadId).pipe(
       Effect.map(
         (thread) =>
-          ({ thread, runs: [run("running")], runtimeRequests: [], providerTurns: [] }) as never,
+          ({
+            thread,
+            runs: threadId === importThread ? [] : [run("running")],
+            runtimeRequests: [],
+            providerTurns: [],
+            messages: [],
+          }) as never,
       ),
     );
   return Layer.mock(ThreadManagement.ThreadManagementService)({
@@ -114,9 +163,14 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
     getProjectThreadRecords: (input) => projectionOf(input.threadId),
     getThreadRecords: (threadId) => projectionOf(threadId),
     getRunCount: () => Effect.succeed(1),
-    getTimelinePage: (_threadId, options) =>
+    getTimelinePage: (threadId, options) =>
       Ref.update(seen, (current) => ({ ...current, reads: [...current.reads, options] })).pipe(
-        Effect.as({ items: [], totalItems: 0, hasMore: false, hasEarlier: false }),
+        Effect.as({
+          items: threadId === importThread ? [answer] : [],
+          totalItems: threadId === importThread ? 1 : 0,
+          hasMore: false,
+          hasEarlier: false,
+        }),
       ),
     listProjectThreads: () => linked.pipe(Effect.map((shell) => [shell] as never)),
     getShellSnapshot: () => linked.pipe(Effect.map((shell) => ({ threads: [shell] }) as never)),
@@ -184,25 +238,24 @@ const boxLaunches = (seen: Ref.Ref<Seen>) =>
       ),
   });
 
+const boxProjectRecord = {
+  id: boxProject,
+  title: "t3code",
+  workspaceRoot: "/box/t3code",
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: "2026-10-18T00:00:00.000Z",
+  updatedAt: "2026-10-18T00:00:00.000Z",
+  deletedAt: null,
+};
+
 /** B clones and registers whatever it is asked to, and records it. */
 const boxProjects = (seen: Ref.Ref<Seen>) =>
   Layer.merge(
     Layer.mock(ProjectService.ProjectService)({
+      listPage: () => Effect.succeed({ projects: [boxProjectRecord], nextCursor: null }),
       getById: (id) =>
-        Effect.succeed(
-          id === boxProject
-            ? Option.some({
-                id,
-                title: "t3code",
-                workspaceRoot: "/box/t3code",
-                defaultModelSelection: null,
-                scripts: [],
-                createdAt: "2026-10-18T00:00:00.000Z",
-                updatedAt: "2026-10-18T00:00:00.000Z",
-                deletedAt: null,
-              })
-            : Option.none(),
-        ),
+        Effect.succeed(id === boxProject ? Option.some(boxProjectRecord) : Option.none()),
       create: (input) =>
         Ref.update(seen, (current) => ({
           ...current,
@@ -303,10 +356,24 @@ const mcpClient = McpSchema.McpServerClient.of({
  */
 const makeLaptop = Effect.gen(function* () {
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+  const copied = yield* Ref.make<R3ThreadCopyInput | null>(null);
   const layerHere = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
     McpHttpServer.layerProjectRegistration,
     McpHttpServer.layerThreadToolkit,
+    McpHttpServer.toolkitRegistration(R3Toolkit, R3Handlers.layer).pipe(
+      Layer.provide(
+        Layer.mock(ThreadMove.ThreadMove)({
+          copy: (input) =>
+            Ref.getAndSet(copied, input).pipe(
+              Effect.map((previous) => ({
+                threadId: ThreadId.make("imported-here"),
+                created: previous === null,
+              })),
+            ),
+        }),
+      ),
+    ),
   ).pipe(
     Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
@@ -354,7 +421,13 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ProviderRegistry.ProviderRegistry)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(ProjectService.ProjectService)({
+          bootstrap: ({ title, workspaceRoot, projectId }) =>
+            Effect.succeed({
+              project: { ...boxProjectRecord, id: projectId, title, workspaceRoot },
+              created: true,
+            }),
+        }),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         ServerSettings.layerTest(),
@@ -413,13 +486,99 @@ const makeLaptop = Effect.gen(function* () {
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
-  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
+  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient, copied };
 });
 
 const failureOf = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
 };
+
+const decodeImportedProject = Schema.decodeUnknownEffect(
+  R3Toolkit.tools.t3_project_import.successSchema,
+);
+
+it.effect("bots can find both native import tools by their English names", () =>
+  Effect.gen(function* () {
+    const catalog = McpToolExposure.make(
+      () =>
+        Object.values(R3Toolkit.tools).map((tool) => ({
+          name: tool.name,
+          description: Tool.getDescription(tool) ?? "",
+          inputSchema: tool.parametersSchema,
+        })),
+      () => Effect.void,
+    );
+    const projects = yield* catalog.search("bot-session", "t3_project_import");
+    const threads = yield* catalog.search("bot-session", "t3_thread_copy");
+    expect(projects[0]?.name).toBe("t3_project_import");
+    expect(threads[0]?.name).toBe("t3_thread_copy");
+  }),
+);
+
+it.effect("a bot imports a project and copies text directly from a read-only link", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<Seen>(nothingSeen);
+      const linkSession = yield* Ref.make("");
+      const b = yield* serveBox(seen, linkSession);
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "read-only");
+      const caller = "thread:laptop-full";
+      const botCapabilities = new Set<McpInvocationContext.McpCapability>([
+        "orchestration",
+        "bots",
+      ]);
+      const callAsBot = (name: string, args: Record<string, unknown>) =>
+        a.call(caller, name, args, botCapabilities);
+      const projectArgs = {
+        sourceEnvironmentId: box.environmentId,
+        sourceProjectId: boxProject,
+        workspaceRoot: "/laptop/checkout",
+      };
+      for (const attempt of [
+        a.call(caller, "t3_project_import", projectArgs),
+        a.callAsClient("t3_project_import", projectArgs),
+      ]) {
+        expect(yield* Effect.flip(attempt)).toMatchObject({
+          _tag: "InvalidParams",
+          message: "Tool 't3_project_import' not found",
+        });
+      }
+      expect(yield* Ref.get(b.bearers)).toEqual([]);
+      const project = yield* callAsBot("t3_project_import", projectArgs);
+      expect(project.structuredContent).toMatchObject({ title: "t3code", created: true });
+      const { projectId } = yield* decodeImportedProject(project.structuredContent);
+      const args = {
+        sourceEnvironmentId: box.environmentId,
+        sourceThreadId: importThread,
+        targetProjectId: projectId,
+      };
+      const busy = yield* callAsBot("t3_thread_copy", { ...args, sourceThreadId: boxThread });
+      expect(failureOf(busy)).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("idle"),
+      });
+      expect(yield* Ref.get(a.copied)).toBeNull();
+      const copied = yield* callAsBot("t3_thread_copy", args);
+      expect(copied.structuredContent).toMatchObject({
+        threadId: "imported-here",
+        created: true,
+        attachmentsCopied: false,
+      });
+      expect(yield* Ref.get(a.copied)).toMatchObject({
+        source: { environmentId: box.environmentId, threadId: importThread },
+        projectId: args.targetProjectId,
+        messages: [{ role: "assistant", text: sourceText }],
+      });
+      expect((yield* callAsBot("t3_thread_copy", args)).structuredContent).toMatchObject({
+        threadId: "imported-here",
+        created: false,
+      });
+      expect((yield* Ref.get(seen)).sends).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.effect("an agent here works on a linked environment's threads within its own modes", () =>
   Effect.scoped(

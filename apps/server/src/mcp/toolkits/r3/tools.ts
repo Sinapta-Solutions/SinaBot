@@ -1,14 +1,19 @@
 import {
   EnvironmentId,
   OrchestratorMcpFailure,
+  ProjectCreatePayload,
   ProjectId,
+  R3ThreadCopyResult,
   R3ThreadMoveResult,
   ThreadId,
 } from "@t3tools/contracts";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadMove from "../../../r3/ThreadMove.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -55,4 +60,51 @@ const ThreadMoveReceiveTool = Tool.make(ThreadMove.RECEIVE_TOOL, {
     () => McpInvocationContext.hiddenFromThreads() && McpInvocationContext.hiddenWhileLinksOff(),
   );
 
-export const R3Toolkit = Toolkit.make(ThreadMoveTool, ThreadMoveReceiveTool);
+const ProjectImportTool = Tool.make("t3_project_import", {
+  ...shared,
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    PeerForwarding.PeerForwarding,
+    ProjectService.ProjectService,
+    SecureRandom.SecureRandom,
+  ],
+  description:
+    "Import a project from linked T3 Code. Find it with t3_project_list on the source environment. Give the existing workspaceRoot on this machine. Registers or reuses that folder here. New projects use the source project's title. To copy specific conversations, call t3_thread_copy afterwards. Needs full access here.",
+  parameters: Schema.Struct({
+    sourceEnvironmentId: EnvironmentId,
+    sourceProjectId: ProjectId,
+    workspaceRoot: ProjectCreatePayload.fields.workspaceRoot,
+  }),
+  success: Schema.Struct({ projectId: ProjectId, title: Schema.String, created: Schema.Boolean }),
+})
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBotThread);
+
+const ThreadCopyTool = Tool.make("t3_thread_copy", {
+  ...shared,
+  dependencies: [...shared.dependencies, PeerForwarding.PeerForwarding],
+  description:
+    "Import the messages from an idle conversation on linked T3 Code. Find it with t3_thread_list on the source environment. Creates a separate conversation in the target project here. This copies text only, without attachments, and starts no run. Retries reuse the same copy. Needs full access here.",
+  parameters: Schema.Struct({
+    sourceEnvironmentId: EnvironmentId,
+    sourceThreadId: ThreadId,
+    targetProjectId: ProjectId,
+  }),
+  success: Schema.Struct({
+    ...R3ThreadCopyResult.fields,
+    link: Schema.String,
+    attachmentsCopied: Schema.Literal(false),
+  }),
+})
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutBotThread);
+
+export const R3Toolkit = Toolkit.make(
+  ThreadMoveTool,
+  ThreadMoveReceiveTool,
+  ProjectImportTool,
+  ThreadCopyTool,
+);
