@@ -37,6 +37,40 @@ import { RelayClientTracer, withRelayClientTracing } from "@t3tools/shared/relay
 
 const decodeUpsertInput = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
 
+it.effect("resumes a one-time webhook only on the first matching delivery", () =>
+  withService(({ service, launches }) =>
+    Effect.gen(function* () {
+      const { task } = yield* service.upsert(
+        yield* webhookTaskInput({
+          prompt: "Resume the approved fixture.",
+          schedule: {
+            type: "webhook",
+            runOnce: true,
+            filters: [{ path: "body.ready", op: "equals", value: "true" }],
+          },
+        }),
+      );
+      const trigger = (bodyText: string) =>
+        service.triggerWebhook(
+          requestFor(task, {
+            bodyText,
+            body: new TextEncoder().encode(bodyText),
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      assert.deepInclude(yield* trigger('{"ready":false}'), { outcome: "filtered" });
+      yield* service.setEnabled({ id: task.id, enabled: false });
+      assert.equal((yield* trigger('{"ready":true}'))._tag, "disabled");
+      yield* service.setEnabled({ id: task.id, enabled: true });
+      assert.deepInclude(yield* trigger('{"ready":true}'), { outcome: "accepted" });
+      yield* Queue.take(launches);
+      assert.equal((yield* trigger('{"ready":true}'))._tag, "disabled");
+      yield* service.delete({ id: task.id });
+      assert.equal((yield* trigger('{"ready":true}'))._tag, "not_found");
+    }),
+  ),
+);
+
 it.effect(
   "preserves omitted dedupe settings, releases duplicate claims, and retains coalesced claims",
   () =>
@@ -120,6 +154,42 @@ const waitForSpan = <A, E, R>(work: Effect.Effect<A, E, R>, name: string) =>
 
 const drainPendingDispatch = (workers: Map<string, Effect.Effect<void>>) =>
   waitForSpan(workers.get("webhook-coalescing")!, "ScheduledTaskService.dispatchPendingWebhook");
+
+it.effect("ignores a held one-time delivery when the user changes its filter", () => {
+  const workers = new Map<string, Effect.Effect<void>>();
+  return withService(
+    ({ service, launches }) =>
+      Effect.gen(function* () {
+        const schedule = {
+          type: "webhook",
+          runOnce: true,
+          dedupe: { coalesceKey: "{{body.pull_request.url}}", coalesceWindowSeconds: 10 },
+          filters: [{ path: "body.pull_request.url", op: "exists" }],
+        };
+        const { task } = yield* service.upsert(yield* webhookTaskInput({ schedule }));
+        const accepted = yield* service.triggerWebhook(requestFor(task));
+        assert.equal(accepted._tag, "accepted");
+        const edited = yield* service.upsert(
+          yield* webhookTaskInput({
+            schedule: { type: "webhook", filters: [{ path: "body.another", op: "exists" }] },
+          }),
+        );
+        assert.equal(edited.task.schedule.type === "webhook" && edited.task.schedule.runOnce, true);
+        yield* TestClock.adjust("10 seconds");
+        yield* drainPendingDispatch(workers);
+        assert.equal(yield* Queue.size(launches), 0);
+        const { deliveries } = yield* service.listWebhookDeliveries({
+          id: task.id,
+          acceptAnyOutcome: true,
+        });
+        assert.equal(
+          deliveries[0]?.error,
+          "The one-time trigger changed before this delivery ran.",
+        );
+      }),
+    { workers },
+  );
+});
 
 type LaunchInput = ThreadLaunchService.ThreadLaunchInput;
 

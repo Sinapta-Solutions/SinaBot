@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - SQLite's online backup and plain read-only reads are only in node:sqlite.
 import * as NodeSqlite from "node:sqlite";
 
-import { type OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
+import { BotRecord, type OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -10,6 +10,8 @@ import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as BotMemoryService from "../../bots/BotMemoryService.ts";
+import { vaultBotRoot } from "../../bots/BotStore.ts";
 import { migrationManifest } from "../../persistence/Migrations.ts";
 import {
   BUILD_MIGRATION_HEAD,
@@ -156,6 +158,7 @@ const checkSchema = Effect.fn("R3MoveIn.checkSchema")(function* (dbPath: string)
 const decodePayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
+const decodeBot = Schema.decodeUnknownEffect(BotRecord);
 
 const readThreads = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -268,11 +271,40 @@ export const readR3Source = Effect.fn("R3MoveIn.readSource")(function* (input: {
 
   const botsDir = path.join(userdataDir, "bots");
   const memoryFiles: Array<MemoryFile> = [];
+  const vaultedBots = bots.filter(({ payload }) => payload.vaultPath != null);
+  const vaultedIds = new Set(vaultedBots.map(({ id }) => id));
+  if (vaultedBots.length > 0) {
+    yield* Effect.gen(function* () {
+      const memory = yield* BotMemoryService.BotMemoryService;
+      for (const { id, payload } of vaultedBots) {
+        const failure = moveInError(`Could not read the active vault for bot ${id}.`);
+        const bot = yield* decodeBot(payload).pipe(Effect.mapError(failure));
+        if (
+          bot.vaultPath == null ||
+          !path.isAbsolute(bot.vaultPath) ||
+          bot.id !== id ||
+          id !== path.basename(id) ||
+          id === "." ||
+          id === ".."
+        )
+          return yield* failure();
+        const files = yield* memory
+          .listFiles({ ...bot, memoryRoot: vaultBotRoot(path, bot.vaultPath, bot.id) })
+          .pipe(Effect.mapError(failure));
+        for (const file of files) {
+          memoryFiles.push({ relativePath: path.join(id, file.relativePath), text: file.content });
+        }
+      }
+    }).pipe(Effect.provide(BotMemoryService.layer));
+  }
   if (yield* fs.exists(botsDir).pipe(Effect.orElseSucceed(() => false))) {
     const entries = yield* fs
       .readDirectory(botsDir, { recursive: true })
       .pipe(Effect.mapError(moveInError(`Could not list ${botsDir}.`)));
     for (const relativePath of entries.toSorted()) {
+      const [botId] = relativePath.split(path.sep);
+      if (botId?.startsWith(".sinabot-") || (botId !== undefined && vaultedIds.has(botId)))
+        continue;
       const info = yield* fs.stat(path.join(botsDir, relativePath)).pipe(Effect.option);
       if (info._tag === "None" || info.value.type !== "File") continue;
       const text = /\.(md|txt)$/i.test(relativePath)

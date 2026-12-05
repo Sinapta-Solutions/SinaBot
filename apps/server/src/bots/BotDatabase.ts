@@ -49,6 +49,26 @@ const bootstrapSchema = Effect.fn("BotDatabase.bootstrapSchema")(function* (
       WHERE archived_at IS NULL
     `;
   yield* sql`
+      CREATE TABLE IF NOT EXISTS bot_memory_snapshots (
+        bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+        root TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        PRIMARY KEY (bot_id, root)
+      )
+    `;
+  yield* sql`
+      CREATE TABLE IF NOT EXISTS bot_viking_capture (
+        run_id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL,
+        bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+        connection TEXT NOT NULL,
+        content TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'staged',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        retry_at INTEGER NOT NULL DEFAULT 0
+      )
+    `;
+  yield* sql`
       CREATE TABLE IF NOT EXISTS bot_factory_creations (
         bot_id TEXT PRIMARY KEY,
         thread_id TEXT NOT NULL,

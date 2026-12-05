@@ -2,6 +2,9 @@ import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
+  BotId,
+  clientRpcRequiredScopes,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
@@ -42,6 +45,30 @@ import * as RpcAuthorization from "./RpcAuthorization.ts";
 describe("RPC authorization scopes", () => {
   it("declares exactly one scope for every RPC in the server group", () => {
     expect(new Set(Object.keys(RPC_REQUIRED_SCOPES))).toEqual(new Set(WsRpcGroup.requests.keys()));
+  });
+
+  it("requires write access to change a bot's filesystem destination", () => {
+    const id = BotId.make("bot");
+    expect(clientRpcRequiredScopes(WS_METHODS.botsUpdate, { id, name: "New bot name" })).toEqual([
+      AuthOrchestrationOperateScope,
+    ]);
+    expect(clientRpcRequiredScopes(WS_METHODS.botsUpdate, { id, vaultPath: null })).toEqual([
+      AuthOrchestrationOperateScope,
+      AuthFilesystemWriteScope,
+    ]);
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsNotesMdCheck)).toBe(AuthFilesystemReadScope);
+  });
+
+  it("keeps OpenViking setup behind settings and provider management permissions", () => {
+    expect(clientRpcRequiredScopes(WS_METHODS.botsOpenVikingGet, {})).toEqual([
+      AuthSettingsWriteScope,
+    ]);
+    expect(
+      clientRpcRequiredScopes(WS_METHODS.botsOpenVikingUpdate, {
+        endpoint: null,
+        externalCapture: [],
+      }),
+    ).toEqual([AuthSettingsWriteScope, AuthProvidersManageScope]);
   });
 
   it("keeps webhook delivery logs, which hold request bodies, behind operate scope", () => {

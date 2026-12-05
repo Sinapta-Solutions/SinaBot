@@ -98,7 +98,12 @@ export class BotStore extends Context.Service<
     readonly updateBot: (
       bot: BotRecord,
       syncIdentity?: Effect.Effect<unknown, BotStoreError>,
+      snapshot?: { readonly root: string; readonly fingerprint: string },
     ) => Effect.Effect<boolean, BotStoreError>;
+    readonly memorySnapshot: (
+      botId: BotId,
+      root: string,
+    ) => Effect.Effect<string | null, BotStoreError>;
     readonly deleteBot: (id: BotId) => Effect.Effect<boolean, BotStoreError>;
 
     /** Routines early R3 linked to a bot, read once to move them into the bot's main chat. */
@@ -160,6 +165,9 @@ const DEFAULT_BOT_GLOBAL_SETTINGS: BotGlobalSettings = { defaultModelSelection: 
 const storeError = (operation: string) => (cause: unknown) =>
   new BotStoreError({ operation, cause });
 
+export const vaultBotRoot = (path: Path.Path, vault: string, id: BotId) =>
+  path.join(vault, "SinaBot", id);
+
 const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
   const sql = yield* BotDatabase.BotDatabase;
   const path = yield* Path.Path;
@@ -175,7 +183,9 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
       });
     }
     // Copied state can contain absolute paths from the previous install or host.
-    return bot.memoryRoot === memoryRoot ? bot : { ...bot, memoryRoot };
+    const activeRoot =
+      bot.vaultPath == null ? memoryRoot : vaultBotRoot(path, bot.vaultPath, bot.id);
+    return bot.memoryRoot === activeRoot ? bot : { ...bot, memoryRoot: activeRoot };
   });
   const creationCounts = Effect.fnUntraced(function* (threadId: ThreadId | null, at: string) {
     const now = DateTime.makeUnsafe(at);
@@ -265,6 +275,7 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
     updateBot: Effect.fn("BotStore.updateBot")(function* (
       bot: BotRecord,
       syncIdentity?: Effect.Effect<unknown, BotStoreError>,
+      snapshot?: { readonly root: string; readonly fingerprint: string },
     ) {
       const payloadJson = yield* encodeBot(bot).pipe(Effect.mapError(storeError("bots.encode")));
       const update = sql`
@@ -274,20 +285,34 @@ const make = Effect.fn("BotStore.make")(function* (botsRoot?: string) {
         WHERE id = ${bot.id}
         RETURNING id
       `.pipe(Effect.mapError(storeError("bots.update")));
-      if (syncIdentity === undefined) {
+      if (syncIdentity === undefined && snapshot === undefined) {
         return (yield* update).length > 0;
       }
       return yield* sql
         .withTransaction(
           Effect.gen(function* () {
             if ((yield* update).length === 0) return false;
-            yield* syncIdentity;
+            if (syncIdentity !== undefined) yield* syncIdentity;
+            if (snapshot !== undefined) {
+              yield* sql`
+                INSERT INTO bot_memory_snapshots (bot_id, root, fingerprint)
+                VALUES (${bot.id}, ${snapshot.root}, ${snapshot.fingerprint})
+                ON CONFLICT (bot_id, root) DO UPDATE SET fingerprint = excluded.fingerprint
+              `;
+            }
             return true;
           }),
         )
         .pipe(
           Effect.catchTags({ SqlError: (error) => Effect.fail(storeError("bots.update")(error)) }),
         );
+    }),
+
+    memorySnapshot: Effect.fn("BotStore.memorySnapshot")(function* (botId, root) {
+      const [row] = yield* sql<{ readonly fingerprint: string }>`
+        SELECT fingerprint FROM bot_memory_snapshots WHERE bot_id = ${botId} AND root = ${root}
+      `.pipe(Effect.mapError(storeError("bots.memorySnapshot")));
+      return row?.fingerprint ?? null;
     }),
 
     claimHatchCheckupOffer: Effect.fn("BotStore.claimHatchCheckupOffer")(function* (id) {

@@ -67,6 +67,7 @@ import * as IssueTrackerBindings from "./persistence/IssueTrackerBindings.ts";
 import * as IssueTrackerRegistry from "./issue/IssueTrackerRegistry.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as BotDatabase from "./bots/BotDatabase.ts";
+import * as BotOpenViking from "./bots/BotOpenViking.ts";
 import * as ThreadMove from "./r3/ThreadMove.ts";
 import * as R3UpdaterRoutes from "./r3/UpdaterRoutes.ts";
 import { runAutoMoveIn } from "./r3/autoMoveIn/AutoMoveIn.ts";
@@ -667,6 +668,21 @@ const layerTaskFolders = TaskFolders.layer.pipe(
 );
 
 const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
+  Layer.provideMerge(
+    Layer.effectDiscard(
+      BotOpenViking.BotOpenViking.pipe(Effect.flatMap((memory) => memory.start())),
+    ).pipe(
+      Layer.provideMerge(BotOpenViking.layer),
+      Layer.provide(
+        Layer.mergeAll(
+          BotDatabase.layerConfig,
+          layerServerEnvironment,
+          ServerSecretStore.layer,
+          FetchHttpClient.layer,
+        ),
+      ),
+    ),
+  ),
   Layer.provide(
     WorkflowForge.layer.pipe(
       Layer.provide(layerIssueService),

@@ -9,6 +9,7 @@ import {
   type BotGetInput,
   type BotId,
   type BotListInput,
+  type BotNotesMdCheckResult,
   type BotRecord,
   type BotSetMainThreadInput,
   type BotSettingsUpdateInput,
@@ -32,6 +33,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -49,6 +51,7 @@ import {
 } from "./BotIdentity.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
 import * as BotStore from "./BotStore.ts";
+import { checkNotesMd } from "./BotNotesMd.ts";
 import { threadOwningBot } from "./BotOwnership.ts";
 import {
   type BotFactoryCaller,
@@ -129,6 +132,7 @@ function normalizeBotHandle(value: string): string {
 
 const serviceError = (operation: string) => (cause: unknown) =>
   new BotServiceError({ operation, cause });
+const isMemoryConflict = Schema.is(BotMemoryService.BotMemoryConflictError);
 
 const monogramFor = (name: string) => {
   const letters = name
@@ -151,6 +155,9 @@ export class BotService extends Context.Service<
       caller?: BotFactoryCaller,
     ) => Effect.Effect<BotRecord, BotServiceFailure>;
     readonly get: (input: BotGetInput) => Effect.Effect<BotRecord | null, BotServiceError>;
+    readonly notesMdStatus: (
+      vaultPath: string,
+    ) => Effect.Effect<BotNotesMdCheckResult, BotOperationError>;
     readonly getSummary: (input: BotGetInput) => Effect.Effect<BotSummary | null, BotServiceError>;
     readonly list: (
       input?: BotListInput,
@@ -201,6 +208,7 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
+  const childProcesses = yield* ChildProcessSpawner.ChildProcessSpawner;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const changes = yield* PubSub.sliding<void>(1);
@@ -241,10 +249,18 @@ const make = Effect.gen(function* () {
   });
 
   const summarize = Effect.fnUntraced(function* (bot: BotRecord) {
-    const identityDrift = yield* memory
-      .identityDrift(bot)
-      .pipe(Effect.mapError(serviceError("bots.identityDrift")));
-    return { ...bot, identityDrift } satisfies BotSummary;
+    return yield* memory.identityDrift(bot).pipe(
+      Effect.map((identityDrift): BotSummary => ({ ...bot, identityDrift })),
+      Effect.catch((cause) =>
+        bot.vaultPath == null
+          ? Effect.fail(serviceError("bots.identityDrift")(cause))
+          : Effect.succeed({
+              ...bot,
+              identityDrift: false,
+              vaultUnavailable: true,
+            } satisfies BotSummary),
+      ),
+    );
   });
 
   const listSummaries: BotService["Service"]["listSummaries"] = Effect.fn(
@@ -287,6 +303,19 @@ const make = Effect.gen(function* () {
     new BotStore.BotStoreError({ operation, cause });
   const syncIdentity = (bot: BotRecord) =>
     memory.syncIdentity(bot).pipe(Effect.mapError(memoryFailure("bots.syncIdentity")));
+
+  const resolveVault = Effect.fnUntraced(function* (requested: string) {
+    const badVault = new BotOperationError({
+      message: "Choose a readable Obsidian vault on the bot's machine and try again.",
+    });
+    if (!path.isAbsolute(requested)) return yield* badVault;
+    const realVault = yield* fs.realPath(requested).pipe(Effect.mapError(() => badVault));
+    const info = yield* fs
+      .lstat(path.join(realVault, ".obsidian"))
+      .pipe(Effect.mapError(() => badVault));
+    if (info.type !== "Directory") return yield* badVault;
+    return realVault;
+  });
 
   const renameMainThread = Effect.fn("BotService.renameMainThread")(function* (
     previous: BotRecord,
@@ -833,6 +862,11 @@ const make = Effect.gen(function* () {
         .getBot(input.id)
         .pipe(Effect.mapError(serviceError("bots.get")));
       if (existing === null) return yield* new BotNotFoundError({ botId: input.id });
+      if (caller !== undefined && input.vaultPath !== undefined) {
+        return yield* new BotOperationError({
+          message: "Only the Bots UI can change the bot's storage folder.",
+        });
+      }
       if (caller?.botId === existing.id && caller.linkOrigin === undefined) {
         yield* validateSelfEdit(existing, input);
       } else if (caller !== undefined) {
@@ -918,6 +952,16 @@ const make = Effect.gen(function* () {
         }
       }
       const { title: _existingTitle, description: _existingDescription, ...base } = existing;
+      const vaultPath =
+        input.vaultPath === undefined
+          ? existing.vaultPath
+          : input.vaultPath === null
+            ? null
+            : yield* resolveVault(input.vaultPath);
+      const memoryRoot =
+        vaultPath == null
+          ? path.join(config.stateDir, "bots", existing.id)
+          : BotStore.vaultBotRoot(path, vaultPath, existing.id);
       const bot: BotRecord = {
         ...base,
         name,
@@ -945,19 +989,73 @@ const make = Effect.gen(function* () {
         updatedAt: at,
         archivedAt,
         canCreateBots: input.canCreateBots ?? existing.canCreateBots ?? false,
+        ...(vaultPath === undefined ? {} : { vaultPath }),
+        memoryRoot,
       };
-      const identityUpdate =
-        input.rolePrompt !== undefined
+      const editIdentity = input.rolePrompt !== undefined;
+      const expectedIdentity =
+        input.expectedIdentitySha256 === undefined
+          ? existing.identityHash
+          : input.expectedIdentitySha256;
+      const syncEditedIdentity =
+        input.expectedIdentitySha256 === undefined
           ? syncIdentity(bot)
-          : rolePrompt !== existing.rolePrompt
-            ? memory.identityDrift(existing).pipe(
-                Effect.mapError(memoryFailure("bots.identityDrift")),
-                Effect.flatMap((drift) => (drift ? Effect.void : Effect.asVoid(syncIdentity(bot)))),
+          : memory
+              .writeFile(bot, {
+                relativePath: "IDENTITY.md",
+                content: bot.rolePrompt,
+                expectedSha256: expectedIdentity,
+              })
+              .pipe(Effect.mapError(memoryFailure("bots.syncIdentity")));
+      const identityUpdate = editIdentity
+        ? syncEditedIdentity
+        : rolePrompt !== existing.rolePrompt
+          ? memory.identityDrift(existing).pipe(
+              Effect.mapError(memoryFailure("bots.identityDrift")),
+              Effect.flatMap((drift) => (drift ? Effect.void : Effect.asVoid(syncIdentity(bot)))),
+            )
+          : undefined;
+      const updated =
+        memoryRoot === existing.memoryRoot
+          ? yield* store
+              .updateBot(bot, identityUpdate)
+              .pipe(
+                Effect.mapError((error) =>
+                  isMemoryConflict(error.cause)
+                    ? new BotOperationError({ message: error.cause.message, botId: bot.id })
+                    : serviceError("bots.update")(error),
+                ),
               )
-            : undefined;
-      const updated = yield* store
-        .updateBot(bot, identityUpdate)
-        .pipe(Effect.mapError(serviceError("bots.update")));
+          : yield* Effect.gen(function* () {
+              const previousFingerprint = yield* store
+                .memorySnapshot(bot.id, memoryRoot)
+                .pipe(Effect.mapError(serviceError("bots.memorySnapshot")));
+              return yield* memory
+                .relocate(
+                  existing,
+                  bot,
+                  previousFingerprint,
+                  editIdentity || rolePrompt !== existing.rolePrompt
+                    ? { expected: expectedIdentity, required: editIdentity }
+                    : undefined,
+                  (fingerprint) =>
+                    store
+                      .updateBot(bot, undefined, { root: existing.memoryRoot, fingerprint })
+                      .pipe(Effect.mapError(serviceError("bots.update"))),
+                )
+                .pipe(
+                  Effect.catchTags({
+                    BotMemoryDestinationError: (error) =>
+                      Effect.fail(
+                        new BotOperationError({
+                          message: error.message,
+                          botId: bot.id,
+                          cause: error,
+                        }),
+                      ),
+                  }),
+                );
+            });
       if (!updated) return yield* new BotNotFoundError({ botId: input.id });
       if (bot.name !== existing.name) {
         yield* renameMainThread(existing, bot).pipe(
@@ -975,6 +1073,14 @@ const make = Effect.gen(function* () {
 
     get: Effect.fn("BotService.get")(function* (input) {
       return yield* store.getBot(input.id).pipe(Effect.mapError(serviceError("bots.get")));
+    }),
+
+    notesMdStatus: Effect.fn("BotService.notesMdStatus")(function* (requested) {
+      const vault = yield* resolveVault(requested);
+      return yield* checkNotesMd(vault).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcesses),
+        Effect.provideService(FileSystem.FileSystem, fs),
+      );
     }),
 
     getSummary: Effect.fn("BotService.getSummary")(function* (input) {

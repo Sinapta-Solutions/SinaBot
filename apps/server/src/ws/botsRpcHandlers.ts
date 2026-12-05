@@ -253,6 +253,8 @@ export function makeBotsRpcHandlers(deps: {
           bot === null ? Effect.fail(notFound(input.id)) : Effect.succeed({ bot }),
         ),
       ),
+    [WS_METHODS.botsNotesMdCheck]: (input: { readonly vaultPath: string }) =>
+      bots.notesMdStatus(input.vaultPath),
     [WS_METHODS.botsCreate]: (input: Parameters<typeof bots.create>[0]) =>
       bots.create(input).pipe(
         Effect.map((bot) => ({ bot })),

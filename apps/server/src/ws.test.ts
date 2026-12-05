@@ -96,6 +96,7 @@ import * as CodexInstallation from "./provider/CodexInstallation.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as BotService from "./bots/BotService.ts";
+import * as BotOpenViking from "./bots/BotOpenViking.ts";
 import * as BotMemoryService from "./bots/BotMemoryService.ts";
 import * as BotConnectedAppsService from "./bots/BotConnectedAppsService.ts";
 import * as BotStore from "./bots/BotStore.ts";
@@ -986,6 +987,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
   Layer.mock(DocumentText.DocumentText)({}),
   Layer.mock(BotService.BotService)({}),
+  Layer.mock(BotOpenViking.BotOpenViking)({ captureEnabled: () => false }),
   Layer.mock(BotMemoryService.BotMemoryService)({}),
   Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({}),
   Layer.mock(BotStore.BotStore)({}),

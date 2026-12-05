@@ -170,6 +170,7 @@ const ScheduledTaskWebhookFilters = Schema.Array(ScheduledTaskWebhookFilter)
 
 const ScheduledTaskWebhookSchedule = Schema.Struct({
   type: Schema.Literal("webhook"),
+  runOnce: Schema.optional(Schema.Boolean),
   signature: Schema.NullOr(ScheduledTaskWebhookSignature),
   maxDeliveryAgeMinutes: Schema.optional(Schema.NullOr(WebhookMaxDeliveryAgeMinutes)),
   dedupe: Schema.optional(ScheduledTaskWebhookDedupe),
@@ -180,6 +181,11 @@ const ScheduledTaskWebhookSchedule = Schema.Struct({
 
 const ScheduledTaskUpsertWebhookSchedule = Schema.Struct({
   type: Schema.Literal("webhook"),
+  runOnce: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "First matching delivery only.",
+    }),
+  ),
   signature: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
@@ -200,7 +206,7 @@ const ScheduledTaskUpsertWebhookSchedule = Schema.Struct({
   filters: Schema.optional(ScheduledTaskWebhookFilters),
 }).annotate({
   description:
-    "Run per webhook request. Prompt can use {{body.path}}, {{headers.name}}, {{query.name}}, {{body}}, {{request}}.",
+    "Webhook templates: {{body.path}}, {{headers.name}}, {{query.name}}, {{body}}, {{request}}.",
 });
 
 /** Accept legacy sub-minute schedules so users can still manage them. */

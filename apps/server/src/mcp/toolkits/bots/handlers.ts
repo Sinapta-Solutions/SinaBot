@@ -1,12 +1,16 @@
 import { type BotRecord, OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { botDesignGuide } from "../../../bots/BotDesignGuide.ts";
 import { createdOverLink } from "../../../bots/BotLinkAccess.ts";
 import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotOpenViking from "../../../bots/BotOpenViking.ts";
 import * as BotService from "../../../bots/BotService.ts";
+import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import { assertNotLinked, fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { loadCaller, unavailable } from "../../threadAccess.ts";
 import { BotsToolkit } from "./tools.ts";
 import * as BotApps from "./apps.ts";
@@ -24,6 +28,30 @@ const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
 const botServiceFailure = (_error: BotService.BotServiceError) => unavailable();
+
+const ownedBotTurn = Effect.fn("mcp.bots.ownedMemoryTurn")(function* () {
+  const context = yield* loadCaller();
+  yield* assertNotLinked(context, "access this environment's long-term bot memory");
+  const thread = context.caller;
+  const invocation = yield* McpInvocationContext.McpInvocationContext;
+  if (
+    thread === undefined ||
+    thread.activeRunId === null ||
+    invocation.thread === undefined ||
+    thread.providerInstanceId !== invocation.thread.providerInstanceId
+  ) {
+    return yield* invalid("Long-term bot memory needs an active turn on this bot's thread.");
+  }
+  const owner = yield* BotFactory.callingBot();
+  if (owner?.bot == null || owner.bot.archivedAt !== null)
+    return yield* invalid("This thread has no active bot.");
+  return {
+    botId: owner.bot.id,
+    threadId: thread.id,
+    runId: thread.activeRunId,
+    provider: invocation.thread.providerInstanceId,
+  };
+});
 
 const memoryFailure = (
   error:
@@ -155,6 +183,42 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
       }),
     // A link's own bots only, which requireActingAs holds it to.
     { linkedCallers: "allowed" },
+  ),
+
+  bot_memory_search: McpToolAccess.readsAsCaller(({ subject }) =>
+    Effect.gen(function* () {
+      yield* ownedBotTurn();
+      const viking = yield* Effect.serviceOption(BotOpenViking.BotOpenViking);
+      if (Option.isNone(viking)) return { notes: [] };
+      const notes = yield* viking.value
+        .recall(subject, true)
+        .pipe(Effect.mapError(() => unavailable()));
+      return { notes };
+    }),
+  ),
+
+  bot_memory_remember: McpToolAccess.actsAsCaller(({ facts }) =>
+    Effect.gen(function* () {
+      const turn = yield* ownedBotTurn();
+      const viking = yield* Effect.serviceOption(BotOpenViking.BotOpenViking);
+      if (Option.isNone(viking)) return { queued: false };
+      const queued = yield* viking.value
+        .stage({ ...turn, facts })
+        .pipe(Effect.mapError(() => unavailable()));
+      if (queued) {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const { runs } = yield* projections
+          .getThreadRecords(turn.threadId, ["runs"], { runIds: [turn.runId] })
+          .pipe(Effect.mapError(() => unavailable()));
+        const status = runs[0]?.status;
+        if (status === "completed" || status === "failed" || status === "interrupted") {
+          yield* viking.value
+            .finish(turn.threadId, turn.runId, status === "completed")
+            .pipe(Effect.mapError(() => unavailable()));
+        }
+      }
+      return { queued };
+    }),
   ),
 
   bot_playbook_list: McpToolAccess.reads((input) =>

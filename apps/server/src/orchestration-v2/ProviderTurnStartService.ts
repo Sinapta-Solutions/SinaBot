@@ -51,6 +51,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { makeMentionContextResolver } from "../bots/BotMentionContext.ts";
 import { makeBotTurnContext } from "../bots/BotTurnContext.ts";
+import { makeBotRoutineStartCheck } from "../bots/BotRoutineHold.ts";
 import {
   makeRestoreMissingWorktree,
   ThreadWorktreeRestore,
@@ -440,6 +441,7 @@ export const layer: Layer.Layer<
     const worktreeRestore = yield* ThreadWorktreeRestore;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const makeBotContextSession = yield* makeBotTurnContext;
+    const checkBotRoutineStart = yield* makeBotRoutineStartCheck;
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -848,6 +850,17 @@ export const layer: Layer.Layer<
           });
         },
       );
+      const routineDenial = yield* checkBotRoutineStart(projection.thread, message).pipe(
+        Effect.orElseSucceed(() => "Could not verify this bot routine's authorization."),
+      );
+      if (routineDenial !== null) {
+        yield* settleStartFailure({
+          signal: "bot-routine-authorization",
+          title: "Bot routine could not start",
+          error: new Error(routineDenial),
+        });
+        return;
+      }
       if (
         expandAssistantCitationsForProvider(providerMessage.text).length >
         PROVIDER_SEND_TURN_MAX_INPUT_CHARS
@@ -2769,7 +2782,7 @@ export const layer: Layer.Layer<
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
         providerSessionId,
-        session: makeBotContextSession(deliverySession, projection.thread),
+        session: makeBotContextSession(deliverySession, projection.thread, providerMessage.text),
         run: runningRun,
         rootNode: runningRootNode,
         checkpointScope,

@@ -250,6 +250,7 @@ interface ScheduledTaskRow {
   readonly updated_at: string;
   readonly next_run_at: string | null;
   readonly last_run_at: string | null;
+  readonly last_run_webhook_delivery_id: string | null;
   readonly last_run_status: string;
   readonly last_run_error: string | null;
   readonly run_count: number;
@@ -386,6 +387,16 @@ function requireFutureOnce(
     ? taskError("The run time has passed. Pick a time in the future.", { taskId })
     : Effect.void;
 }
+
+const isOneTimeWebhook = (schedule: ScheduledTask["schedule"]) =>
+  schedule.type === "webhook" && schedule.runOnce === true;
+const sameTrigger = Schema.toEquivalence(ScheduledTask.fields.schedule);
+
+const consumedWebhook = (task: Pick<ScheduledTask, "schedule" | "lastRunAt">) =>
+  isOneTimeWebhook(task.schedule) && task.lastRunAt !== null;
+
+const consumedWebhookMessage =
+  "This one-time webhook already ran. Create a new task to resume again.";
 
 function errorMessage(error: unknown): string {
   const failure = Cause.isCause(error) ? Cause.squash(error) : error;
@@ -582,6 +593,7 @@ export const layer = Layer.effect(
         updated_at,
         next_run_at,
         last_run_at,
+        last_run_webhook_delivery_id,
         last_run_status,
         last_run_error,
         run_count,
@@ -624,6 +636,7 @@ export const layer = Layer.effect(
         updated_at,
         next_run_at,
         last_run_at,
+        last_run_webhook_delivery_id,
         last_run_status,
         last_run_error,
         run_count,
@@ -839,6 +852,9 @@ export const layer = Layer.effect(
       sql`
         UPDATE scheduled_tasks
         SET updated_at = ${input.completedAtIso},
+            enabled = CASE
+              WHEN ${input.pendingOutcome === null} AND json_extract(schedule_json, '$.runOnce') = 1
+              THEN 0 ELSE enabled END,
             next_run_at = ${input.nextRunAtIso},
             last_run_status = ${input.status},
             last_run_error = ${input.error},
@@ -950,26 +966,31 @@ export const layer = Layer.effect(
       threadId: ThreadId,
       messageId: MessageId,
     ) {
-      const finished = sql`
+      const finished = sql<{ readonly one_shot: number | null }>`
         UPDATE scheduled_tasks
-        SET pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
+        SET pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL,
+            enabled = CASE WHEN json_extract(schedule_json, '$.runOnce') = 1 THEN 0 ELSE enabled END
         WHERE task_id = ${taskId} AND pending_outcome_message_id = ${messageId}
+        RETURNING json_extract(schedule_json, '$.runOnce') AS one_shot
       `;
+      const finish = finished.pipe(
+        Effect.flatMap((rows) => (rows[0]?.one_shot === 1 ? notifyChanged : Effect.void)),
+      );
       const shell = yield* threadManagement.getThreadShell(threadId);
-      if (shell === null) return yield* finished;
+      if (shell === null) return yield* finish;
       const thread = { projectId: shell.projectId, threadId };
       const {
         runs: [dispatched],
       } = yield* threadManagement.getProjectThreadRecords(thread, ["runs"], {
         scheduledRunMessageId: messageId,
       });
-      if (dispatched === undefined) return yield* finished;
+      if (dispatched === undefined) return yield* finish;
       const { run } = yield* threadManagement.waitForThread({
         ...thread,
         runId: dispatched.id,
         timeoutMs: RUN_OUTCOME_WAIT_MS,
       });
-      if (run === null) return yield* finished;
+      if (run === null) return yield* finish;
       if (!ThreadManagementService.isTerminalRunStatus(run.status)) return;
       const clearHeldWarning = () =>
         sql`
@@ -990,7 +1011,7 @@ export const layer = Layer.effect(
           RETURNING task_id
         `;
         if (cleared.length > 0 || removed.length > 0) yield* notifyChanged;
-        return yield* finished;
+        return yield* finish;
       }
       // Only the run's failed errors feed latestRootProviderFailure; a long-lived task
       // thread holds tens of thousands of items.
@@ -1024,7 +1045,7 @@ export const layer = Layer.effect(
         RETURNING task_id
       `;
       if (updated.length > 0) yield* notifyChanged;
-      yield* finished;
+      yield* finish;
     });
 
     const watchRunOutcome = (
@@ -1135,6 +1156,23 @@ export const layer = Layer.effect(
                     ? "The task was paused before this delivery ran."
                     : null;
           if (reason !== null) return yield* new WebhookDeliverySkipped({ reason });
+          if (
+            (isOneTimeWebhook(active.schedule) || isOneTimeWebhook(task.schedule)) &&
+            !sameTrigger(active.schedule, task.schedule)
+          ) {
+            return yield* new WebhookDeliverySkipped({
+              reason: "The one-time trigger changed before this delivery ran.",
+            });
+          }
+          if (consumedWebhook(active)) {
+            // A persisted in-flight delivery can replay with the same command id after a restart.
+            const [row] = yield* getRows(active.id);
+            if (row?.last_run_webhook_delivery_id !== webhook.deliveryId) {
+              return yield* new WebhookDeliverySkipped({
+                reason: "This one-time webhook already ran.",
+              });
+            }
+          }
         }
 
         if (webhook === undefined) yield* markRunning(active.id, startedAtIso);
@@ -1648,6 +1686,10 @@ export const layer = Layer.effect(
                       prefix: input.schedule.signature.prefix,
                     },
               maxDeliveryAgeMinutes: input.schedule.maxDeliveryAgeMinutes ?? null,
+              ...((input.schedule.runOnce ??
+              (existingTask?.schedule.type === "webhook" && existingTask.schedule.runOnce))
+                ? { runOnce: true }
+                : {}),
               ...(input.schedule.dedupe === undefined
                 ? existingTask?.schedule.type === "webhook" &&
                   existingTask.schedule.dedupe !== undefined
@@ -1666,6 +1708,13 @@ export const layer = Layer.effect(
           : input.schedule.type === "once"
             ? { type: "once", runAt: iso(DateTime.makeUnsafe(input.schedule.runAt)) }
             : input.schedule;
+      if (
+        input.enabled &&
+        existingTask !== null &&
+        consumedWebhook({ ...existingTask, schedule })
+      ) {
+        return yield* taskError(consumedWebhookMessage, { taskId: id });
+      }
       const webhook =
         input.schedule.type === "webhook"
           ? yield* Effect.gen(function* () {
@@ -1752,6 +1801,9 @@ export const layer = Layer.effect(
       "ScheduledTaskService.setEnabled",
     )(function* (input) {
       const existing = yield* loadTask(input.id);
+      if (input.enabled && consumedWebhook(existing)) {
+        return yield* taskError(consumedWebhookMessage, { taskId: input.id });
+      }
       if (existing.enabled === input.enabled) return { task: existing };
       if (
         input.enabled &&
@@ -2431,7 +2483,7 @@ export const layer = Layer.effect(
             yield* observe("rate_limited");
             return yield* releaseClaim({ _tag: "rate_limited", outcome: "rate_limited" } as const);
           }
-          if (!task.enabled) {
+          if (!task.enabled || consumedWebhook(task)) {
             yield* log("disabled");
             yield* observe("disabled");
             return { _tag: "disabled" as const };

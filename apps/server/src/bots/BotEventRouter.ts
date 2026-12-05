@@ -22,6 +22,7 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as BotMemoryUpkeepService from "./BotMemoryUpkeepService.ts";
+import * as BotOpenViking from "./BotOpenViking.ts";
 import { threadOwningBot } from "./BotOwnership.ts";
 import * as BotStore from "./BotStore.ts";
 
@@ -124,6 +125,7 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const store = yield* BotStore.BotStore;
   const memoryUpkeep = yield* Effect.serviceOption(BotMemoryUpkeepService.BotMemoryUpkeepService);
+  const viking = yield* Effect.serviceOption(BotOpenViking.BotOpenViking);
   const projectStore = yield* Effect.serviceOption(ProjectStore.ProjectStoreV2);
   const serviceScope = yield* Effect.scope;
 
@@ -186,9 +188,14 @@ const make = Effect.gen(function* () {
   });
 
   const routeEvent = Effect.fnUntraced(function* (event: OrchestrationV2DomainEvent) {
-    return event.type === "run.updated"
-      ? yield* recordFinishedRun(event.threadId, event.payload)
-      : false;
+    if (event.type !== "run.updated") return false;
+    const run = event.payload;
+    const queued =
+      Option.isSome(viking) && (isTerminalRunStatus(run.status) || run.status === "interrupted")
+        ? yield* viking.value.finish(event.threadId, run.id, run.status === "completed")
+        : false;
+    const recorded = yield* recordFinishedRun(event.threadId, run);
+    return queued || recorded;
   });
 
   // Per-event stream loop: retries transient failures with bounded backoff before advancing past a poison event.

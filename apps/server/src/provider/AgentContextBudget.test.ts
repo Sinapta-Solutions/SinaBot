@@ -181,14 +181,17 @@ it.effect("agent context matches the committed budget", () =>
     const mcp = yield* McpServer.McpServer;
     // The factory is available in regular threads. Other bot tools still require a bot context.
     const factoryTools = new Set(["bot_create", "bot_update", "bot_design_guide"]);
+    const botOnlyVisibility = new Set<unknown>([
+      McpInvocationContext.hiddenWithoutBots,
+      McpInvocationContext.hiddenWithoutBotThread,
+    ]);
     const botTools = mcp.tools.filter(({ tool }) => tool.name.startsWith("bot_"));
     expect(botTools.length).toBeGreaterThan(0);
     expect(
       botTools
         .filter(
           ({ annotations }) =>
-            Context.getOrUndefined(annotations, McpSchema.EnabledWhen) !==
-            McpInvocationContext.hiddenWithoutBots,
+            !botOnlyVisibility.has(Context.getOrUndefined(annotations, McpSchema.EnabledWhen)),
         )
         .map(({ tool }) => tool.name)
         .toSorted(),
@@ -197,7 +200,7 @@ it.effect("agent context matches the committed budget", () =>
       const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
       // No agent in a thread is offered these, so they cost no agent any context.
       return (
-        enabledWhen !== McpInvocationContext.hiddenWithoutBots &&
+        !botOnlyVisibility.has(enabledWhen) &&
         enabledWhen !== McpInvocationContext.hiddenFromThreads &&
         enabledWhen !== McpInvocationContext.linkedCallersOnly
       );

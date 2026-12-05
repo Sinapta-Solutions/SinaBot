@@ -148,6 +148,7 @@ import * as BotMemoryService from "./bots/BotMemoryService.ts";
 import * as BotConnectedAppsService from "./bots/BotConnectedAppsService.ts";
 import * as BotStore from "./bots/BotStore.ts";
 import { makeBotsRpcHandlers } from "./ws/botsRpcHandlers.ts";
+import * as BotOpenViking from "./bots/BotOpenViking.ts";
 import { makeR3MoveInRpcHandlers } from "./r3/autoMoveIn/rpcHandlers.ts";
 import * as ThreadMove from "./r3/ThreadMove.ts";
 import * as Workflows from "./workflows/Workflows.ts";
@@ -1642,6 +1643,7 @@ export const layerWsRpc = (
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const bots = yield* BotService.BotService;
       const botMemory = yield* BotMemoryService.BotMemoryService;
+      const botOpenViking = yield* BotOpenViking.BotOpenViking;
       const botConnectedApps = yield* BotConnectedAppsService.BotConnectedAppsService;
       const botStore = yield* BotStore.BotStore;
       const threadMove = yield* ThreadMove.ThreadMove;
@@ -2131,6 +2133,8 @@ export const layerWsRpc = (
 
       const handlers = ServerWsRpcGroup.of({
         ...botsRpcHandlers,
+        [WS_METHODS.botsOpenVikingGet]: () => botOpenViking.settings,
+        [WS_METHODS.botsOpenVikingUpdate]: botOpenViking.configure,
         ...(yield* makeR3MoveInRpcHandlers),
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),

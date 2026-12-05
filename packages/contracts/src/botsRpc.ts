@@ -24,6 +24,10 @@ import {
   BotMemoryWriteInput,
   BotMemoryWriteResult,
   BotMutationResult,
+  BotNotesMdCheckInput,
+  BotNotesMdCheckResult,
+  BotOpenVikingSettings,
+  BotOpenVikingUpdateInput,
   BotOperationError,
   BotPlaybookListInput,
   BotPlaybookListResult,
@@ -55,6 +59,9 @@ export const BOT_WS_METHODS = {
   botsGet: "bots.get",
   botsCreate: "bots.create",
   botsUpdate: "bots.update",
+  botsNotesMdCheck: "bots.notesMd.check",
+  botsOpenVikingGet: "bots.openViking.get",
+  botsOpenVikingUpdate: "bots.openViking.update",
   botsDelete: "bots.delete",
   botsEnsureMainThread: "bots.ensureMainThread",
   botsMemoryList: "bots.memory.list",
@@ -105,6 +112,24 @@ const WsBotsCreateRpc = Rpc.make(BOT_WS_METHODS.botsCreate, {
 const WsBotsUpdateRpc = Rpc.make(BOT_WS_METHODS.botsUpdate, {
   payload: BotUpdateInput,
   success: BotMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsNotesMdCheckRpc = Rpc.make(BOT_WS_METHODS.botsNotesMdCheck, {
+  payload: BotNotesMdCheckInput,
+  success: BotNotesMdCheckResult,
+  error: BotRpcError,
+});
+
+const WsBotsOpenVikingGetRpc = Rpc.make(BOT_WS_METHODS.botsOpenVikingGet, {
+  payload: Schema.Struct({}),
+  success: BotOpenVikingSettings,
+  error: BotRpcError,
+});
+
+const WsBotsOpenVikingUpdateRpc = Rpc.make(BOT_WS_METHODS.botsOpenVikingUpdate, {
+  payload: BotOpenVikingUpdateInput,
+  success: BotOpenVikingSettings,
   error: BotRpcError,
 });
 
@@ -224,6 +249,9 @@ export const BOT_RPCS = [
   WsBotsGetRpc,
   WsBotsCreateRpc,
   WsBotsUpdateRpc,
+  WsBotsNotesMdCheckRpc,
+  WsBotsOpenVikingGetRpc,
+  WsBotsOpenVikingUpdateRpc,
   WsBotsDeleteRpc,
   WsBotsEnsureMainThreadRpc,
   WsBotsMemoryListRpc,

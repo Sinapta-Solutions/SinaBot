@@ -98,7 +98,16 @@ vi.mock("~/state/entities", async (importOriginal) => ({
 }));
 vi.mock("~/state/environments", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/state/environments")>()),
+  useEnvironments: () => ({ environments: [] }),
   usePrimaryEnvironmentId: () => "environment:a",
+}));
+vi.mock("~/state/filesystem", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/state/filesystem")>()),
+  useFilesystemReadAccess: () => ({ canReadFiles: false }),
+}));
+vi.mock("~/state/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/state/session")>()),
+  useEnvironmentScope: () => true,
 }));
 vi.mock("~/state/preview", () => ({ previewEnvironment: { open: {} } }));
 vi.mock("~/state/server", async (importOriginal) => ({
@@ -247,6 +256,7 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
   await userEvent.click(page.getByRole("button", { name: "Bot actions" }));
   await userEvent.click(page.getByRole("menuitem", { name: /Edit bot/ }));
   await expect.element(page.getByRole("dialog")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Bot files" })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["connected-apps"]);
   expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
 });

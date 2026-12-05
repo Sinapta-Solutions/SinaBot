@@ -45,6 +45,11 @@ export function createBotEnvironmentAtoms<R, E>(
     staleTimeMs: 30_000,
     refreshTrigger: ({ environmentId }) => liveSignal(environmentId),
   });
+  const openViking = createEnvironmentGuardedRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bots:open-viking",
+    tag: WS_METHODS.botsOpenVikingGet,
+    staleTimeMs: 10_000,
+  });
   const memory = createEnvironmentGuardedRpcQueryAtomFamily(runtime, {
     label: "environment-data:bots:memory",
     tag: WS_METHODS.botsMemoryList,
@@ -76,6 +81,15 @@ export function createBotEnvironmentAtoms<R, E>(
   return {
     live,
     settings,
+    openViking,
+    configureOpenViking: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:configure-open-viking",
+      tag: WS_METHODS.botsOpenVikingUpdate,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSuccess: ({ environmentId }, registry) =>
+        Effect.sync(() => registry.refresh(openViking({ environmentId, input: {} }))),
+    }),
     get: createEnvironmentGuardedRpcQueryAtomFamily(runtime, {
       label: "environment-data:bots:get",
       tag: WS_METHODS.botsGet,
@@ -83,6 +97,11 @@ export function createBotEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId }) => liveSignal(environmentId),
     }),
     memory,
+    notesMdCheck: createEnvironmentGuardedRpcQueryAtomFamily(runtime, {
+      label: "environment-data:bots:notesmd-check",
+      tag: WS_METHODS.botsNotesMdCheck,
+      staleTimeMs: 0,
+    }),
     memoryFile: createEnvironmentGuardedRpcQueryAtomFamily(runtime, {
       label: "environment-data:bots:memory-file",
       tag: WS_METHODS.botsMemoryRead,

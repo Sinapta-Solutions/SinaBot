@@ -5,6 +5,7 @@ import {
   BotPlaybookId,
   ForwardCompatibleArray,
   IsoDateTime,
+  NonNegativeInt,
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -12,6 +13,7 @@ import {
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2LinkOrigin } from "./orchestrationV2.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 import { PreviewTabId } from "./preview.ts";
 import { PreviewAutomationWorkflowStep } from "./previewAutomation.ts";
 
@@ -57,6 +59,9 @@ export type BotProvenance = typeof BotProvenance.Type;
 export const BotTemplate = Schema.Literal("hatch");
 export type BotTemplate = typeof BotTemplate.Type;
 
+const BotVaultDirectory = TrimmedNonEmptyString.check(Schema.isMaxLength(4096));
+const BotVaultPath = Schema.NullOr(BotVaultDirectory);
+
 export const BotRecord = Schema.Struct({
   id: BotId,
   name: BotName,
@@ -74,6 +79,7 @@ export const BotRecord = Schema.Struct({
   browserProfileId: Schema.NullOr(Schema.String),
   mainThreadId: Schema.NullOr(ThreadId),
   memoryRoot: Schema.String,
+  vaultPath: Schema.optional(BotVaultPath),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   archivedAt: Schema.NullOr(IsoDateTime),
@@ -85,6 +91,7 @@ export type BotRecord = typeof BotRecord.Type;
 
 export const BotLiveState = Schema.Struct({
   identityDrift: Schema.Boolean,
+  vaultUnavailable: Schema.optional(Schema.Boolean),
 });
 export type BotLiveState = typeof BotLiveState.Type;
 
@@ -145,6 +152,8 @@ export const BotUpdateInput = Schema.Struct({
   title: Schema.optional(Schema.NullOr(BotTitle)),
   description: Schema.optional(Schema.NullOr(Schema.String)),
   rolePrompt: Schema.optional(Schema.String),
+  vaultPath: Schema.optional(BotVaultPath),
+  expectedIdentitySha256: Schema.optional(Schema.NullOr(Sha256Hex)),
   avatar: Schema.optional(BotAvatar),
   preferredModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optional(Schema.NullOr(RuntimeMode)),
@@ -157,6 +166,37 @@ export const BotUpdateInput = Schema.Struct({
   canCreateBots: Schema.optional(Schema.Boolean),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
+
+export const BotNotesMdCheckInput = Schema.Struct({ vaultPath: BotVaultDirectory });
+export const BotNotesMdCheckResult = Schema.Struct({
+  status: Schema.Literals(["missing", "unregistered", "registered", "verified", "failed"]),
+});
+export type BotNotesMdCheckResult = typeof BotNotesMdCheckResult.Type;
+export const BOT_NOTESMD_TEST_NOTE = "SinaBot NotesMD Test";
+export const BOT_NOTESMD_TEST_CONTENT = "sinabot-notesmd-ok";
+
+const OpenVikingEndpoint = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
+export const BotOpenVikingUpdateInput = Schema.Struct({
+  endpoint: Schema.NullOr(OpenVikingEndpoint),
+  apiKey: Schema.optional(Schema.String.check(Schema.isMaxLength(4096))),
+  externalCapture: Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(32)),
+});
+export type BotOpenVikingUpdateInput = typeof BotOpenVikingUpdateInput.Type;
+export const BotOpenVikingSettings = Schema.Struct({
+  endpoint: Schema.NullOr(OpenVikingEndpoint),
+  hasApiKey: Schema.Boolean,
+  externalCapture: Schema.Array(ProviderInstanceId),
+  status: Schema.Literals(["disabled", "connected", "unavailable"]),
+  pending: NonNegativeInt,
+  retrying: NonNegativeInt,
+});
+export type BotOpenVikingSettings = typeof BotOpenVikingSettings.Type;
+
+export const BotMemoryFact = Schema.Struct({
+  kind: Schema.Literals(["decision", "preference", "verified-result", "follow-up"]),
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(360)),
+});
+export type BotMemoryFact = typeof BotMemoryFact.Type;
 
 export const BotListInput = Schema.Struct({
   includeArchived: Schema.optional(Schema.Boolean),

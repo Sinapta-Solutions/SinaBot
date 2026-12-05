@@ -2,9 +2,11 @@ import type {
   BotAvatar,
   BotCreateInput,
   BotRecord,
+  BotSummary,
   BotTemplate,
   BotUpdateInput,
   BrowserProfile,
+  EnvironmentId,
   ModelSelection,
   ProjectId,
   RuntimeMode,
@@ -17,6 +19,7 @@ import { cn } from "~/lib/utils";
 import { lucideIconByName } from "~/lib/lucideIconByName";
 import { BOT_AVATAR_COLORS, BotAvatarBadge, resolveBotAvatarColor } from "./BotAvatarBadge";
 import { BotPreferredModelPicker } from "./BotModelPicker";
+import { BotStorageSettings } from "./BotStorageSettings";
 import { BOT_RUNTIME_MODE_LABELS, BOT_RUNTIME_MODES } from "./botRuntimeModes";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -52,7 +55,8 @@ export interface BotEditorConnectedAppOption {
 export interface BotEditorDialogProps {
   readonly open: boolean;
   readonly mode: "create" | "edit";
-  readonly initialBot?: BotRecord | undefined;
+  readonly initialBot?: (BotRecord & Pick<BotSummary, "vaultUnavailable">) | undefined;
+  readonly environmentId?: EnvironmentId | undefined;
   readonly projects: readonly BotEditorProjectOption[];
   readonly browserProfiles: readonly BrowserProfile[];
   readonly connectedApps: readonly BotEditorConnectedAppOption[];
@@ -155,6 +159,7 @@ export function BotEditorDialog({
   open,
   mode,
   initialBot,
+  environmentId,
   projects,
   browserProfiles,
   connectedApps,
@@ -173,6 +178,7 @@ export function BotEditorDialog({
         <BotEditorBody
           mode={mode}
           initialBot={initialBot}
+          environmentId={environmentId}
           projects={projects}
           browserProfiles={browserProfiles}
           connectedApps={connectedApps}
@@ -188,6 +194,7 @@ export function BotEditorDialog({
 function BotEditorBody({
   mode,
   initialBot,
+  environmentId,
   projects,
   browserProfiles,
   connectedApps,
@@ -205,6 +212,8 @@ function BotEditorBody({
   const [title, setTitle] = useState(initialBot?.title ?? "");
   const [description, setDescription] = useState(initialBot?.description ?? "");
   const [rolePrompt, setRolePrompt] = useState(initialBot?.rolePrompt ?? PERSONA_PRESETS[0].prompt);
+  const [vaultEnabled, setVaultEnabled] = useState(initialBot?.vaultPath != null);
+  const [vaultPath, setVaultPath] = useState(initialBot?.vaultPath ?? "");
   const [avatarKind, setAvatarKind] = useState<BotAvatar["kind"]>(
     initialBot?.avatar.kind ?? "monogram",
   );
@@ -300,12 +309,25 @@ function BotEditorBody({
       browserProfileId: selectedBrowserProfileId,
     };
     if (mode === "edit" && initialBot) {
+      const destination = vaultEnabled ? vaultPath.trim() : null;
+      if (destination === "") {
+        setError(gt`Enter the path of an existing Obsidian vault.`);
+        return;
+      }
       await onSubmit({
         ...shared,
         id: initialBot.id,
         title: title.trim() || null,
         description: description.trim() || null,
-        ...(rolePrompt === initialBot.rolePrompt ? {} : { rolePrompt }),
+        ...(rolePrompt === initialBot.rolePrompt
+          ? {}
+          : {
+              rolePrompt,
+              ...(initialBot.vaultPath == null
+                ? {}
+                : { expectedIdentitySha256: initialBot.identityHash }),
+            }),
+        ...(destination === (initialBot.vaultPath ?? null) ? {} : { vaultPath: destination }),
         ...(canCreateBots === (initialBot.canCreateBots ?? false) ? {} : { canCreateBots }),
       });
     } else {
@@ -342,6 +364,18 @@ function BotEditorBody({
       </DialogHeader>
       <DialogPanel>
         <div className="space-y-5">
+          {mode === "edit" && initialBot !== undefined && environmentId !== undefined ? (
+            <BotStorageSettings
+              environmentId={environmentId}
+              activePath={initialBot.memoryRoot}
+              unavailable={initialBot.vaultUnavailable === true}
+              enabled={vaultEnabled}
+              path={vaultPath}
+              busy={saving}
+              onEnabledChange={setVaultEnabled}
+              onPathChange={setVaultPath}
+            />
+          ) : null}
           {mode === "create" ? (
             <div className="space-y-2">
               <Label htmlFor="bot-template">{gt`Template`}</Label>
