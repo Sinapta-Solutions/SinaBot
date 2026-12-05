@@ -4,8 +4,6 @@ import {
   type BotOpenVikingSettings,
   type BotOpenVikingUpdateInput,
   BotOperationError,
-  type ProviderInstanceId,
-  ProviderInstanceId as ProviderInstanceIdSchema,
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -41,7 +39,6 @@ const StoredConnection = Schema.Struct({
   apiKey: Schema.NullOr(Schema.String),
   user: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,128}$/)),
   fingerprint: Schema.String,
-  externalCapture: Schema.Array(ProviderInstanceIdSchema),
 });
 type StoredConnection = typeof StoredConnection.Type;
 const storedJson = Schema.fromJsonString(StoredConnection);
@@ -57,18 +54,20 @@ const decodeIdentity = Schema.decodeUnknownEffect(
     }),
   }),
 );
+const SearchHits = Schema.Array(
+  Schema.Struct({
+    uri: Schema.String,
+    score: Schema.Number,
+    abstract: Schema.String,
+    content: Schema.optional(Schema.String),
+  }),
+);
 const decodeSearch = Schema.decodeUnknownEffect(
   Schema.Struct({
     status: Schema.Literal("ok"),
     result: Schema.Struct({
-      resources: Schema.Array(
-        Schema.Struct({
-          uri: Schema.String,
-          score: Schema.Number,
-          abstract: Schema.String,
-          content: Schema.optional(Schema.String),
-        }),
-      ),
+      resources: SearchHits,
+      memories: Schema.optional(SearchHits),
     }),
   }),
 );
@@ -78,6 +77,38 @@ const decodeWrite = Schema.decodeUnknownEffect(
     result: Schema.Struct({ uri: Schema.String }),
   }),
 );
+const decodeProfile = Schema.decodeUnknownEffect(
+  Schema.Struct({ status: Schema.Literal("ok"), result: Schema.String }),
+);
+const decodeSession = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    result: Schema.Struct({ message_count: Schema.Number, commit_count: Schema.Number }),
+  }),
+);
+const decodeAccepted = Schema.decodeUnknownEffect(Schema.Struct({ status: Schema.Literal("ok") }));
+const decodeCommit = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    result: Schema.Struct({ archived: Schema.Literal(true) }),
+  }),
+);
+const captureMessagesJson = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({ role: Schema.Literals(["user", "assistant"]), content: Schema.String }),
+  ),
+);
+const decodeCaptureMessages = Schema.decodeUnknownEffect(captureMessagesJson);
+const encodeCaptureMessages = Schema.encodeEffect(captureMessagesJson);
+interface CaptureOrigin {
+  readonly botId: BotId;
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+}
+interface TurnCapture {
+  readonly request: string;
+  readonly reply?: string | undefined;
+}
 
 interface CaptureRow {
   readonly run_id: string;
@@ -87,7 +118,7 @@ interface CaptureRow {
 }
 
 const unsafeContent =
-  /(?:```|-----BEGIN |\b(?:bearer\s+\S+|(?:api[-_ ]?key|password|passphrase|senha|credential|credencial|secret|segredo|access[-_ ]?token)\s*[:=]\s*\S+)|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|https?:\/\/[^\s]+[?@]|\b[A-Za-z0-9_-]{36,}\b)/iu;
+  /(?:```|-----BEGIN |\b(?:bearer\s+\S+|(?:api[-_ ]?key|password|passphrase|senha|credential|credencial|secret|segredo|access[-_ ]?token|pin)\s*(?:[:=]|\bis\b|é)\s*\S+)|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|https?:\/\/[^\s]+[?@]|\b[A-Za-z0-9_-]{36,}\b)/iu;
 const safeText = (text: string, max: number) => {
   const value = text.trim();
   return value === "" || unsafeContent.test(value) ? "" : value.replace(/\s+/g, " ").slice(0, max);
@@ -104,7 +135,7 @@ export class BotOpenViking extends Context.Service<
     readonly configure: (
       input: BotOpenVikingUpdateInput,
     ) => Effect.Effect<BotOpenVikingSettings, BotOperationError>;
-    readonly captureEnabled: (provider: ProviderInstanceId) => boolean;
+    readonly captureEnabled: () => boolean;
     readonly recall: (
       subject: string,
       detailed?: boolean,
@@ -112,17 +143,21 @@ export class BotOpenViking extends Context.Service<
       ReadonlyArray<{ readonly source: string; readonly text: string }>,
       BotOperationError
     >;
-    readonly stage: (input: {
-      readonly botId: BotId;
-      readonly threadId: ThreadId;
-      readonly runId: RunId;
-      readonly provider: ProviderInstanceId;
-      readonly facts: readonly BotMemoryFact[];
-    }) => Effect.Effect<boolean, BotOperationError>;
+    readonly begin: (input: CaptureOrigin) => Effect.Effect<void, BotOperationError>;
+    readonly awaitsCapture: (
+      threadId: ThreadId,
+      runId: RunId,
+    ) => Effect.Effect<boolean, BotOperationError>;
+    readonly stage: (
+      input: CaptureOrigin & {
+        readonly facts: readonly BotMemoryFact[];
+      },
+    ) => Effect.Effect<boolean, BotOperationError>;
     readonly finish: (
       threadId: ThreadId,
       runId: RunId,
       completed: boolean,
+      turn?: TurnCapture,
     ) => Effect.Effect<boolean, BotOperationError>;
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
     readonly drain: Effect.Effect<void, BotOperationError>;
@@ -154,6 +189,7 @@ const make = Effect.gen(function* () {
   let status: BotOpenVikingSettings["status"] = connection === null ? "disabled" : "unavailable";
 
   const memoryRoot = (stored: StoredConnection) => `viking://user/${stored.user}/resources/sinabot`;
+  const extractedRoot = (stored: StoredConnection) => `viking://user/${stored.user}/memories`;
 
   const request = Effect.fn("BotOpenViking.request")(function* (
     target: Pick<StoredConnection, "endpoint" | "apiKey">,
@@ -215,7 +251,7 @@ const make = Effect.gen(function* () {
     return {
       endpoint: current.endpoint,
       hasApiKey: current.apiKey !== null,
-      externalCapture: current.externalCapture,
+      externalCapture: [],
       status,
       pending: counts?.pending ?? 0,
       retrying: counts?.retrying ?? 0,
@@ -264,7 +300,6 @@ const make = Effect.gen(function* () {
         apiKey,
         user,
         fingerprint,
-        externalCapture: [...new Set(input.externalCapture)],
       };
       const encoded = yield* encodeStored(next).pipe(Effect.mapError(persistence));
       yield* secrets.set(CONFIG_SECRET, encoder.encode(encoded)).pipe(Effect.mapError(persistence));
@@ -276,8 +311,35 @@ const make = Effect.gen(function* () {
     exclusive,
   );
 
-  const captureEnabled = (provider: ProviderInstanceId) =>
-    connection !== null && !connection.externalCapture.includes(provider);
+  const captureEnabled = () => connection !== null;
+
+  const captureSession = Effect.fnUntraced(function* (current: StoredConnection, row: CaptureRow) {
+    const messages = yield* decodeCaptureMessages(row.content).pipe(Effect.mapError(persistence));
+    const sessionId = Hex.encode(
+      yield* digest
+        .digest(Digest.sha256, encoder.encode(`${environmentId}\n${row.run_id}`))
+        .pipe(Effect.mapError(persistence)),
+    );
+    const sessionPath = `/api/v1/sessions/sinabot-${sessionId}`;
+    const { result } = yield* request(current, `${sessionPath}?auto_create=true`).pipe(
+      Effect.flatMap(decodeSession),
+      Effect.mapError(unavailable),
+    );
+    // The session belongs to one run. Counters let a retry recover a lost append or commit reply.
+    if (result.commit_count > 0 && result.message_count === 0) return;
+    if (result.message_count === 0) {
+      yield* request(current, `${sessionPath}/messages/batch`, { messages }).pipe(
+        Effect.flatMap(decodeAccepted),
+        Effect.mapError(unavailable),
+      );
+    } else if (result.message_count !== messages.length) {
+      return yield* unavailable();
+    }
+    yield* request(current, `${sessionPath}/commit`, { keep_recent_count: 0 }).pipe(
+      Effect.flatMap(decodeCommit),
+      Effect.mapError(unavailable),
+    );
+  });
 
   const drain = Effect.gen(function* () {
     const current = connection;
@@ -290,13 +352,21 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(persistence));
     for (const row of rows) {
       const uri = `${memoryRoot(current)}/${segment(environmentId)}/${segment(row.bot_id)}/run-${segment(row.run_id)}.md`;
-      const outcome = yield* request(current, "/api/v1/content/write", {
-        uri,
-        content: row.content,
-        mode: "replace",
-        wait: true,
-      }).pipe(Effect.flatMap(decodeWrite), Effect.timeout("15 seconds"), Effect.result);
-      if (outcome._tag === "Success" && outcome.success.result.uri === uri) {
+      const send = row.content.startsWith("[")
+        ? captureSession(current, row)
+        : request(current, "/api/v1/content/write", {
+            uri,
+            content: row.content,
+            mode: "replace",
+            wait: true,
+          }).pipe(
+            Effect.flatMap(decodeWrite),
+            Effect.flatMap(({ result }) =>
+              result.uri === uri ? Effect.void : Effect.fail(unavailable()),
+            ),
+          );
+      const outcome = yield* send.pipe(Effect.timeout("15 seconds"), Effect.result);
+      if (outcome._tag === "Success") {
         yield* sql`UPDATE bot_viking_capture SET state = 'done', content = '' WHERE run_id = ${row.run_id}`.pipe(
           Effect.mapError(persistence),
         );
@@ -327,11 +397,12 @@ const make = Effect.gen(function* () {
       const query = safeText(subject, 480);
       if (query === "" || (current.apiKey !== null && subject.includes(current.apiKey))) return [];
       const target = memoryRoot(current);
+      const extracted = extractedRoot(current);
       const limit = detailed ? 5 : 3;
-      const result = yield* request(current, "/api/v1/search/find", {
+      const search = request(current, "/api/v1/search/find", {
         query,
-        target_uri: target,
-        context_type: ["resource"],
+        target_uri: [target, extracted],
+        context_type: ["resource", "memory"],
         limit,
         level: [2],
         score_threshold: MIN_SCORE,
@@ -341,18 +412,45 @@ const make = Effect.gen(function* () {
         Effect.timeout(detailed ? "5 seconds" : "1500 millis"),
         Effect.result,
       );
+      const profile = detailed
+        ? Effect.succeed("")
+        : request(
+            current,
+            `/api/v1/content/read?uri=${encodeURIComponent(`${extracted}/profile.md`)}`,
+          ).pipe(
+            Effect.flatMap(decodeProfile),
+            Effect.timeout("1500 millis"),
+            Effect.map(({ result }) =>
+              current.apiKey !== null && result.includes(current.apiKey)
+                ? ""
+                : safeText(result, 900),
+            ),
+            Effect.orElseSucceed(() => ""),
+          );
+      const [result, profileText] = yield* Effect.all([search, profile], { concurrency: 2 });
       if (connection !== current) return [];
+      const profileNotes = profileText === "" ? [] : [{ source: "profile.md", text: profileText }];
       if (result._tag === "Failure") {
         status = "unavailable";
+        if (profileNotes.length > 0) return profileNotes;
         return yield* unavailable();
       }
       status = "connected";
-      return result.success.result.resources
+      const notes = [...result.success.result.resources, ...(result.success.result.memories ?? [])]
+        .sort((a, b) => b.score - a.score)
         .flatMap((hit) => {
-          if (!hit.uri.startsWith(`${target}/`) || hit.score < MIN_SCORE) return [];
-          const path = hit.uri.slice(target.length + 1);
-          const file = /^[a-f0-9]+\/[a-f0-9]+\/(run-[a-f0-9]+\.md)$/.exec(path)?.[1];
+          if (hit.score < MIN_SCORE) return [];
+          const file = hit.uri.startsWith(`${target}/`)
+            ? /^[a-f0-9]+\/[a-f0-9]+\/(run-[a-f0-9]+\.md)$/.exec(
+                hit.uri.slice(target.length + 1),
+              )?.[1]
+            : hit.uri.startsWith(`${extracted}/`)
+              ? /^(?:(?!\.{1,2}\/)[^/%?#]+\/)*([^/%?#]+\.md)$/.exec(
+                  hit.uri.slice(extracted.length + 1),
+                )?.[1]
+              : undefined;
           if (file === undefined) return [];
+          if (hit.uri === `${extracted}/profile.md` && profileNotes.length > 0) return [];
           const raw = detailed ? (hit.content ?? hit.abstract) : hit.abstract;
           const text =
             current.apiKey !== null && raw.includes(current.apiKey)
@@ -361,10 +459,27 @@ const make = Effect.gen(function* () {
           return text === "" ? [] : [{ source: file, text }];
         })
         .slice(0, limit);
+      return [...profileNotes, ...notes];
+    }),
+    begin: Effect.fn("BotOpenViking.begin")(function* (input) {
+      const current = connection;
+      if (current === null) return;
+      yield* sql`INSERT INTO bot_viking_capture (run_id, thread_id, bot_id, connection, content, state)
+        VALUES (${input.runId}, ${input.threadId}, ${input.botId}, ${current.fingerprint}, '', 'armed')
+        ON CONFLICT (run_id) DO NOTHING`.pipe(Effect.mapError(persistence));
+    }),
+    awaitsCapture: Effect.fn("BotOpenViking.awaitsCapture")(function* (threadId, runId) {
+      const current = connection;
+      if (current === null) return false;
+      const rows = yield* sql`SELECT 1 FROM bot_viking_capture WHERE run_id = ${runId}
+        AND thread_id = ${threadId} AND connection = ${current.fingerprint} AND state = 'armed'`.pipe(
+        Effect.mapError(persistence),
+      );
+      return rows.length > 0;
     }),
     stage: Effect.fn("BotOpenViking.stage")(function* (input) {
       const current = connection;
-      if (current === null || current.externalCapture.includes(input.provider)) return false;
+      if (current === null) return false;
       const entries = [
         ...new Set(
           input.facts.slice(0, 4).flatMap(({ kind, text }) => {
@@ -380,17 +495,43 @@ const make = Effect.gen(function* () {
       const rows =
         yield* sql`INSERT INTO bot_viking_capture (run_id, thread_id, bot_id, connection, content)
         VALUES (${input.runId}, ${input.threadId}, ${input.botId}, ${current.fingerprint}, ${content})
-        ON CONFLICT (run_id) DO NOTHING RETURNING run_id`.pipe(Effect.mapError(persistence));
+        ON CONFLICT (run_id) DO UPDATE SET state = 'staged', content = excluded.content
+        WHERE state = 'armed' AND thread_id = excluded.thread_id AND bot_id = excluded.bot_id
+          AND connection = excluded.connection RETURNING run_id`.pipe(Effect.mapError(persistence));
       return rows.length > 0;
     }),
-    finish: Effect.fn("BotOpenViking.finish")(function* (threadId, runId, completed) {
-      const rows = yield* (
-        completed
-          ? sql`UPDATE bot_viking_capture SET state = 'pending' WHERE thread_id = ${threadId} AND run_id = ${runId} AND state = 'staged' RETURNING run_id`
-          : sql`DELETE FROM bot_viking_capture WHERE thread_id = ${threadId} AND run_id = ${runId} AND state = 'staged' RETURNING run_id`
-      ).pipe(Effect.mapError(persistence));
-      if (completed && rows.length > 0) yield* Queue.offer(ready, undefined);
-      return rows.length > 0;
+    finish: Effect.fn("BotOpenViking.finish")(function* (threadId, runId, completed, turn) {
+      const current = connection;
+      const clean = (text: string) =>
+        current?.apiKey && text.includes(current.apiKey) ? "" : safeText(text, 480);
+      const prompt = completed && current !== null && turn !== undefined ? clean(turn.request) : "";
+      const reply = prompt === "" ? "" : clean(turn?.reply ?? "");
+      const capture =
+        prompt === ""
+          ? null
+          : yield* encodeCaptureMessages([
+              { role: "user", content: prompt },
+              ...(reply === "" ? [] : [{ role: "assistant" as const, content: reply }]),
+            ]).pipe(Effect.mapError(persistence));
+      const queued = completed
+        ? yield* sql`
+        UPDATE bot_viking_capture
+        SET state = 'pending', content = CASE WHEN state = 'armed' THEN ${capture} ELSE content END
+        WHERE thread_id = ${threadId} AND run_id = ${runId} AND (
+          state = 'staged' OR (state = 'armed' AND connection = ${current?.fingerprint ?? null} AND ${capture} IS NOT NULL)
+        ) RETURNING run_id
+      `.pipe(Effect.mapError(persistence))
+        : [];
+      if (queued.length > 0) {
+        yield* Queue.offer(ready, undefined);
+        return true;
+      }
+      const discarded = yield* sql`DELETE FROM bot_viking_capture
+        WHERE thread_id = ${threadId} AND run_id = ${runId}
+          AND state IN ('armed', ${completed ? "armed" : "staged"}) RETURNING run_id`.pipe(
+        Effect.mapError(persistence),
+      );
+      return discarded.length > 0;
     }),
     drain,
     start: Effect.fn("BotOpenViking.start")(function* () {

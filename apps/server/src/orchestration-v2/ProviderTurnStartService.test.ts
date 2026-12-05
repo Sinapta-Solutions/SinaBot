@@ -748,7 +748,6 @@ function makeLocalCommandHarness(input: {
   readonly longTermMemory?: {
     readonly driver: "codex" | "claude";
     readonly unavailable?: boolean;
-    readonly externalCapture?: boolean;
   };
   /**
    * A side chat whose context targets this run, an earlier run that failed or was cancelled before
@@ -1684,8 +1683,8 @@ function makeLocalCommandHarness(input: {
         input.longTermMemory === undefined
           ? Layer.empty
           : Layer.mock(BotOpenViking.BotOpenViking)({
-              captureEnabled: (provider) =>
-                provider === newInstanceId && input.longTermMemory?.externalCapture !== true,
+              begin: () => Effect.void,
+              captureEnabled: () => true,
               recall: (subject) =>
                 input.longTermMemory?.unavailable === true
                   ? Effect.fail(new BotOperationError({ message: "Unavailable test service" }))
@@ -2967,48 +2966,43 @@ effectIt.effect("adds fixed operating rules separately from bot persona and apps
 );
 
 effectIt.effect.each([
-  { driver: "codex" as const, unavailable: false, externalCapture: false },
+  { driver: "codex" as const, unavailable: false },
   {
     driver: "codex" as const,
     unavailable: false,
-    externalCapture: false,
     scheduledTaskId: ScheduledTaskId.make("scheduled-task:faee6193-ef6d-4a08-8fde-f77936e0770e"),
   },
-  { driver: "claude" as const, unavailable: false, externalCapture: false },
-  { driver: "claude" as const, unavailable: true, externalCapture: false },
-  { driver: "codex" as const, unavailable: false, externalCapture: true },
-])(
-  "keeps shared memory separate from the bot persona ($driver, offline=$unavailable, external capture=$externalCapture)",
-  (test) =>
-    Effect.gen(function* () {
-      const bot = BotId.make("shared-memory-fixture");
-      const harness = makeLocalCommandHarness({
-        text: "Verify retries for uploads",
-        ...("scheduledTaskId" in test ? { scheduledTaskId: test.scheduledTaskId } : {}),
-        manualContinuation: true,
-        steeringRestart: true,
-        nativeResumeUnsupported: true,
-        sideChat: { contextRun: "delivered" },
-        bot: { id: bot, memoryContext: "Local fixture identity", connectedAppInstructions: "" },
-        longTermMemory: test,
-      });
-      yield* harness.start;
-      const turn = harness.startTurn.mock.calls[0]?.[0];
-      if ("scheduledTaskId" in test) {
-        expect(turn?.message.text).toContain(test.scheduledTaskId);
-      }
-      const context = turn?.appContext;
-      expect(context?.[0]?.text).toContain("Local fixture identity");
-      expect(context?.[0]?.text).not.toContain("exponential");
-      expect(context?.[1]?.key).toBe("sinabot_operating_rules");
-      expect(context?.[2]?.key).toBe(`bot_long_term_memory_${bot}`);
-      expect(context?.[2]?.text.includes("Use exponential retry.")).toBe(!test.unavailable);
-      expect(context?.[2]?.text).toContain("the user's communication preferences would help");
-      expect(context?.[2]?.text.includes("bot_memory_remember")).toBe(!test.externalCapture);
-      expect(context?.[2]?.text.includes("Save communication habits as preference facts")).toBe(
-        !test.externalCapture,
-      );
-    }),
+  { driver: "claude" as const, unavailable: false },
+  { driver: "claude" as const, unavailable: true },
+])("keeps shared memory separate from the bot persona ($driver, offline=$unavailable)", (test) =>
+  Effect.gen(function* () {
+    const bot = BotId.make("shared-memory-fixture");
+    const harness = makeLocalCommandHarness({
+      text: "Verify retries for uploads",
+      ...("scheduledTaskId" in test ? { scheduledTaskId: test.scheduledTaskId } : {}),
+      manualContinuation: true,
+      steeringRestart: true,
+      nativeResumeUnsupported: true,
+      sideChat: { contextRun: "delivered" },
+      bot: { id: bot, memoryContext: "Local fixture identity", connectedAppInstructions: "" },
+      longTermMemory: test,
+    });
+    yield* harness.start;
+    const turn = harness.startTurn.mock.calls[0]?.[0];
+    if ("scheduledTaskId" in test) {
+      expect(turn?.message.text).toContain(test.scheduledTaskId);
+    }
+    const context = turn?.appContext;
+    expect(context?.[0]?.text).toContain("Local fixture identity");
+    expect(context?.[0]?.text).not.toContain("exponential");
+    expect(context?.[1]?.key).toBe("sinabot_operating_rules");
+    expect(context?.[2]?.key).toBe(`bot_long_term_memory_${bot}`);
+    expect(context?.[2]?.text.includes("Use exponential retry.")).toBe(!test.unavailable);
+    expect(context?.[2]?.text).toContain("the user's communication preferences would help");
+    expect(context?.[2]?.text).toContain("SinaBot prepares automatic memory capture");
+    expect(context?.[2]?.text).toContain("bot_memory_remember");
+    expect(context?.[2]?.text).toContain("Save communication habits as preference facts");
+  }),
 );
 
 effectIt.effect("refuses unsupported resume instead of manufacturing a user prompt", () =>

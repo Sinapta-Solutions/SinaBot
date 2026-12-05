@@ -773,7 +773,6 @@ it.effect("an active bot turn can search shared memory and queue facts with its 
           assert.equal(capture.runId, runId);
           assert.equal(capture.botId, botId);
           assert.equal(capture.threadId, factoryThread.id);
-          assert.equal(capture.provider, factoryThread.providerInstanceId);
           staged++;
           return true;
         }),

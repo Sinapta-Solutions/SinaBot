@@ -3,7 +3,6 @@ import {
   AuthSettingsWriteScope,
   type BotOpenVikingSettings,
   type EnvironmentId,
-  type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -11,12 +10,11 @@ import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 
 import { botOpenVikingAtom, configureBotOpenVikingCommand } from "~/state/bots";
-import { useEnvironmentProviders, useEnvironments } from "~/state/environments";
+import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 
@@ -43,7 +41,6 @@ function OpenVikingEnvironment({
   const id = useId();
   const write = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const manage = useEnvironmentScope(environmentId, AuthProvidersManageScope);
-  const providers = useEnvironmentProviders().get(environmentId) ?? [];
   const settings = useEnvironmentQuery(
     write ? botOpenVikingAtom({ environmentId, input: {} }) : null,
   );
@@ -51,15 +48,11 @@ function OpenVikingEnvironment({
   const [saved, setSaved] = useState<BotOpenVikingSettings | null>(null);
   const [endpoint, setEndpoint] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState("");
-  const [externalCapture, setExternalCapture] = useState<readonly ProviderInstanceId[] | null>(
-    null,
-  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!write) return null;
   const current = settings.isPending ? (saved ?? settings.data) : (settings.data ?? saved);
   const url = endpoint ?? current?.endpoint ?? "";
-  const external = externalCapture ?? current?.externalCapture ?? [];
   const disabled = busy || !manage || current === null;
 
   const save = async (address: string | null) => {
@@ -69,7 +62,6 @@ function OpenVikingEnvironment({
       environmentId,
       input: {
         endpoint: address,
-        externalCapture: address === null ? [] : external,
         ...(apiKey === "" || address === null ? {} : { apiKey }),
       },
     });
@@ -84,7 +76,6 @@ function OpenVikingEnvironment({
     setSaved(result.value);
     setEndpoint(null);
     setApiKey("");
-    setExternalCapture(null);
   };
 
   return (
@@ -132,35 +123,6 @@ function OpenVikingEnvironment({
           />
         </div>
       </div>
-      {providers.length > 0 ? (
-        <fieldset className="grid gap-1" disabled={disabled}>
-          <legend className="text-sm font-medium">
-            <T>Providers that already capture memory</T>
-          </legend>
-          <p className="text-xs text-muted-foreground">
-            <T>
-              Select each provider with automatic OpenViking capture. Leave the others to SinaBot.
-            </T>
-          </p>
-          <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-            {providers.map((provider) => (
-              <label key={provider.instanceId} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={external.includes(provider.instanceId)}
-                  onCheckedChange={(checked) =>
-                    setExternalCapture(
-                      checked
-                        ? [...external, provider.instanceId]
-                        : external.filter((value) => value !== provider.instanceId),
-                    )
-                  }
-                />
-                {provider.displayName ?? provider.instanceId}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={disabled || !url.trim()}>
           <T>Test and save</T>

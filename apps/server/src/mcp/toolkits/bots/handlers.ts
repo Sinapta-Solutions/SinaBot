@@ -49,7 +49,6 @@ const ownedBotTurn = Effect.fn("mcp.bots.ownedMemoryTurn")(function* () {
     botId: owner.bot.id,
     threadId: thread.id,
     runId: thread.activeRunId,
-    provider: invocation.thread.providerInstanceId,
   };
 });
 

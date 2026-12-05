@@ -17,7 +17,6 @@ it.effect(
   "shares topical memory within the account and retries a lost write to the original bot document",
   () => {
     const bot = BotId.make("fixture-bot");
-    const codex = ProviderInstanceId.make("codex-fixture");
     const claude = ProviderInstanceId.make("claude-fixture");
     const runId = RunId.make("fixture-run");
     const threadId = ThreadId.make("first-thread");
@@ -27,11 +26,47 @@ it.effect(
     let writes = 0;
     let searches = 0;
     let loseReply = true;
+    let session: string | undefined;
+    let messageCount = 0;
+    let commitCount = 0;
+    let loseCommitReply = true;
+    let batches = 0;
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
       assert.equal(request.redirect, "error");
       if (request.headers.get("x-api-key") !== apiKey) return new Response(null, { status: 401 });
+      const match = /^(\/api\/v1\/sessions\/sinabot-[a-f0-9]{64})(.*)$/.exec(path);
+      if (match) {
+        session ??= match[1];
+        assert.equal(match[1], session);
+        switch (match[2]) {
+          case "":
+            assert.equal(new URL(request.url).searchParams.get("auto_create"), "true");
+            return Response.json({
+              status: "ok",
+              result: { message_count: messageCount, commit_count: commitCount },
+            });
+          case "/messages/batch":
+            assert.deepEqual(await request.json(), {
+              messages: [
+                { role: "user", content: "Call me Mari and use exponential retry for uploads." },
+              ],
+            });
+            batches++;
+            messageCount++;
+            return new Response(null, { status: 503 });
+          case "/commit":
+            assert.deepEqual(await request.json(), { keep_recent_count: 0 });
+            messageCount = 0;
+            commitCount++;
+            if (loseCommitReply) {
+              loseCommitReply = false;
+              return new Response(null, { status: 503 });
+            }
+            return Response.json({ status: "ok", result: { archived: true } });
+        }
+      }
       switch (path) {
         case "/api/v1/system/status":
           return Response.json({
@@ -62,11 +97,16 @@ it.effect(
           searches++;
           const body = (await request.json()) as {
             readonly query: string;
-            readonly target_uri: string;
+            readonly target_uri: readonly string[];
+            readonly context_type: readonly string[];
             readonly limit: number;
           };
           assert.include([3, 5], body.limit);
-          assert.equal(body.target_uri, "viking://user/fixture_user/resources/sinabot");
+          assert.deepEqual(body.target_uri, [
+            "viking://user/fixture_user/resources/sinabot",
+            "viking://user/fixture_user/memories",
+          ]);
+          assert.deepEqual(body.context_type, ["resource", "memory"]);
           const resources = [...documents].map(([uri, abstract]) => ({
             uri,
             abstract,
@@ -93,9 +133,38 @@ it.effect(
                 },
                 ...resources,
               ],
+              memories:
+                commitCount === 0
+                  ? []
+                  : [
+                      {
+                        uri: "viking://user/other/memories/decisions/hidden.md",
+                        abstract: "Other user's memory",
+                        score: 1,
+                      },
+                      {
+                        uri: "viking://user/fixture_user/memories/../other/hidden.md",
+                        abstract: "Outside the memory folder",
+                        score: 1,
+                      },
+                      {
+                        uri: "viking://user/fixture_user/memories/preferences/uploads.md",
+                        abstract: "Use exponential retry for uploads.",
+                        content: "Mari prefers exponential retry for uploads.",
+                        score: 0.98,
+                      },
+                    ],
             },
           });
         }
+        case "/api/v1/content/read":
+          assert.equal(
+            new URL(request.url).searchParams.get("uri"),
+            "viking://user/fixture_user/memories/profile.md",
+          );
+          return commitCount > 0
+            ? Response.json({ status: "ok", result: "Call the user Mari." })
+            : new Response(null, { status: 404 });
         default:
           return new Response(null, { status: 404 });
       }
@@ -113,17 +182,19 @@ it.effect(
       assert.isTrue(configured.hasApiKey);
       assert.notInclude(JSON.stringify(configured), apiKey);
       assert.equal(configured.status, "connected");
-      yield* Effect.flip(service.configure({ endpoint, apiKey: "wrong-key", externalCapture: [] }));
-      assert.isTrue(service.captureEnabled(codex));
-      assert.isFalse(service.captureEnabled(claude));
+      assert.deepEqual(configured.externalCapture, []);
+      yield* Effect.flip(service.configure({ endpoint, apiKey: "wrong-key" }));
+      assert.isTrue(service.captureEnabled());
 
       const facts = [
         { kind: "decision" as const, text: "Use exponential retry for uploads." },
         { kind: "preference" as const, text: `API key: ${apiKey}` },
       ];
-      const input = { botId: bot, threadId, runId, provider: codex, facts };
-      assert.isFalse(yield* service.stage({ ...input, provider: claude }));
+      const input = { botId: bot, threadId, runId, facts };
+      yield* service.begin(input);
+      assert.isTrue(yield* service.awaitsCapture(threadId, runId));
       assert.isTrue(yield* service.stage(input));
+      assert.isFalse(yield* service.awaitsCapture(threadId, runId));
       assert.isFalse(yield* service.stage(input));
       yield* service.drain;
       assert.equal(writes, 0);
@@ -152,9 +223,46 @@ it.effect(
       assert.deepEqual(yield* service.recall(`password: ${apiKey}`), []);
       assert.equal(searches, searchesBefore);
 
-      const disabled = yield* service.configure({ endpoint: null, externalCapture: [] });
+      for (const [id, completed, request] of [
+        ["cancelled", false, "Cancelled turn"],
+        ["sensitive", true, "Minha senha é abc123"],
+      ] as const) {
+        const rejectedRun = RunId.make(id);
+        yield* service.begin({ ...input, runId: rejectedRun });
+        yield* service.finish(threadId, rejectedRun, completed, { request });
+        assert.isFalse(yield* service.awaitsCapture(threadId, rejectedRun));
+      }
+      yield* service.drain;
+      assert.isUndefined(session);
+
+      const autoRun = RunId.make("automatic-shared-run");
+      yield* service.begin({ ...input, runId: autoRun });
+      yield* service.finish(threadId, autoRun, true, {
+        request: "Call me Mari and use exponential retry for uploads.",
+        reply: `The API key is ${apiKey}`,
+      });
+      yield* service.drain;
+      assert.equal((yield* service.settings).retrying, 1);
+      yield* TestClock.adjust("15 seconds");
+      yield* service.drain;
+      assert.equal((yield* service.settings).retrying, 1);
+      yield* TestClock.adjust("30 seconds");
+      yield* service.drain;
+      assert.equal((yield* service.settings).pending, 0);
+      assert.equal(batches, 1);
+      assert.equal(commitCount, 1);
+      assert.deepEqual(
+        (yield* service.recall("upload retry")).map(({ source }) => source),
+        ["profile.md", "uploads.md", "run-ee.md", `run-${Buffer.from(runId).toString("hex")}.md`],
+      );
+      assert.equal(
+        (yield* service.recall("upload retry", true))[0]?.text,
+        "Mari prefers exponential retry for uploads.",
+      );
+
+      const disabled = yield* service.configure({ endpoint: null });
       assert.equal(disabled.status, "disabled");
-      assert.isFalse(service.captureEnabled(codex));
+      assert.isFalse(service.captureEnabled());
       assert.equal(documents.size, 1);
     }).pipe(
       Effect.provide(

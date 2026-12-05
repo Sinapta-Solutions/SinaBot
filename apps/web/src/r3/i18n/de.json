@@ -561,8 +561,6 @@
   "96b006842fe9cbab": "Connect an existing OpenViking service for the bots on this environment.",
   "e9a3ce7e95fa3a8e": "Service address",
   "cf00d9e9ec1d30cf": "OpenViking API key",
-  "c4eb247fa4aea080": "Providers that already capture memory",
-  "de318ebdd1d56d75": "Select each provider with automatic OpenViking capture. Leave the others to SinaBot.",
   "7ce5a764dd2880bc": "Test and save",
   "f88119b300ed80e3": "Disconnect OpenViking",
   "0b2bd2d207318488": "Refresh status",
