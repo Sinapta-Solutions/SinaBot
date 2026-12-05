@@ -179,12 +179,14 @@ const OpenVikingEndpoint = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
 export const BotOpenVikingUpdateInput = Schema.Struct({
   endpoint: Schema.NullOr(OpenVikingEndpoint),
   apiKey: Schema.optional(Schema.String.check(Schema.isMaxLength(4096))),
-  externalCapture: Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(32)),
+  // Older clients can still send the former provider setting.
+  externalCapture: Schema.optional(Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(32))),
 });
 export type BotOpenVikingUpdateInput = typeof BotOpenVikingUpdateInput.Type;
 export const BotOpenVikingSettings = Schema.Struct({
   endpoint: Schema.NullOr(OpenVikingEndpoint),
   hasApiKey: Schema.Boolean,
+  // Older clients expect this field. SinaBot now always handles capture itself.
   externalCapture: Schema.Array(ProviderInstanceId),
   status: Schema.Literals(["disabled", "connected", "unavailable"]),
   pending: NonNegativeInt,

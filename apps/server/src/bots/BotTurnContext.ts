@@ -1,7 +1,7 @@
 import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadProjection,
-  type ProviderInstanceId,
+  type RunId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
@@ -14,7 +14,7 @@ import * as BotOpenViking from "./BotOpenViking.ts";
 
 const quoteJsonString = (value: string): string => JSON.stringify(value);
 
-type MemoryLookup = { readonly subject: string; readonly provider: ProviderInstanceId };
+type MemoryLookup = { readonly subject: string; readonly runId: RunId };
 
 const operatingRules = {
   key: "sinabot_operating_rules",
@@ -96,6 +96,13 @@ export const makeBotTurnContext = Effect.gen(function* () {
       (thread.linkOrigin !== undefined && linkOriginIsFenced(thread.linkOrigin))
     )
       return context;
+    yield* viking
+      .begin({ botId: bot.id, threadId: thread.id, runId: lookup.runId })
+      .pipe(
+        Effect.catch(() =>
+          Effect.logWarning("Could not prepare OpenViking capture", { botId: bot.id }),
+        ),
+      );
     const memories = yield* viking
       .recall(lookup.subject)
       .pipe(
@@ -103,7 +110,7 @@ export const makeBotTurnContext = Effect.gen(function* () {
           Effect.logWarning("OpenViking recall unavailable", { botId: bot.id }).pipe(Effect.as([])),
         ),
       );
-    const capture = viking.captureEnabled(lookup.provider);
+    const capture = viking.captureEnabled();
     if (memories.length === 0 && !capture) return context;
     return [
       ...context,
@@ -116,7 +123,7 @@ export const makeBotTurnContext = Effect.gen(function* () {
           "Use bot_memory_search when a specific topic needs more detail or when the user's communication preferences would help and are missing from this context.",
           ...(capture
             ? [
-                "Before your final answer, use bot_memory_remember once if the turn produced durable decisions, user preferences, verified results, or useful follow-ups. Send only concise facts with their basis, never credentials, transcripts, or raw tool output. Skip facts already in memory or details that only matter to this turn.",
+                "SinaBot prepares automatic memory capture on successful turns. Use bot_memory_remember once when the user explicitly asks you to remember something or when a durable fact needs to be stated precisely. Send only concise facts with their basis, never credentials, transcripts, or raw tool output. Skip facts already in memory or details that only matter to this turn.",
                 "Save communication habits as preference facts. Record when they apply and whether the user stated them or you observed them repeatedly. Date explicit corrections so later turns can tell which preference is current. Keep each captured preference in one memory store.",
               ]
             : []),
@@ -152,7 +159,7 @@ export const makeBotTurnContext = Effect.gen(function* () {
     startTurn: (input) =>
       withBotPromptContext(thread, input, session.startTurn, {
         subject: memorySubject,
-        provider: input.modelSelection.instanceId,
+        runId: input.runId,
       }),
     ...(session.resumeTurn === undefined
       ? {}

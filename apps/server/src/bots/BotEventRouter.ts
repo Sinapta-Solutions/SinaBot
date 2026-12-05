@@ -1,10 +1,11 @@
-import type {
-  OrchestrationV2AppThread,
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2Run,
-  OrchestrationV2StoredEvent,
-  ThreadPullRequestLink,
+import {
+  linkOriginIsFenced,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
+  type OrchestrationV2StoredEvent,
+  type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -190,10 +191,47 @@ const make = Effect.gen(function* () {
   const routeEvent = Effect.fnUntraced(function* (event: OrchestrationV2DomainEvent) {
     if (event.type !== "run.updated") return false;
     const run = event.payload;
-    const queued =
-      Option.isSome(viking) && (isTerminalRunStatus(run.status) || run.status === "interrupted")
-        ? yield* viking.value.finish(event.threadId, run.id, run.status === "completed")
-        : false;
+    let queued = false;
+    if (
+      Option.isSome(viking) &&
+      (isTerminalRunStatus(run.status) || run.status === "interrupted")
+    ) {
+      let turn: { readonly request: string; readonly reply?: string | undefined } | undefined;
+      if (
+        run.status === "completed" &&
+        (yield* viking.value.awaitsCapture(event.threadId, run.id))
+      ) {
+        const thread = yield* findThread(event.threadId);
+        if (
+          thread !== null &&
+          (thread.linkOrigin === undefined || !linkOriginIsFenced(thread.linkOrigin))
+        ) {
+          const {
+            messages: [request],
+          } = yield* projections
+            .getThreadRecords(event.threadId, ["messages"], {
+              messageIds: [run.userMessageId],
+            })
+            .pipe(Effect.mapError(routerError("thread.memoryRequest")));
+          if (
+            request?.role === "user" &&
+            request.createdBy === "user" &&
+            request.linkedSender === undefined &&
+            request.workflowScript !== true &&
+            request.attachments.length === 0
+          ) {
+            const { messages } = yield* projections
+              .getThreadRecords(event.threadId, ["messages"], {
+                messageRunIds: [run.id],
+                messageRoles: ["assistant"],
+              })
+              .pipe(Effect.mapError(routerError("thread.memoryReply")));
+            turn = { request: request.text, reply: latestAssistantText(messages, run.id) };
+          }
+        }
+      }
+      queued = yield* viking.value.finish(event.threadId, run.id, run.status === "completed", turn);
+    }
     const recorded = yield* recordFinishedRun(event.threadId, run);
     return queued || recorded;
   });
