@@ -19,6 +19,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
@@ -207,6 +208,7 @@ const responseJson = (contentType: string | undefined, text: string) =>
 const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const httpClient = yield* HttpClient.HttpClient;
+  const environment = yield* ServerEnvironment.ServerEnvironment;
   // One MCP session per peer and address, reused across calls. The peer keeps
   // sessions in memory, so a restart there answers 404 and we start a new one.
   const sessions = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
@@ -319,6 +321,12 @@ const make = Effect.gen(function* () {
                 .map((part) => encodeURIComponent(part.toWellFormed()))
                 .join("/"),
             };
+      // The peer keeps the name this environment paired with; this one follows a rename.
+      const labelHeader = {
+        [McpInvocationContext.LINK_LABEL_HEADER]: encodeURIComponent(
+          `${PeerLinks.LINK_CLIENT_NAME_PREFIX}${(yield* environment.getDescriptor).label}`.toWellFormed(),
+        ),
+      };
       const toolCall = (extra: Record<string, unknown>) => ({
         jsonrpc: "2.0",
         id: 1,
@@ -331,6 +339,7 @@ const make = Effect.gen(function* () {
           post(resolved.url, resolved.token, toolCall({}), {
             ...limitHeader,
             ...senderHeader,
+            ...labelHeader,
             "mcp-session-id": sessionId,
             "mcp-protocol-version": PROTOCOL_VERSION,
           });
@@ -401,6 +410,7 @@ const make = Effect.gen(function* () {
             {
               ...limitHeader,
               ...senderHeader,
+              ...labelHeader,
               "mcp-method": "tools/call",
               "mcp-name": input.tool,
               "mcp-protocol-version": SESSIONLESS_PROTOCOL_VERSION,

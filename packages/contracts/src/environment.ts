@@ -247,6 +247,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   botCustomAvatar: Schema.optionalKey(Schema.Boolean),
   botOpenViking: Schema.optionalKey(Schema.Boolean),
   r3ThreadCopy: Schema.optionalKey(Schema.Boolean),
+  /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */
+  wsAckWindow: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
