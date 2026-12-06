@@ -3,7 +3,7 @@
 ## Sinapta desktop channel
 
 The Sinapta fork ships the Linux x64 AppImage and Windows x64 NSIS installer together from
-[`Sinapta-Solutions/r3-code`](https://github.com/Sinapta-Solutions/r3-code/releases).
+[`Sinapta-Solutions/SinaBot`](https://github.com/Sinapta-Solutions/SinaBot/releases).
 `sinapta-sync-upstreams.yml` merges the R3 `feat/bots-v1` branch and the newest published T3
 Nightly tag, runs `pnpm run bots:compat`, and fast-forwards the Sinapta default branch to the
 verified commit. Changes under `.github/workflows` require maintainer integration.
@@ -12,6 +12,11 @@ On a merge conflict, the run summary records the inputs and affected paths. Reso
 merges on a separate branch in the Sinapta fork, push it, and dispatch the sync workflow with
 its full SHA in `resolution_commit`. The resolution must include the current Sinapta tip and
 both upstream commits. The same compatibility checks run before integration.
+
+Failed runs send the run ID and attempt to the SinaBot recovery routine through the
+`SINABOT_UPSTREAM_FAILURE_WEBHOOK` Actions secret. The routine checks the run against GitHub
+before it acts. Supply the failed run ID in `recovery_of` on recovery dispatches so the
+routine can follow those runs without triggering another recovery session.
 
 `sinapta-release-desktop.yml` packages and verifies Windows and Linux from the same commit.
 Scheduled release runs pick up automated integrations when `SINAPTA_R3_AUTO_RELEASE=true`.

@@ -1,5 +1,6 @@
 import { ActiveNewTaskContext } from "../../state/active-new-task";
 import { distinctEnvironmentLabels } from "@t3tools/shared/environmentLabels";
+import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { msg, useMessages } from "gt-react-native";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -184,6 +185,7 @@ type NewTaskFlowContextValue = {
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly environmentLabel: string;
+    readonly isPinned: boolean;
   }>;
   readonly selectedProject: EnvironmentProject | null;
   /** The machines the selected project's environment links to, whose threads it can read. */
@@ -883,11 +885,15 @@ export function NewTaskFlowProvider(
   const selectedProjectTitle = selectedProject?.title ?? null;
   const candidateEnvironments = (() => {
     if (isScratchDraft) return scratchEnvironments;
+    const pinnedById = new Map(
+      connectedEnvironments.map((environment) => [environment.environmentId, environment.isPinned]),
+    );
     const seen = new Set<EnvironmentId>();
     const result: Array<{
       readonly environmentId: EnvironmentId;
       readonly environmentLabel: string;
       readonly displayUrl: string;
+      readonly isPinned: boolean;
     }> = [];
     const hostsSelectedRepository = (project: EnvironmentProject) => {
       if (selectedRepositoryKey === null && selectedWorkspaceBasename === null) {
@@ -921,9 +927,10 @@ export function NewTaskFlowProvider(
         environmentId: project.environmentId,
         environmentLabel: environment.environmentLabel,
         displayUrl: environment.displayUrl,
+        isPinned: pinnedById.get(project.environmentId) === true,
       });
     }
-    return result;
+    return orderPinnedEnvironmentsFirst(result, (environment) => environment.isPinned);
   })();
   const environmentLabels = distinctEnvironmentLabels(
     candidateEnvironments.map(({ environmentLabel, displayUrl }) => ({
@@ -934,6 +941,7 @@ export function NewTaskFlowProvider(
   const environments = candidateEnvironments.map((environment, index) => ({
     environmentId: environment.environmentId,
     environmentLabel: environmentLabels[index] ?? environment.environmentLabel,
+    isPinned: environment.isPinned,
   }));
 
   // Also while the first read is in flight: its answer may predate the repository.

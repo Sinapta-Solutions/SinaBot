@@ -2,7 +2,7 @@ import type { BotWithLiveState, EnvironmentId, ThreadId } from "@t3tools/contrac
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
-import { resolveSidebarRowStatus } from "../Sidebar.logic";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
 export type BotActivityStatus = "idle" | "working" | "needs_approval" | "needs_input" | "error";
 
@@ -24,7 +24,7 @@ export type BotActivity = {
 };
 
 type BotActivityThread = BotOwnedThread &
-  Parameters<typeof resolveSidebarRowStatus>[0] &
+  Parameters<typeof resolveThreadListRowStatus>[0] &
   Pick<EnvironmentThreadShell, "archivedAt">;
 
 const MAX_DEPTH = 32;
@@ -100,7 +100,7 @@ export function resolveBotActivity(threads: readonly BotActivityThread[]): BotAc
   for (const thread of threads) {
     if (thread.archivedAt !== null) continue;
     // A guest waiting doesn't hide that the agent is still working.
-    const status = resolveSidebarRowStatus({ ...thread, pendingGuestMessageCount: 0 });
+    const status = resolveThreadListRowStatus({ ...thread, pendingGuestMessageCount: 0 });
     if (status === "approval") approvals += 1;
     else if (status === "input") questions += 1;
     else if (status === "preparing" || status === "working") working = true;

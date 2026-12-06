@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render, stubGlobal } from "../../../test/render";
+import { act, render, stubGlobal } from "../../../test/render";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
@@ -78,6 +78,16 @@ function nightlyUpdate(releaseNotes: DesktopUpdateState["releaseNotes"]): Deskto
   };
 }
 
+const RELEASE_NOTES: DesktopUpdateState["releaseNotes"] = [
+  {
+    version: "0.0.50-nightly.2",
+    items: ["**One-time tasks.** Pick a date."],
+    totalItems: 1,
+    stats: "3 changes from 2 contributors",
+    footer: "Plus 2 more bug fixes.",
+  },
+];
+
 function setup(
   update: DesktopUpdateState | null,
   {
@@ -137,17 +147,7 @@ describe("SidebarUpdatePill release notes", () => {
     await userEvent.tab();
     expect(releaseNotes()).toBeNull();
 
-    await publish(
-      nightlyUpdate([
-        {
-          version: "0.0.50-nightly.2",
-          items: ["**One-time tasks.** Pick a date."],
-          totalItems: 1,
-          stats: "3 changes from 2 contributors",
-          footer: "Plus 2 more bug fixes.",
-        },
-      ]),
-    );
+    await publish(nightlyUpdate(RELEASE_NOTES));
     await expect.element(page.getByText("One-time tasks.", { exact: true })).toBeVisible();
     await expect.element(page.getByText("Plus 2 more bug fixes.")).toBeVisible();
   });

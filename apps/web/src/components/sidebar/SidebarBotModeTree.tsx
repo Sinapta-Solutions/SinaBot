@@ -11,7 +11,7 @@ import { type ReactNode, useState } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
-import { resolveSidebarRowStatus } from "../Sidebar.logic";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { BotAvatarBadge } from "../bots/BotAvatarBadge";
 import {
   type BotActivity,
@@ -198,7 +198,7 @@ export function useSidebarBotTree(input: {
   if (!sidebarBots.treeShown) return null;
 
   const isOpen = (thread: EnvironmentThreadShell) => threadOwnerKey(thread) === routeRowThreadKey;
-  const isLive = (thread: EnvironmentThreadShell) => resolveSidebarRowStatus(thread) !== "ready";
+  const isLive = (thread: EnvironmentThreadShell) => resolveThreadListRowStatus(thread) !== "ready";
   const group = (
     id: string,
     bot: SidebarActivityBot | null,

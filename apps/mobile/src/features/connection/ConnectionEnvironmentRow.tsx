@@ -58,15 +58,23 @@ export function ConnectionEnvironmentRow(props: {
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
   readonly onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
+  readonly onSetPinned?: (environmentId: EnvironmentId, pinned: boolean) => void;
+  readonly draftUrl?: string | undefined;
+  readonly onDraftUrlChange?: (environmentId: EnvironmentId, url: string | undefined) => void;
   readonly onUpdate: (
     environmentId: EnvironmentId,
-    updates: { readonly label: string; readonly displayUrl: string },
+    updates: { readonly displayUrl: string },
   ) => Promise<AtomCommandResult<unknown, unknown>>;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const [localUrl, setLocalUrl] = useState(props.environment.displayUrl);
   const [label, setLabel] = useState(props.environment.environmentLabel);
-  const [url, setUrl] = useState(props.environment.displayUrl);
+  const url = props.draftUrl ?? localUrl;
+  const setUrl = (nextUrl: string) => {
+    setLocalUrl(nextUrl);
+    props.onDraftUrlChange?.(props.environment.environmentId, nextUrl);
+  };
   const serverConfig = useAtomValue(
     serverEnvironment.configValueAtom(props.environment.environmentId),
   );
@@ -75,6 +83,9 @@ export function ConnectionEnvironmentRow(props: {
     environmentPresentations.presentationAtom(props.environment.environmentId),
   );
   const setEnvironmentLabel = useAtomCommand(environmentCatalog.setLabel, "environment rename");
+  const machineLabel = presentation?.entry.target.machineLabel;
+  const showLocalLabel =
+    machineLabel !== undefined || serverConfig?.environment.capabilities.environmentName !== true;
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
   const { diagnosis, state: connectionState } = useConnectionDiagnosis(
     props.environment.environmentId,
@@ -91,12 +102,33 @@ export function ConnectionEnvironmentRow(props: {
     enabled &&
     (props.environment.connectionState === "connecting" ||
       props.environment.connectionState === "reconnecting");
+  const updateLocalLabel = async (nextLabel: string | null) => {
+    const result = await setEnvironmentLabel({
+      environmentId: props.environment.environmentId,
+      label: nextLabel,
+    });
+    if (result._tag === "Success") {
+      setLabel(nextLabel ?? machineLabel ?? props.environment.environmentLabel);
+      return true;
+    }
+    const error = Cause.squash(result.cause);
+    Dialog.alert(
+      gt`Could not rename environment`,
+      error instanceof Error
+        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        : gt`The label was not saved.`,
+    );
+    return false;
+  };
   const handleSave = async () => {
+    const trimmedUrl = url.trim();
     const result = await props.onUpdate(props.environment.environmentId, {
-      label: label.trim(),
-      displayUrl: url.trim(),
+      displayUrl: trimmedUrl,
     });
     if (AsyncResult.isSuccess(result)) {
+      setLocalUrl(trimmedUrl);
+      props.onDraftUrlChange?.(props.environment.environmentId, undefined);
+      if (showLocalLabel && !(await updateLocalLabel(label.trim() || null))) return;
       props.onToggle();
       return;
     }
@@ -185,6 +217,32 @@ export function ConnectionEnvironmentRow(props: {
           ) : null}
         </Pressable>
 
+        {props.onSetPinned ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              props.environment.isPinned
+                ? gt`Unpin ${{ environment: props.environment.environmentLabel }}`
+                : gt`Pin ${{ environment: props.environment.environmentLabel }}`
+            }
+            accessibilityState={{ selected: props.environment.isPinned }}
+            onPress={() =>
+              props.onSetPinned?.(props.environment.environmentId, !props.environment.isPinned)
+            }
+            className="min-h-10 min-w-10 items-center justify-center rounded-xl active:opacity-65"
+          >
+            <SymbolView
+              name="pin"
+              size={15}
+              tintColorClassName={
+                props.environment.isPinned ? "accent-foreground" : "accent-icon-subtle"
+              }
+              type="monochrome"
+              style={{ opacity: props.environment.isPinned ? 1 : 0.45 }}
+            />
+          </Pressable>
+        ) : null}
+
         <ThemedSwitch
           accessibilityLabel={gt`Enable ${{ environment: props.environment.environmentLabel }}`}
           style={{ alignSelf: "center" }}
@@ -230,31 +288,28 @@ export function ConnectionEnvironmentRow(props: {
             </Text>
           ) : (
             <>
-              <ConnectionFormField
-                label={gt({ context: "noun, environment name field" })`Label`}
-                autoCapitalize="words"
-                autoCorrect={false}
-                placeholder={gt`My MacBook`}
-                value={label}
-                onChangeText={setLabel}
-              />
-              {presentation?.entry.target.machineLabel !== undefined && (
-                <Button
-                  label={gt`Reset to the machine’s name`}
-                  tone="text"
-                  size="compact"
-                  onPress={() => {
-                    void setEnvironmentLabel({
-                      environmentId: props.environment.environmentId,
-                      label: null,
-                    }).then((result) => {
-                      if (result._tag === "Success") {
-                        setLabel(presentation.entry.target.machineLabel ?? label);
-                      }
-                    });
-                  }}
-                />
-              )}
+              {showLocalLabel ? (
+                <>
+                  <ConnectionFormField
+                    label={gt({ context: "noun, environment name field" })`Label`}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    placeholder={gt`My MacBook`}
+                    value={label}
+                    onChangeText={setLabel}
+                  />
+                  {machineLabel !== undefined ? (
+                    <Button
+                      label={gt`Reset to the machine’s name`}
+                      tone="text"
+                      size="compact"
+                      onPress={() => {
+                        void updateLocalLabel(null);
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : null}
 
               <ConnectionFormField
                 label="URL"
