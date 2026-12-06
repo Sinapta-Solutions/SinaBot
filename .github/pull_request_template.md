@@ -17,7 +17,15 @@ could not live in R3-owned files. -->
 
 ## Verification
 
-<!-- Which checks you ran (check-changed, bots:compat, i18n-check) and on which OS, plus the
-manual checks and what you saw. Add before/after screenshots for UI changes. -->
+<!-- Describe the focused tests or manual checks you ran and the observed results
+for the changed behavior. Ephemeral repro output or before/after captures satisfy
+verification when a narrow fix does not warrant a permanent CI test ("Tests kept: none"
+is fine). State anything you could not check. "Tests pass" alone is insufficient;
+broad repo-wide checks are not required. For fork changes, list the applicable
+checks (check:changed, bots:compat, i18n check) and the OS used.
+
+For UI changes, include clear before/after screenshots. Include a short recording
+when motion, timing, transitions, or interaction details are needed to demonstrate
+the change. Upload evidence to GitHub and embed or link it here. Never commit PR-only assets. -->
 
 <!-- If you used an agent, end with the model and harness that did the work. -->

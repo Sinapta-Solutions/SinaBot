@@ -49,7 +49,9 @@ import {
   threadContextsReferencedByAnswer,
 } from "../../pendingUserInput";
 import {
+  moveDraftAttachments,
   questionAttachmentDraftId,
+  setQuestionAttachmentsAside,
   usePendingUserInputAnswers,
   usePendingUserInputQuestionIndex,
   useQuestionAttachmentPreparation,
@@ -306,7 +308,12 @@ export function usePendingThreadRequests(input: {
   const userInputResponsesInFlight = useRef(new Set<string>());
   // In the order the text went into the thread draft, which is how a copy is found again.
   const displacedAnswers = useRef<
-    Array<{ readonly draft: string; readonly key: string; readonly text: string }>
+    Array<{
+      readonly draft: string;
+      readonly key: string;
+      readonly text: string;
+      readonly attachmentIds: ReadonlyArray<string>;
+    }>
   >([]);
   // This hook outlives a thread switch, and each thread has its own draft.
   const displacedDraftKey =
@@ -533,25 +540,51 @@ export function usePendingThreadRequests(input: {
 
   const onSelectActivePendingUserInputOption = (questionId: string, optionValue: string) => {
     if (!activePendingUserInput) {
-      return;
+      return false;
     }
     const keepsCustomAnswer =
       activePendingUserInput.questions.find((entry) => entry.id === questionId)?.multiSelect ===
       true;
-    // A single choice replaces the custom answer. Anything typed there is the
-    // user's text, so it goes back to the thread draft instead of vanishing.
+    // A single choice replaces the custom answer. Anything typed there is the user's text, so it
+    // goes back to the thread draft instead of vanishing, with what was attached to it.
     const displacedAnswer = keepsCustomAnswer
       ? undefined
       : readPendingUserInputDraft(draftScope).activePendingDraftAnswers[questionId]?.customAnswer;
     const currentPrompt =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
     const nextPrompt = carryDisplacedCustomAnswerIntoPrompt(currentPrompt, displacedAnswer);
+    const questionTarget = activeThreadId
+      ? questionAttachmentDraftId(
+          environmentId,
+          activeThreadId,
+          activePendingUserInput.requestId,
+          questionId,
+        )
+      : null;
+    // The answer can be attachments alone, so they leave the question with or without text.
+    // Without room for them the option is not taken: they would be sent with it.
+    const attachmentIds =
+      !keepsCustomAnswer && activeThreadId && questionTarget
+        ? setQuestionAttachmentsAside(questionTarget, composerDraftTarget, {
+            environmentId,
+            threadId: activeThreadId,
+          })
+        : [];
+    if (attachmentIds === null) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("The attachment limit has been reached.")),
+        data: { threadRef: activeThreadId ? { environmentId, threadId: activeThreadId } : null },
+      });
+      return false;
+    }
     if (nextPrompt !== currentPrompt) {
       setComposerDraftPrompt(composerDraftTarget, nextPrompt);
       displacedAnswers.current.push({
         draft: displacedDraftKey,
         key: `${activePendingRequestKey}:${questionId}`,
         text: displacedAnswer ?? "",
+        attachmentIds,
       });
       toastManager.add({
         type: "info",
@@ -559,14 +592,8 @@ export function usePendingThreadRequests(input: {
         description: m(msg("It will be back in the composer once the question is answered.")),
         data: { threadRef: activeThreadId ? { environmentId, threadId: activeThreadId } : null },
       });
-      if (activeThreadId) {
+      if (questionTarget) {
         const store = useComposerDraftStore.getState();
-        const questionTarget = questionAttachmentDraftId(
-          environmentId,
-          activeThreadId,
-          activePendingUserInput.requestId,
-          questionId,
-        );
         store.addThreadContexts(
           composerDraftTarget,
           threadContextsReferencedByAnswer(
@@ -598,9 +625,10 @@ export function usePendingThreadRequests(input: {
         },
       };
     });
-    if (keepsCustomAnswer) return;
+    if (keepsCustomAnswer) return true;
     promptRef.current = "";
     composerRef.current?.resetCursorState({ cursor: 0 });
+    return true;
   };
   const onSelectActivePendingUserInputOptionStable = useStableCallback(
     onSelectActivePendingUserInputOption,
@@ -634,6 +662,18 @@ export function usePendingThreadRequests(input: {
       later,
     );
     if (nextPrompt !== currentPrompt) setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+    if (activeThreadId && activePendingUserInput && displaced.attachmentIds.length > 0) {
+      moveDraftAttachments(
+        composerDraftTarget,
+        questionAttachmentDraftId(
+          environmentId,
+          activeThreadId,
+          activePendingUserInput.requestId,
+          questionId,
+        ),
+        new Set(displaced.attachmentIds),
+      );
+    }
   });
   const onChangeActivePendingUserInputCustomAnswer = makePendingCustomAnswerSetter({
     activePendingUserInput,

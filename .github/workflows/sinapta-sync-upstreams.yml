@@ -6,6 +6,9 @@ on:
       resolution_commit:
         description: Full SHA of a resolved merge pushed to the Sinapta fork
         type: string
+      recovery_of:
+        description: Failed run already being handled by the SinaBot recovery routine
+        type: string
   schedule:
     - cron: "17 */6 * * *"
 
@@ -163,3 +166,42 @@ jobs:
             push origin "$candidate:refs/heads/$DEFAULT_BRANCH"
           printf 'Integrated [%s](%s/%s/commit/%s) into `%s`.\n' \
             "$candidate" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$candidate" "$DEFAULT_BRANCH" >> "$GITHUB_STEP_SUMMARY"
+
+  notify-sinabot:
+    needs: [validate, integrate]
+    if: >-
+      always() &&
+      github.event.repository.id == 1482892504 &&
+      github.ref_name == github.event.repository.default_branch &&
+      inputs.recovery_of == '' &&
+      (needs.validate.result == 'failure' || needs.integrate.result == 'failure')
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Deliver the failed run to SinaBot
+        env:
+          SINABOT_WEBHOOK_URL: ${{ secrets.SINABOT_UPSTREAM_FAILURE_WEBHOOK }}
+        run: |
+          if [[ -z $SINABOT_WEBHOOK_URL ]]; then
+            echo '::error::Configure the SINABOT_UPSTREAM_FAILURE_WEBHOOK repository secret.'
+            exit 1
+          fi
+          payload=$(jq -cn \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg branch "$GITHUB_REF_NAME" \
+            --argjson run_id "$GITHUB_RUN_ID" \
+            --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{repository: $repository, branch: $branch, run_id: $run_id,
+              run_attempt: $run_attempt, workflow: "sinapta-sync-upstreams.yml",
+              conclusion: "failure"}')
+          status=$(curl --silent --fail --max-time 20 --retry 3 --retry-max-time 90 \
+            --output /dev/null --write-out '%{http_code}' --json "$payload" "$SINABOT_WEBHOOK_URL") || {
+            echo '::error::Failed to deliver the sync failure to SinaBot.'
+            exit 1
+          }
+          if [[ $status != 202 ]]; then
+            echo "::error::SinaBot returned HTTP $status instead of accepting the failure."
+            exit 1
+          fi
+          echo 'SinaBot accepted the failure notification.' >> "$GITHUB_STEP_SUMMARY"
