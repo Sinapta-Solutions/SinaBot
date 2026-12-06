@@ -28,6 +28,7 @@ import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "../ui/command";
@@ -142,10 +143,10 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     setDescriptionDismissed(false);
   }
 
-  const onPointerHighlight = (itemId: string) => {
+  const onPointerHighlight = useStableCallback((itemId: string) => {
     pointerHighlightedItemIdRef.current = itemId;
     props.onHighlightedItemChange(itemId);
-  };
+  });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the highlighted menu item's DOM node into view
   useLayoutEffect(() => {
@@ -160,7 +161,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     }
     highlightScrollTopRef.current =
       el?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? null;
-  }, [props.activeItemId]);
+  }, [props.activeItemId, pointerHighlightedItemIdRef]);
 
   const mentionItemCount =
     props.mentionSections?.reduce((count, section) => count + section.items.length, 0) ?? 0;

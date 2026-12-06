@@ -26,7 +26,6 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer, Tool } from "effect/ai";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
