@@ -3,6 +3,11 @@ name: Release Sinapta R3 Nightly
 on:
   push:
     branches: [feat/bots-v1]
+  # The sync pushes with GITHUB_TOKEN, which does not trigger the push event here.
+  workflow_run:
+    workflows: [Sync R3 upstream and T3 Nightly]
+    types: [completed]
+    branches: [feat/bots-v1]
   schedule:
     - cron: "43 */6 * * *"
   workflow_dispatch:
@@ -28,7 +33,11 @@ jobs:
     if: >-
       github.event.repository.id == 1482892504 &&
       github.ref_name == github.event.repository.default_branch &&
-      (github.event_name == 'workflow_dispatch' || vars.SINAPTA_R3_AUTO_RELEASE == 'true')
+      (github.event_name == 'workflow_dispatch' || vars.SINAPTA_R3_AUTO_RELEASE == 'true') &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.workflow_id == 440843939 &&
+          github.event.workflow_run.head_repository.id == github.event.repository.id))
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
