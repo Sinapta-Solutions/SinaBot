@@ -1,6 +1,7 @@
 import {
   type AgentFeedbackMode,
   type AuthMcpClientAccess,
+  type BotId,
   type EnvironmentId,
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
@@ -162,6 +163,8 @@ export interface McpInvocationScope {
   readonly requestNamespace: string;
   readonly thread: McpThreadCaller | undefined;
   readonly client: McpClientCaller | undefined;
+  readonly desktopMaintenanceBot?: BotId;
+  readonly desktopMaintenancePeer?: true;
   /** False while the Linked environments beta is off here; `/mcp` reads it per request. */
   readonly linkedEnvironments?: boolean;
   /** The Agent feedback mode here; `/mcp` reads it per request. Unset is off. */

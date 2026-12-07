@@ -15,6 +15,7 @@ import {
   readEnvironmentScopeDenied,
   useEnvironmentScope,
   useEnvironmentScopeDenied,
+  useEnvironmentsWithScope,
 } from "../../state/session";
 import { readLocalApi } from "../../localApi";
 import type { EnvironmentBot } from "../../state/bots";
@@ -135,6 +136,7 @@ function seedSidebar(shells: readonly EnvironmentThreadShell[], grant: () => voi
     readEnvironmentScope,
     useEnvironmentScopeDenied,
     readEnvironmentScopeDenied,
+    useEnvironmentsWithScope,
     useConnectedEnvironmentIds,
   ])
     vi.mocked(spy).mockReset();
@@ -402,6 +404,7 @@ it("reorders pinned threads by dragging in bot mode", async () => {
       // Rows drag only on a connected server whose session may operate on the thread.
       vi.mocked(useEnvironmentScope).mockReturnValue(true);
       vi.mocked(readEnvironmentScope).mockReturnValue(true);
+      vi.mocked(useEnvironmentsWithScope).mockReturnValue(new Set([ENVIRONMENT_ID]));
       vi.mocked(useConnectedEnvironmentIds).mockReturnValue([ENVIRONMENT_ID]);
     },
   );

@@ -22,6 +22,7 @@ import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+import * as JointDesktopUpdates from "./r3/JointDesktopUpdates.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
 import * as DateTime from "effect/DateTime";
@@ -46,6 +47,7 @@ import {
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
+  AuthEnvironmentMaintainScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
@@ -2151,6 +2153,9 @@ export const layerWsRpc = (
       const previewAutomation = yield* PreviewAutomationBroker.PreviewAutomationBroker;
       const mcpProviderSessions = yield* McpProviderSessions.McpProviderSessions;
       const projections = yield* ProjectionStoreV2;
+      const desktopMaintenance = yield* Effect.serviceOption(
+        JointDesktopUpdates.JointDesktopUpdates,
+      );
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const taskFolders = yield* TaskFolders.TaskFolders;
@@ -2215,6 +2220,27 @@ export const layerWsRpc = (
         currentSession.scopes.includes(requiredScope)
           ? effect
           : Effect.fail(rpcAuthorizationError(requiredScope));
+
+      const authorizeMaintenanceApproval = Effect.fn("ws.authorizeMaintenanceApproval")(function* (
+        command: OrchestrationV2Command,
+      ) {
+        if (command.type !== "runtime-request.respond") return undefined;
+        const request = yield* projections.getRuntimeRequest(command.threadId, command.requestId);
+        if (!request?.desktopUpdateOperationId) return undefined;
+        yield* authorizeEffect(AuthEnvironmentMaintainScope, Effect.void);
+        if (command.decision !== "accept" && command.decision !== "acceptForSession")
+          return undefined;
+        if (Option.isNone(desktopMaintenance)) {
+          return yield* new OrchestrationV2DispatchCommandError({
+            commandId: command.commandId,
+            commandType: command.type,
+            message: "Desktop maintenance is unavailable.",
+          });
+        }
+        const service = desktopMaintenance.value;
+        const id = request.desktopUpdateOperationId;
+        return () => service.recordConfirmation(command.threadId, id);
+      });
 
       const listAcpRegistrySessions = Effect.fn("ws.acpRegistry.listSessions")(function* (
         input: AcpRegistryListSessionsInput,
@@ -2729,7 +2755,15 @@ export const layerWsRpc = (
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
                       )
-                  ).pipe(Effect.provide(intakeContext)),
+                  ).pipe(Effect.provide(intakeContext), (dispatch) =>
+                    authorizeMaintenanceApproval(command).pipe(
+                      Effect.flatMap((record) =>
+                        record === undefined
+                          ? dispatch
+                          : dispatch.pipe(Effect.tap(record), Effect.uninterruptible),
+                      ),
+                    ),
+                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>

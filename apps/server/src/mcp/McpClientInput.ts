@@ -128,12 +128,19 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   readonly state: string;
   readonly message: string;
   readonly pushHooks?: ProviderApprovalPushHooks;
+  readonly desktopUpdateOperationId?: string;
 }): Effect.fn.Return<Approval> {
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   if (context === undefined || !takesForms(context)) return "unavailable";
   const params = { mode: "form", message: input.message, requestedSchema: consentForm } as const;
   const pending = Option.getOrUndefined(yield* Effect.serviceOption(McpClientInput));
   const requests = yield* threadRequests;
+  if (
+    input.desktopUpdateOperationId &&
+    (requests === undefined ||
+      !(yield* requests.sessions.areApprovalRequestsShown(requests.thread.providerInstanceId)))
+  )
+    return "unavailable";
   // A thread's client hands its adapter the message and a server name to show. The request is
   // left with the thread's MCP session too, so the adapter knows T3 Code asked it and what it
   // names, and has where to leave the person's answer.
@@ -144,6 +151,9 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
           message: input.message,
           pushHooks: input.pushHooks,
           state: input.state,
+          ...(input.desktopUpdateOperationId === undefined
+            ? {}
+            : { desktopUpdateOperationId: input.desktopUpdateOperationId }),
         });
 
   // A session: the server asks over it and waits here for the answer.

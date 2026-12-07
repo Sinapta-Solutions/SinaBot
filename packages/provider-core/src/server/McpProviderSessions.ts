@@ -49,6 +49,7 @@ export interface T3ApprovalRequest {
   readonly pushHooks?: ProviderApprovalPushHooks | undefined;
   /** What an answer is given for; an answer to another state does not count for this request. */
   readonly state?: string | undefined;
+  readonly desktopUpdateOperationId?: string | undefined;
 }
 
 /** A request T3 is waiting on, and what the person answered once an adapter has shown it. */

@@ -93,6 +93,10 @@ import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
 import { BotsToolkit } from "./toolkits/bots/tools.ts";
 import * as BotsHandlers from "./toolkits/bots/handlers.ts";
+import { DesktopUpdatesToolkit } from "./toolkits/desktopUpdates/tools.ts";
+import * as DesktopUpdatesHandlers from "./toolkits/desktopUpdates/handlers.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import { isR3ServerBuild } from "../r3/cliIsolation.ts";
 import { R3Toolkit } from "./toolkits/r3/tools.ts";
 import * as R3Handlers from "./toolkits/r3/handlers.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
@@ -336,6 +340,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
+  const updatesPolicy = Option.getOrUndefined(
+    yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy),
+  )?.document?.limits?.updates;
+  const maintenance =
+    (yield* isR3ServerBuild()) && updatesPolicy?.mode !== "off"
+      ? updatesPolicy?.botMaintenance
+      : undefined;
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
       linkedEnvironments: settings.linkedEnvironmentsEnabled,
@@ -439,12 +450,21 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.map(Option.getOrUndefined),
           );
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
+    const desktopMaintenanceBot =
+      limited.thread?.subagent !== true && limited.capabilities.has("bots")
+        ? maintenance?.bots?.find(({ threadId }) => threadId === limited.thread?.threadId)?.botId
+        : undefined;
+    const desktopMaintenancePeer =
+      limited.client?.linked === true &&
+      maintenance?.incomingPeerSessions?.some((id) => id === limited.client?.sessionId);
     return {
       ...limited,
       linkedEnvironments,
       agentFeedback,
       workflows,
       origin,
+      ...(desktopMaintenanceBot === undefined ? {} : { desktopMaintenanceBot }),
+      ...(desktopMaintenancePeer === true ? { desktopMaintenancePeer: true as const } : {}),
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
@@ -1577,6 +1597,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
 
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerBotsToolkit = toolkitRegistration(BotsToolkit, BotsHandlers.layer);
+export const layerDesktopUpdatesToolkit = toolkitRegistration(
+  DesktopUpdatesToolkit,
+  DesktopUpdatesHandlers.layer,
+);
 const layerR3Toolkit = toolkitRegistration(R3Toolkit, R3Handlers.layer);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
@@ -1957,7 +1981,10 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
-    Layer.provide(ToolFailures.layer),
-  ),
+  Layer.mergeAll(
+    layerTools,
+    layerToolSearch,
+    layerMilestoneEvents,
+    layerDesktopUpdatesToolkit,
+  ).pipe(Layer.provide(ToolFailures.layer)),
 );

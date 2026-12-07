@@ -6,6 +6,7 @@ import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  BotId,
   DeviceId,
   EnvironmentId,
   OrchestratorMcpEnvironmentTarget,
@@ -18,6 +19,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -62,6 +64,7 @@ import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as JointDesktopUpdates from "../r3/JointDesktopUpdates.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
@@ -181,6 +184,102 @@ const callTool = (name: string, args: Record<string, unknown>) =>
   });
 
 const callSnapshot = (args: Record<string, unknown>) => callTool("preview_snapshot", args);
+
+it.effect(
+  "advertises desktop maintenance only to the granted bot and refuses a direct call from another bot",
+  () =>
+    Effect.gen(function* () {
+      const botId = BotId.make("bot:desktop-maintenance");
+      const scope = {
+        ...invocation,
+        capabilities: new Set(["bots", "orchestration"] as const),
+      };
+      const maintenance = Layer.mock(JointDesktopUpdates.JointDesktopUpdates)({
+        offers: (actor) => {
+          expect(actor).toEqual({ botId, threadId });
+          return Effect.succeed([{ environmentId, currentVersion: "1.2.3", target: null }]);
+        },
+      });
+      const server = McpHttpServer.layerMcpTransport(
+        McpHttpServer.layerDesktopUpdatesToolkit.pipe(
+          Layer.provide(maintenance),
+          Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+        ),
+      ).pipe(
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(
+          ManagedPolicy.layerTest({
+            schemaVersion: 1,
+            organization: "Fixture",
+            limits: {
+              updates: {
+                mode: "auto",
+                botMaintenance: { bots: [{ botId, threadId, environmentIds: [environmentId] }] },
+              },
+            },
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+            resolve: (token) =>
+              Effect.succeed(
+                token === "maintainer"
+                  ? scope
+                  : {
+                      ...scope,
+                      thread: { ...scope.thread, threadId: ThreadId.make("other-bot-thread") },
+                    },
+              ),
+          }),
+        ),
+        Layer.provide(
+          ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_APP_FLAVOR: "r3" } })),
+        ),
+      );
+      yield* HttpRouter.serve(server, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+      const http = yield* HttpClient.HttpClient;
+      const request = (token: string, method: string, params: Record<string, unknown> = {}) =>
+        http
+          .post("/mcp", {
+            headers: {
+              authorization: `Bearer ${token}`,
+              accept: "application/json, text/event-stream",
+              "mcp-method": method,
+              ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
+              "mcp-protocol-version": "2026-07-28",
+            },
+            body: HttpBody.jsonUnsafe({
+              jsonrpc: "2.0",
+              id: 1,
+              method,
+              params: {
+                ...params,
+                _meta: {
+                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                  "io.modelcontextprotocol/clientCapabilities": {},
+                  "io.modelcontextprotocol/clientInfo": { name: "mcp-test", version: "1.0.0" },
+                },
+              },
+            }),
+          })
+          .pipe(Effect.flatMap((response) => response.json));
+      expect(yield* request("maintainer", "tools/list")).toMatchObject({
+        result: { tools: [expect.objectContaining({ name: "bot_desktop_update" })] },
+      });
+      expect(yield* request("other-bot", "tools/list")).toMatchObject({ result: { tools: [] } });
+      const call = { name: "bot_desktop_update", arguments: { action: "offer" } };
+      expect(yield* request("other-bot", "tools/call", call)).toMatchObject({
+        error: { message: expect.stringContaining("not found") },
+      });
+      expect(yield* request("maintainer", "tools/call", call)).toMatchObject({
+        result: {
+          structuredContent: { offers: [{ environmentId, currentVersion: "1.2.3", target: null }] },
+        },
+      });
+    }).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 const layerRecordingTools = (calls: Array<unknown>) => {
   const RecordingToolkit = Toolkit.make(

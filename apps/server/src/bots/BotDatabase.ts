@@ -35,6 +35,21 @@ const bootstrapSchema = Effect.fn("BotDatabase.bootstrapSchema")(function* (
   yield* sql`PRAGMA temp_store = MEMORY`;
 
   yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_desktop_update_operations (
+      id TEXT PRIMARY KEY,
+      payload_json TEXT NOT NULL,
+      confirmed_at INTEGER
+    )
+  `;
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_desktop_update_handoffs (
+      id TEXT PRIMARY KEY,
+      operation_id TEXT NOT NULL,
+      requested_at INTEGER NOT NULL
+    )
+  `;
+
+  yield* sql`
       CREATE TABLE IF NOT EXISTS bots (
         id TEXT PRIMARY KEY,
         handle TEXT NOT NULL,

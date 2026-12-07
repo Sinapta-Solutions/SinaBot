@@ -1,7 +1,15 @@
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
-import { CliArgsString, isNonBlank, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  AuthSessionId,
+  BotId,
+  CliArgsString,
+  EnvironmentId,
+  isNonBlank,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { ProviderDriverKind, ProviderInstanceEnvironmentVariableName } from "./providerInstance.ts";
 import { isRuntimeModeAbove, RuntimeMode } from "./providerPolicy.ts";
 
@@ -59,6 +67,20 @@ export const ManagedUpdatesPolicy = Schema.Struct({
   feedUrl: Schema.optionalKey(HttpsUrl),
   /** `false` makes the nightly channel unavailable. */
   allowNightly: Schema.optionalKey(Schema.Boolean),
+  botMaintenance: Schema.optionalKey(
+    Schema.Struct({
+      bots: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            botId: BotId,
+            threadId: ThreadId,
+            environmentIds: Schema.NonEmptyArray(EnvironmentId),
+          }),
+        ),
+      ),
+      incomingPeerSessions: Schema.optionalKey(Schema.Array(AuthSessionId)),
+    }),
+  ),
 });
 export type ManagedUpdatesPolicy = typeof ManagedUpdatesPolicy.Type;
 
@@ -116,8 +138,9 @@ export const ManagedPolicySummaryLimits = Schema.Struct({
       ),
     }),
   ),
-  /** No `feedUrl`: it can carry a token, and only the desktop app, which reads the file, uses it. */
-  updates: Schema.optionalKey(ManagedUpdatesPolicy.mapFields(Struct.omit(["feedUrl"]))),
+  updates: Schema.optionalKey(
+    ManagedUpdatesPolicy.mapFields(Struct.omit(["feedUrl", "botMaintenance"])),
+  ),
 });
 export type ManagedPolicySummaryLimits = typeof ManagedPolicySummaryLimits.Type;
 

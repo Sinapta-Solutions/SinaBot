@@ -447,6 +447,11 @@ describe("v2 thread shell lists", () => {
         .get(threads.navigationThreadShellsAtom)
         .map((thread) => `${thread.environmentId}/${thread.id}`);
     expect(listed()).toEqual([`${environmentId}/${parent.id}`]);
+    expect(registry.get(threads.environmentThreadsAtom(environmentId))).toEqual([parent]);
+    expect(registry.get(threads.environmentThreadsAtom(remoteEnvironmentId))).toEqual([
+      task,
+      helper,
+    ]);
 
     // The helper the task started there asks for approval: the parent here hears of it.
     registry.set(snapshotAtom(remoteEnvironmentId), {

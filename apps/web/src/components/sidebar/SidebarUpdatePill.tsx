@@ -344,7 +344,9 @@ function SidebarUpdateControl() {
         setIsActionPending(false);
         return;
       }
-      void installLocalUpdate(bridge).finally(() => setIsActionPending(false));
+      void installLocalUpdate(bridge, toastUpdateError, localUpdateVersion ?? undefined).finally(
+        () => setIsActionPending(false),
+      );
       return;
     }
 
@@ -395,7 +397,10 @@ function SidebarUpdateControl() {
             }
           : {}),
         ...(bridge && action !== "none"
-          ? { installLocal: (reportError) => installLocalUpdate(bridge, reportError) }
+          ? {
+              installLocal: (reportError) =>
+                installLocalUpdate(bridge, reportError, localUpdateVersion ?? undefined),
+            }
           : {}),
       }),
     );
@@ -471,7 +476,13 @@ function SidebarUpdateControl() {
                       failures: [],
                       restarting: [],
                     });
-                    if (!(await installLocalUpdate(window.desktopBridge!))) {
+                    if (
+                      !(await installLocalUpdate(
+                        window.desktopBridge!,
+                        toastUpdateError,
+                        localUpdateVersion ?? undefined,
+                      ))
+                    ) {
                       clearSavedUpdateEverythingResult();
                     }
                   },

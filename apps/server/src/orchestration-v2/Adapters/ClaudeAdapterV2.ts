@@ -10390,6 +10390,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly prompt?: string;
           readonly appName?: string;
           readonly pushHooks?: ProviderApprovalPushHooks | undefined;
+          readonly desktopUpdateOperationId?: string | undefined;
           readonly options?: ReadonlyArray<ProviderApprovalOption>;
           readonly presentation?: ReturnType<typeof claudeApprovalPresentation>;
 
@@ -10450,6 +10451,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               strength: "strong",
             },
             kind: input.requestKind,
+            ...(input.desktopUpdateOperationId
+              ? { desktopUpdateOperationId: input.desktopUpdateOperationId }
+              : {}),
             status: "pending",
             responseCapability: {
               type: "live",
@@ -14386,7 +14390,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // T3 Code asking is the app itself, so there is no other app to name.
             ...(ownRequest === undefined
               ? { appName: request.displayName ?? request.title ?? request.serverName }
-              : { pushHooks: ownRequest.pushHooks }),
+              : {
+                  pushHooks: ownRequest.pushHooks,
+                  desktopUpdateOperationId: ownRequest.desktopUpdateOperationId,
+                }),
             options:
               ownRequest === undefined
                 ? CLAUDE_MCP_ELICITATION_OPTIONS

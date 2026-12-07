@@ -275,7 +275,11 @@ export function useUpdateEverything(
             servers: finished,
             providers: outcome.providers,
           });
-        if (outcome.localReady && installLocal) {
+        const remoteReady =
+          channelSwitch !== undefined ||
+          !installLocal ||
+          (await Promise.all(outcome.servers)).every(({ outcome }) => outcome.status === "updated");
+        if (outcome.localReady && installLocal && remoteReady) {
           if (await waitForUpdateRestart(UPDATE_RESTART_DELAY_MS)) {
             setUpdateEverythingRun(
               (run) => run && { ...run, phase: "installing", restartAt: null },

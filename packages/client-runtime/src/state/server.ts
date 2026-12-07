@@ -1543,6 +1543,15 @@ export function createServerEnvironmentAtoms<R, E>(
                 });
 
             if (
+              target.input.requireExactDesktopVersion &&
+              updateResult.method === "desktop-app" &&
+              updateResult.targetVersion !== target.input.targetVersion
+            ) {
+              return yield* new ServerSelfUpdateError({
+                reason: `The desktop update offer changed from ${target.input.targetVersion} to ${updateResult.targetVersion}.`,
+              });
+            }
+            if (
               updateResult.method === "desktop-app" &&
               updateResult.desktopUpdateToken !== undefined
             ) {

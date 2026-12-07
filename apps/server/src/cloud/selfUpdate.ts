@@ -191,7 +191,9 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         return yield* desktopAppUpdate.run(
           reportProgress,
           input.channel === undefined
-            ? undefined
+            ? input.requireExactDesktopVersion
+              ? { exactVersion: input.targetVersion }
+              : undefined
             : { channel: input.channel, targetVersion: input.targetVersion },
         );
       }

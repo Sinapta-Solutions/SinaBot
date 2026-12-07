@@ -1505,6 +1505,7 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
     ProviderRequestKind,
     Schema.Literals(["dynamic_tool_call", "user_input", "auth_refresh"]),
   ]),
+  desktopUpdateOperationId: Schema.optionalKey(TrimmedNonEmptyString),
   status: Schema.Literals(["pending", "resolved", "expired", "cancelled"]),
   responseCapability: Schema.Union([
     Schema.Struct({
