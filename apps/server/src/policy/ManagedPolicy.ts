@@ -6,7 +6,11 @@
  */
 import * as NodeModule from "node:module";
 
-import { ManagedPolicyDocument, type ManagedPolicySummary } from "@t3tools/contracts";
+import {
+  ManagedBotMaintenance,
+  ManagedPolicyDocument,
+  type ManagedPolicySummary,
+} from "@t3tools/contracts";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -23,9 +27,11 @@ import {
   layerWindowsRegistry,
   readManagedPolicy,
   readManagedPolicyFile,
+  readPolicyJsonFile,
 } from "@t3tools/shared/managedPolicyFile";
 
 import { telemetryChannel } from "../config.ts";
+import { isR3ServerBuild } from "../r3/cliIsolation.ts";
 import * as ManagedLimits from "./managedLimits.ts";
 import * as ManagedProviders from "./managedProviders.ts";
 import * as ManagedSettings from "./managedSettings.ts";
@@ -176,15 +182,50 @@ export const load = Effect.fn("ManagedPolicy.load")(function* (path: string) {
   return yield* fromDocument(path, yield* readManagedPolicyFile(path));
 });
 
+const botMaintenancePaths = {
+  linux: "/etc/sinabot/bot-maintenance.json",
+  win32: "C:\\Program Files\\SinaBot\\bot-maintenance.json",
+} as const;
+
+const BotMaintenanceDocument = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  botMaintenance: ManagedBotMaintenance,
+});
+
+// Release builds never use this dev-only override. It also cannot authorize maintenance.
+const devPolicyPath =
+  telemetryChannel === "dev"
+    ? Config.option(Config.String("T3CODE_DEV_MANAGED_POLICY_PATH")).pipe(
+        Effect.orElseSucceed(() => Option.none<string>()),
+      )
+    : Effect.succeed(Option.none<string>());
+
+export const loadBotMaintenance = Effect.fn("ManagedPolicy.loadBotMaintenance")(function* (
+  policy: Pick<ManagedPolicy["Service"], "path" | "document">,
+) {
+  if (!(yield* isR3ServerBuild()) || Option.isSome(yield* devPolicyPath)) return undefined;
+
+  const updates = policy.document?.limits?.updates;
+  let grants = updates?.botMaintenance;
+  const platform = yield* HostProcess.Platform;
+  if (platform === "linux" || platform === "win32") {
+    const path = botMaintenancePaths[platform];
+    const exclusive = yield* readPolicyJsonFile(path, BotMaintenanceDocument);
+    if (exclusive !== undefined) {
+      if (grants !== undefined) {
+        return yield* new ManagedPolicyFileError({
+          path,
+          reason: `bot maintenance is also configured at ${policy.path}; deploy the grants one way`,
+        });
+      }
+      grants = exclusive.botMaintenance;
+    }
+  }
+  return updates?.mode === "off" ? undefined : grants;
+});
+
 const make = Effect.gen(function* () {
-  // Source builds may read a policy from elsewhere so it can be tried without root. Release
-  // builds never do: any override a user can set is a way around the policy.
-  const devPath =
-    telemetryChannel === "dev"
-      ? yield* Config.option(Config.String("T3CODE_DEV_MANAGED_POLICY_PATH")).pipe(
-          Effect.orElseSucceed(() => Option.none<string>()),
-        )
-      : Option.none<string>();
+  const devPath = yield* devPolicyPath;
   const platform = yield* HostProcess.Platform;
   const policy = yield* Option.match(devPath, {
     onSome: load,

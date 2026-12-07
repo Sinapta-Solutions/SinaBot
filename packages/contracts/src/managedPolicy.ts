@@ -61,26 +61,27 @@ const HttpsUrl = TrimmedNonEmptyString.check(
   }),
 );
 
+export const ManagedBotMaintenance = Schema.Struct({
+  bots: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        botId: BotId,
+        threadId: ThreadId,
+        environmentIds: Schema.NonEmptyArray(EnvironmentId),
+      }),
+    ),
+  ),
+  incomingPeerSessions: Schema.optionalKey(Schema.Array(AuthSessionId)),
+});
+export type ManagedBotMaintenance = typeof ManagedBotMaintenance.Type;
+
 export const ManagedUpdatesPolicy = Schema.Struct({
   mode: ManagedUpdatesMode,
   /** A generic electron-updater feed the desktop app updates from instead of GitHub. */
   feedUrl: Schema.optionalKey(HttpsUrl),
   /** `false` makes the nightly channel unavailable. */
   allowNightly: Schema.optionalKey(Schema.Boolean),
-  botMaintenance: Schema.optionalKey(
-    Schema.Struct({
-      bots: Schema.optionalKey(
-        Schema.Array(
-          Schema.Struct({
-            botId: BotId,
-            threadId: ThreadId,
-            environmentIds: Schema.NonEmptyArray(EnvironmentId),
-          }),
-        ),
-      ),
-      incomingPeerSessions: Schema.optionalKey(Schema.Array(AuthSessionId)),
-    }),
-  ),
+  botMaintenance: Schema.optionalKey(ManagedBotMaintenance),
 });
 export type ManagedUpdatesPolicy = typeof ManagedUpdatesPolicy.Type;
 

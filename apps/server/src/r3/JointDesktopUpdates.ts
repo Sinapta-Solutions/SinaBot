@@ -2,6 +2,7 @@ import {
   BotId,
   EnvironmentId,
   isLiveSubagentShell,
+  type ManagedBotMaintenance,
   OrchestratorMcpFailure,
   RunId,
   ThreadId,
@@ -30,7 +31,6 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { managedUpdateRefusal } from "../policy/managedUpdates.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
-import { isR3ServerBuild } from "./cliIsolation.ts";
 import { r3UpdateDrain } from "./UpdateDrain.ts";
 
 export const OperationId = TrimmedNonEmptyString.check(
@@ -97,6 +97,7 @@ interface Actor {
 export class JointDesktopUpdates extends Context.Service<
   JointDesktopUpdates,
   {
+    readonly botMaintenance: ManagedBotMaintenance | undefined;
     readonly offers: (
       actor: Actor,
     ) => Effect.Effect<ReadonlyArray<PeerResult>, OrchestratorMcpFailure>;
@@ -131,11 +132,9 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const localId = yield* environment.getEnvironmentId;
   const peer = yield* PeerMcpClient.PeerMcpClient;
-  const policy = (yield* ManagedPolicy.ManagedPolicy).document;
-  const grants =
-    (yield* isR3ServerBuild()) && policy?.limits?.updates?.mode !== "off"
-      ? policy?.limits?.updates?.botMaintenance
-      : undefined;
+  const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+  const policy = managedPolicy.document;
+  const grants = yield* ManagedPolicy.loadBotMaintenance(managedPolicy);
   const scope = yield* Effect.scope;
   const hashing = yield* Digest.Digest;
   const digest = (value: unknown) =>
@@ -624,6 +623,7 @@ const make = Effect.gen(function* () {
   }
 
   return JointDesktopUpdates.of({
+    botMaintenance: grants,
     offers,
     prepare,
     status,
