@@ -19,7 +19,8 @@ before it acts. Supply the failed run ID in `recovery_of` on recovery dispatches
 routine can follow those runs without triggering another recovery session.
 
 `sinapta-release-desktop.yml` packages and verifies Windows and Linux from the same commit.
-Scheduled release runs pick up automated integrations when `SINAPTA_R3_AUTO_RELEASE=true`.
+When `SINAPTA_R3_AUTO_RELEASE=true`, a successful sync starts the release workflow. Scheduled
+release runs also pick up any source commit that has yet to be published.
 For a manual release run, choose the R3 revision and leave `publish` off for a verified draft.
 
 Existing local packages need one installation of a Sinapta release to pick up its channel.
