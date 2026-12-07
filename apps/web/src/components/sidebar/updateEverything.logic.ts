@@ -157,6 +157,7 @@ export function collectServerUpdateTargets(
       installation: config.environment.capabilities.serverInstallation,
       desktopAppUpdate,
       targetVersion,
+      ...(selfUpdate === "desktop-managed" ? { requireExactDesktopVersion: true } : {}),
     };
     targets.push(target);
   }

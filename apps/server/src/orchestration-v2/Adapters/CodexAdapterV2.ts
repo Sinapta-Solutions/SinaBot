@@ -5335,6 +5335,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           readonly reason?: string | null | undefined;
           readonly appName?: string;
           readonly pushHooks?: ProviderApprovalPushHooks | undefined;
+          readonly desktopUpdateOperationId?: string | undefined;
           readonly options?: ReadonlyArray<ProviderApprovalOption>;
         }) {
           const createdAt = yield* DateTime.now;
@@ -5389,6 +5390,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               strength: "strong",
             },
             kind: input.requestKind,
+            ...(input.desktopUpdateOperationId
+              ? { desktopUpdateOperationId: input.desktopUpdateOperationId }
+              : {}),
             status: "pending",
             responseCapability: {
               type: "live",
@@ -6903,7 +6907,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               // T3 Code asking is the app itself, so there is no other app to name.
               ...(ownRequest === undefined
                 ? { appName: described.appName }
-                : { pushHooks: ownRequest.pushHooks }),
+                : {
+                    pushHooks: ownRequest.pushHooks,
+                    desktopUpdateOperationId: ownRequest.desktopUpdateOperationId,
+                  }),
               options: described.options,
             });
             const decision = yield* Deferred.make<ProviderApprovalDecision, never>();

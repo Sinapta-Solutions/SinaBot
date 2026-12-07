@@ -164,6 +164,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("desktop app upda
     }),
   );
 
+  it.effect("refuses an offered version different from the authorized version", () =>
+    Effect.gen(function* () {
+      const { service } = yield* makeHarness({
+        reports: (requestId) => [
+          report(requestId, makeState({ status: "downloaded", downloadedVersion: "1.2.5" }), {
+            outcome: "ready-to-install",
+          }),
+        ],
+      });
+      const error = yield* Effect.flip(service.run(() => Effect.void, { exactVersion: "1.2.4" }));
+      expect(error.reason).toContain("1.2.4 to 1.2.5");
+    }),
+  );
+
   it.effect("fails when the desktop stops reporting before a terminal outcome", () =>
     Effect.gen(function* () {
       const { service } = yield* makeHarness({

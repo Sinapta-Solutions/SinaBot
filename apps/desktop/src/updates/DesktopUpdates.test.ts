@@ -112,6 +112,44 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(harness.layer));
   });
 
+  it.effect.each(["linux", "win32"] as const)(
+    "downloads a discovered R3 offer once on %s and keeps its release notes",
+    (platform) => {
+      const current = "1.2.3-nightly.20261127.5.r3.1";
+      const version = "1.2.3-nightly.20261127.5.r3.2";
+      const notes = "## What's changed\n- fix: queued update";
+      const harness = makeHarness({
+        platform,
+        env: { T3CODE_APP_FLAVOR: "r3", APPIMAGE: "/home/r3/Applications/R3-Code.AppImage" },
+        appVersion: current,
+        appUpdateYml: r3Feed,
+        checkForUpdates: Effect.sync(() => {
+          harness.emit("update-available", { version, releaseNotes: notes });
+          harness.emit("update-available", { version, releaseNotes: notes });
+        }),
+        downloadUpdate: Effect.sync(() => {
+          harness.emit("update-downloaded", { version });
+        }),
+      });
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          yield* TestClock.adjust("15 seconds");
+          const state = yield* updates.getState;
+          assert.equal(state.status, "downloaded");
+          assert.equal(state.downloadedVersion, version);
+          assert.equal(state.currentVersion, current);
+          assert.include(JSON.stringify(state.releaseNotes), "queued update");
+          assert.equal(harness.downloadCount(), 1);
+          yield* updates.check("test-repeat");
+          assert.equal(harness.downloadCount(), 1);
+          assert.equal(harness.quitAndInstalls(), 0);
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
+  );
+
   it.effect("updates an R3 AppImage from the R3 feed on Linux", () =>
     Effect.gen(function* () {
       const linuxState = (env: Record<string, string>, appUpdateYml: string) => {

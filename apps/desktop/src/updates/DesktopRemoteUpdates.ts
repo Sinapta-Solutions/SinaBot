@@ -35,6 +35,7 @@ interface PreparedUpdate {
   readonly requestId: string;
   readonly channel: DesktopTelemetryRequestDesktopUpdate["channel"];
   readonly targetVersion: DesktopTelemetryRequestDesktopUpdate["targetVersion"];
+  readonly exactVersion: DesktopTelemetryRequestDesktopUpdate["exactVersion"];
   readonly downloadedVersion: string;
   readonly status: "prepared" | "committing" | "failed";
   readonly failureReason?: string;
@@ -185,6 +186,7 @@ export const listen: Effect.Effect<
             prepared.value.status === "prepared" &&
             prepared.value.channel === request.channel &&
             prepared.value.targetVersion === request.targetVersion &&
+            prepared.value.exactVersion === request.exactVersion &&
             state.downloadedVersion === prepared.value.downloadedVersion
           ) {
             yield* publishReport(
@@ -279,6 +281,24 @@ export const listen: Effect.Effect<
         const step = Effect.fn("DesktopRemoteUpdates.step")(function* (
           state: DesktopUpdateState,
         ): Effect.fn.Return<boolean, never, Scope.Scope> {
+          if (request.exactVersion !== undefined) {
+            if (state.currentVersion === request.exactVersion) {
+              yield* publishReport(state, { outcome: "up-to-date" }, request.requestId);
+              return true;
+            }
+            const offeredVersion = state.downloadedVersion ?? state.availableVersion;
+            if (offeredVersion !== null && offeredVersion !== request.exactVersion) {
+              yield* publishReport(
+                state,
+                {
+                  outcome: "failed",
+                  reason: `The desktop update offer changed from ${request.exactVersion} to ${offeredVersion}.`,
+                },
+                request.requestId,
+              );
+              return true;
+            }
+          }
           const next = nextRemoteDesktopUpdateStep(state, attempts, disabledReason);
           switch (next.action) {
             case "wait":
@@ -335,6 +355,7 @@ export const listen: Effect.Effect<
                   requestId: request.requestId,
                   channel: request.channel,
                   targetVersion: request.targetVersion,
+                  exactVersion: request.exactVersion,
                   downloadedVersion: state.downloadedVersion,
                   status: "prepared",
                   expiresAt:

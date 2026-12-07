@@ -390,6 +390,7 @@ function isArm64HostRunningIntelBuild(runtimeInfo: DesktopRuntimeInfo): boolean 
 
 /** @public */
 export const make = Effect.gen(function* () {
+  const updateScope = yield* Effect.scope;
   const config = yield* DesktopConfig.DesktopConfig;
   const pool = yield* DesktopBackendPool.DesktopBackendPool;
   const sshEnvironment = yield* DesktopSshEnvironment.DesktopSshEnvironment;
@@ -656,12 +657,23 @@ export const make = Effect.gen(function* () {
       );
     });
 
-    return yield* actionReservation === "held"
+    const checked = yield* actionReservation === "held"
       ? check
       : check.pipe(
           Effect.onInterrupt(() => setState(state)),
           Effect.ensuring(finishUpdateAction("check")),
         );
+    if (isR3 && checked && actionReservation === "acquire" && !allowDowngrade) {
+      const current = yield* Ref.get(updateStateRef);
+      if (
+        current.status === "available" &&
+        current.availableVersion !== state.availableVersion &&
+        current.channel === state.channel
+      ) {
+        yield* downloadAvailableUpdate(false).pipe(Effect.asVoid, Effect.forkIn(updateScope));
+      }
+    }
+    return checked;
   });
 
   const failDownload = Effect.fn("desktop.updates.failDownload")(function* (message: string) {
@@ -678,7 +690,11 @@ export const make = Effect.gen(function* () {
       admitAfterCheck(
         Effect.gen(function* () {
           const state = yield* Ref.get(updateStateRef);
-          if (!(yield* Ref.get(updaterConfiguredRef)) || state.status !== "available") {
+          if (
+            !(yield* Ref.get(updaterConfiguredRef)) ||
+            (yield* Ref.get(desktopState.quitting)) ||
+            state.status !== "available"
+          ) {
             return "refused" as const;
           }
           const activeAction = yield* Ref.get(activeUpdateActionRef);

@@ -4,6 +4,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render, stubGlobal } from "../../../test/render";
+import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
@@ -172,6 +173,38 @@ describe("SidebarUpdatePill release notes", () => {
 });
 
 describe("SidebarUpdatePill update everything", () => {
+  it("keeps the patch notes after a background download and installs the approved version", async () => {
+    const offered = nightlyUpdate(RELEASE_NOTES);
+    const ready: DesktopUpdateState = {
+      ...offered,
+      status: "downloaded",
+      downloadedVersion: offered.availableVersion,
+    };
+    const installUpdate = vi.fn(async () => ({ accepted: true, completed: true, state: ready }));
+    using _bridge = stubGlobal("desktopBridge", { installUpdate, onUpdateState: () => () => {} });
+    setup({ ...offered, status: "downloading" });
+    await using screen = await render(
+      <>
+        <SidebarUpdatePill />
+        <ConfirmDialogHost />
+      </>,
+    );
+
+    await publish(ready);
+    await userEvent.tab();
+    await expect.element(page.getByText("One-time tasks.", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("Plus 2 more bug fixes.")).toBeVisible();
+    expect(installUpdate).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: /click to restart and install/i }));
+    await expect.element(page.getByRole("alertdialog")).toBeVisible();
+    expect(installUpdate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await vi.waitFor(() =>
+      expect(installUpdate).toHaveBeenCalledExactlyOnceWith(ready.downloadedVersion),
+    );
+  });
+
   it("checks this app too when it has no update on offer", async () => {
     const upToDate: DesktopUpdateState = {
       ...nightlyUpdate([]),
