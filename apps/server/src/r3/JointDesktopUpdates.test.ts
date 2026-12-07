@@ -9,12 +9,14 @@ import {
 } from "@t3tools/contracts";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as BotDatabase from "../bots/BotDatabase.ts";
 import * as BotStore from "../bots/BotStore.ts";
@@ -58,7 +60,7 @@ const state = (currentVersion: string): DesktopUpdateState => ({
   omittedReleaseCount: 0,
 });
 
-const makeHarness = (both: boolean) => {
+const makeHarness = (both: boolean, configured = true) => {
   const calls: Array<string> = [];
   let local: string = current;
   let remote: string = both ? current : targetVersion;
@@ -162,15 +164,21 @@ const makeHarness = (both: boolean) => {
           });
         }).pipe(Effect.catchTags({ SchemaError: (cause) => Effect.die(cause) })),
     }),
-    ManagedPolicy.layerTest({
-      schemaVersion: 1,
-      organization: "Fixture",
-      limits: {
-        updates: {
-          mode: "auto",
-          botMaintenance: { bots: [{ ...actor, environmentIds: [windows, linux] }] },
-        },
-      },
+    ManagedPolicy.layerTest(),
+    Layer.succeed(HostProcess.Platform, "win32"),
+    FileSystem.layerNoop({
+      exists: (path) =>
+        Effect.succeed(configured && path === "C:\\Program Files\\SinaBot\\bot-maintenance.json"),
+      readFileString: () =>
+        Effect.succeed(
+          JSON.stringify({
+            schemaVersion: 1,
+            botMaintenance: {
+              bots: [{ ...actor, environmentIds: [windows, linux] }],
+              incomingPeerSessions: ["approved-link"],
+            },
+          }),
+        ),
     }),
   );
   return {
@@ -286,13 +294,56 @@ it.layer(TestClock.layer())("joint desktop updates", (it) => {
       expect(
         Result.isFailure(
           yield* Effect.result(
+            service.offers({ ...actor, threadId: ThreadId.make("another-thread") }),
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        Result.isFailure(
+          yield* Effect.result(
             service.peer("unknown", { action: "version", environmentId: windows }),
           ),
         ),
       ).toBe(true);
+      expect(
+        yield* service.peer("approved-link", { action: "version", environmentId: windows }),
+      ).toMatchObject({ environmentId: windows, currentVersion: current });
+      expect(
+        yield* Effect.flip(
+          service.peer("approved-link", { action: "version", environmentId: linux }),
+        ),
+      ).toMatchObject({ code: "capability_denied" });
+      expect(
+        yield* Effect.flip(
+          service.prepare(actor, [
+            {
+              environmentId: EnvironmentId.make("foreign-environment"),
+              os: "windows",
+              currentVersion: current,
+              targetVersion,
+            },
+          ]),
+        ),
+      ).toMatchObject({ message: expect.stringContaining("selected environments") });
       const operation = yield* prepare;
       yield* service.confirm(actor, operation.id, () => Effect.succeed(false));
       expect((yield* service.status(actor, operation.id)).confirmedAt).toBeNull();
+      expect(harness.calls).toEqual([]);
+    }).pipe(Effect.provide(harness.layer.pipe(Layer.provide(database))));
+  });
+
+  it.effect("denies bot and peer maintenance with no configured grants", () => {
+    const harness = makeHarness(true, false);
+    return Effect.gen(function* () {
+      const service = yield* Updates.JointDesktopUpdates;
+      expect(yield* Effect.flip(service.offers(actor))).toMatchObject({
+        code: "capability_denied",
+      });
+      expect(
+        yield* Effect.flip(
+          service.peer("approved-link", { action: "version", environmentId: windows }),
+        ),
+      ).toMatchObject({ code: "capability_denied" });
       expect(harness.calls).toEqual([]);
     }).pipe(Effect.provide(harness.layer.pipe(Layer.provide(database))));
   });

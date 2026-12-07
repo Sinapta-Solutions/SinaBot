@@ -56,9 +56,7 @@ const decodeDocumentExit = Schema.decodeUnknownExit(ManagedPolicyDocument, {
   onExcessProperty: "error",
 });
 
-/** Decode a policy from JSON text, or from a value a profile already parsed. */
-const decodeDocument = (path: string, raw: unknown) => {
-  const decoded = typeof raw === "string" ? decodeDocumentJsonExit(raw) : decodeDocumentExit(raw);
+const checkPolicy = <A>(path: string, decoded: Exit.Exit<A, Schema.SchemaError>) => {
   if (Exit.isSuccess(decoded)) return Effect.succeed(decoded.value);
   const error = Cause.squash(decoded.cause);
   // The schema message names the offending key, e.g. `Expected no excess property at ["limits"]`.
@@ -72,8 +70,17 @@ const decodeDocument = (path: string, raw: unknown) => {
   );
 };
 
-/** Read the policy document at `path`; a missing file means no policy. */
-export const readManagedPolicyFile = Effect.fn("readManagedPolicyFile")(function* (path: string) {
+/** Decode a policy from JSON text, or from a value a profile already parsed. */
+const decodeDocument = (path: string, raw: unknown) =>
+  checkPolicy(
+    path,
+    typeof raw === "string" ? decodeDocumentJsonExit(raw) : decodeDocumentExit(raw),
+  );
+
+/** Read a strict policy document; a missing file means no policy. */
+export const readPolicyJsonFile = Effect.fn("readPolicyJsonFile")(function* <
+  S extends Schema.Decoder<unknown>,
+>(path: string, schema: S) {
   const fs = yield* FileSystem.FileSystem;
   const exists = yield* fs
     .exists(path)
@@ -91,8 +98,14 @@ export const readManagedPolicyFile = Effect.fn("readManagedPolicyFile")(function
         (cause) => new ManagedPolicyFileError({ path, reason: "the file cannot be read", cause }),
       ),
     );
-  return yield* decodeDocument(path, raw);
+  const decode = Schema.decodeUnknownExit(Schema.fromJsonString(schema), {
+    onExcessProperty: "error",
+  });
+  return yield* checkPolicy(path, decode(raw));
 });
+
+export const readManagedPolicyFile = (path: string) =>
+  readPolicyJsonFile(path, ManagedPolicyDocument);
 
 /** Where a configuration profile's managed preferences land on macOS. */
 export const MACOS_MANAGED_PREFERENCES_PATH =

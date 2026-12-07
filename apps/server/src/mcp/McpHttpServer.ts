@@ -95,8 +95,7 @@ import { BotsToolkit } from "./toolkits/bots/tools.ts";
 import * as BotsHandlers from "./toolkits/bots/handlers.ts";
 import { DesktopUpdatesToolkit } from "./toolkits/desktopUpdates/tools.ts";
 import * as DesktopUpdatesHandlers from "./toolkits/desktopUpdates/handlers.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import { isR3ServerBuild } from "../r3/cliIsolation.ts";
+import * as JointDesktopUpdates from "../r3/JointDesktopUpdates.ts";
 import { R3Toolkit } from "./toolkits/r3/tools.ts";
 import * as R3Handlers from "./toolkits/r3/handlers.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
@@ -340,13 +339,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
-  const updatesPolicy = Option.getOrUndefined(
-    yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy),
-  )?.document?.limits?.updates;
-  const maintenance =
-    (yield* isR3ServerBuild()) && updatesPolicy?.mode !== "off"
-      ? updatesPolicy?.botMaintenance
-      : undefined;
+  const maintenance = Option.getOrUndefined(
+    yield* Effect.serviceOption(JointDesktopUpdates.JointDesktopUpdates),
+  )?.botMaintenance;
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
       linkedEnvironments: settings.linkedEnvironmentsEnabled,

@@ -1,19 +1,173 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 
 import {
+  AuthSessionId,
+  BotId,
   DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  type ManagedPolicyDocument,
   ProviderDriverKind,
   ProviderInstanceId,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  managedPolicyPath,
+  readManagedPolicy,
+  WINDOWS_POLICY_KEY,
+  WindowsRegistry,
+} from "@t3tools/shared/managedPolicyFile";
 
 import { BUILT_IN_DRIVERS } from "../provider/builtInDrivers.ts";
 import * as ManagedPolicy from "./ManagedPolicy.ts";
 import { disallowedDriverReason, providerHostEnvironment } from "./managedProviders.ts";
+import { managedUpdateMirror, managedUpdateRefusal } from "./managedUpdates.ts";
+
+const r3Config = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_APP_FLAVOR: "r3" } }));
+const organizationUpdates = {
+  mode: "auto",
+  feedUrl: "https://updates.example.test/",
+  allowNightly: false,
+} as const;
+const maintenance = {
+  bots: [
+    {
+      botId: BotId.make("maintenance-bot"),
+      threadId: ThreadId.make("maintenance-thread"),
+      environmentIds: [EnvironmentId.make("linux"), EnvironmentId.make("windows")] as const,
+    },
+  ],
+  incomingPeerSessions: [AuthSessionId.make("coordinator-link")],
+};
+const maintenanceFile = JSON.stringify({ schemaVersion: 1, botMaintenance: maintenance });
+
+it.effect.each([
+  { platform: "linux", registry: false, maintenancePath: "/etc/sinabot/bot-maintenance.json" },
+  {
+    platform: "win32",
+    registry: false,
+    maintenancePath: "C:\\Program Files\\SinaBot\\bot-maintenance.json",
+  },
+  {
+    platform: "win32",
+    registry: true,
+    maintenancePath: "C:\\Program Files\\SinaBot\\bot-maintenance.json",
+  },
+] as const)(
+  "isolates bot maintenance on $platform (registry: $registry)",
+  ({ platform, registry, maintenancePath }) =>
+    Effect.gen(function* () {
+      const organization = {
+        schemaVersion: 1 as const,
+        organization: "Example Corp",
+        limits: { updates: organizationUpdates },
+      };
+      const sharedPath = managedPolicyPath(platform);
+      const files = new Map(registry ? [] : [[sharedPath, JSON.stringify(organization)]]);
+      const services = Layer.mergeAll(
+        Layer.succeed(HostProcess.Platform, platform),
+        Layer.succeed(WindowsRegistry, {
+          readMachineKey: (key) =>
+            Effect.succeed(
+              registry && `HKLM\\${key}` === WINDOWS_POLICY_KEY
+                ? {
+                    values: [
+                      { name: "Policy", type: "REG_SZ", data: JSON.stringify(organization) },
+                    ],
+                    subkeys: [],
+                  }
+                : undefined,
+            ),
+        }),
+        FileSystem.layerNoop({
+          exists: (path) => Effect.sync(() => files.has(path)),
+          readFileString: (path) => Effect.sync(() => files.get(path) ?? ""),
+        }),
+        r3Config,
+      );
+      yield* Effect.gen(function* () {
+        const found = yield* readManagedPolicy(platform);
+        assert.equal(found?.source, registry ? WINDOWS_POLICY_KEY : sharedPath);
+        const policy = yield* ManagedPolicy.fromDocument(
+          found?.source ?? sharedPath,
+          found?.document,
+        );
+        assert.deepEqual(policy.document, organization);
+        assert.deepEqual(policy.summary?.limits?.updates, { mode: "auto", allowNightly: false });
+        assert.equal(managedUpdateMirror(policy.document)?.feedUrl, organizationUpdates.feedUrl);
+        assert.include(
+          managedUpdateRefusal(policy.document, "nightly") ?? "",
+          "Only stable releases",
+        );
+        assert.isUndefined(yield* ManagedPolicy.loadBotMaintenance(policy));
+        files.set(maintenancePath, maintenanceFile);
+        assert.deepEqual(yield* ManagedPolicy.loadBotMaintenance(policy), maintenance);
+        for (const contents of [
+          "{ invalid json",
+          JSON.stringify({
+            schemaVersion: 1,
+            botMaintenance: { ...maintenance, mode: "auto" },
+          }),
+        ]) {
+          files.set(maintenancePath, contents);
+          assert.isTrue(
+            Result.isFailure(yield* Effect.result(ManagedPolicy.loadBotMaintenance(policy))),
+          );
+        }
+        files.delete(maintenancePath);
+        assert.isUndefined(yield* ManagedPolicy.loadBotMaintenance(policy));
+      }).pipe(Effect.provide(Layer.merge(NodeServices.layer, services)));
+    }),
+);
+
+it.effect("keeps legacy grants singly, denies ambiguous sources, and respects updates off", () => {
+  let present = false;
+  return Effect.gen(function* () {
+    const path = "/etc/t3code/policy.json";
+    const legacy = {
+      schemaVersion: 1,
+      organization: "Example Corp",
+      limits: {
+        updates: {
+          ...organizationUpdates,
+          botMaintenance: maintenance,
+        },
+      },
+    } as const;
+    const grants = (document?: ManagedPolicyDocument) =>
+      ManagedPolicy.loadBotMaintenance({ path, document });
+    assert.deepEqual(yield* grants(legacy), maintenance);
+    present = true;
+    assert.deepEqual(yield* grants(), maintenance);
+    const duplicate = yield* Effect.flip(grants(legacy));
+    assert.include(duplicate.reason, path);
+    assert.isUndefined(
+      yield* grants({
+        schemaVersion: 1,
+        organization: "Example Corp",
+        limits: { updates: { mode: "off" } },
+      }),
+    );
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.succeed(HostProcess.Platform, "linux"),
+        FileSystem.layerNoop({
+          exists: () => Effect.sync(() => present),
+          readFileString: () => Effect.succeed(maintenanceFile),
+        }),
+        r3Config,
+      ),
+    ),
+  );
+});
 
 it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
   const loadFrom = (contents: string | undefined) =>
