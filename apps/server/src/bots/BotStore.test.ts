@@ -58,6 +58,8 @@ it.effect("migration creates the bot tables and indexes and bot CRUD round-trips
         [
           "bot_archive_paused_routines",
           "bot_avatars",
+          "bot_desktop_update_handoffs",
+          "bot_desktop_update_operations",
           "bot_factory_creations",
           "bot_factory_creations_thread",
           "bot_memory_snapshots",
