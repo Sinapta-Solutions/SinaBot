@@ -12830,7 +12830,6 @@
   "0492d000917ad57f": "Dein Prompt enthält „ultrathink“ im Text. Entferne es, um diese Option zu ändern.",
   "cd31d4062208981f": "Alle Anbieter",
   "fd0e3dabf28f6c06": "Thread-Einstellungen",
-  "172840d0f1bef435": "Thread-Einstellungen schließen",
   "686ff5c5493e3e5b": "Modellfilter",
   "056a7d2d40da10d3": "Nur Favoriten",
   "c1899370994a56c8": "Anbieter",
@@ -13938,5 +13937,16 @@
   "91944040850cf263": "Environment label cannot be empty.",
   "a7867a58bc487119": "Auf den Namen des Rechners zurücksetzen",
   "e5998552f8cae195": "Could not rename environment",
-  "f0e9c50b8128116f": "The label was not saved."
+  "f0e9c50b8128116f": "The label was not saved.",
+  "de533f3b7a625f7b": "Modell nicht verfügbar",
+  "a7a253c5faa4cd0d": "Richte diesen Anbieter im Web oder auf dem Desktop ein oder wähle ein anderes Modell.",
+  "92482884b20a2264": "Thread-Einstellungen abbrechen",
+  "6981a79a41fb2188": "Speichern",
+  "58ca2fa0558f5710": "Fertig",
+  "56ef974c72b05473": "Foto aufnehmen",
+  "b3e9819921187846": "Die Kamera konnte nicht geöffnet werden.",
+  "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
+  "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
+  "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
 }

@@ -23031,5 +23031,9 @@
   "29c315e16c5b92cc": "T3 Connect environments cannot be renamed here.",
   "91944040850cf263": "Environment label cannot be empty.",
   "e5998552f8cae195": "Could not rename environment",
-  "f0e9c50b8128116f": "The label was not saved."
+  "f0e9c50b8128116f": "The label was not saved.",
+  "b6b373dd217d8ca9": "Preguntar en chat lateral",
+  "00599d4c3d46849e": "Buscar en el archivo",
+  "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
 }
