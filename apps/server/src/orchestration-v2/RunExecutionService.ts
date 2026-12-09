@@ -51,6 +51,11 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
+import {
+  isProviderStreamContinuation,
+  providerStreamContinuationEffectId,
+} from "./ProviderStreamContinuation.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
 import {
   knownProviderFailureMessage,
@@ -757,6 +762,7 @@ export const layer: Layer.Layer<
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
         readonly refreshAfterTurn: Effect.Effect<void>;
+        readonly streamContinuation?: PendingOrchestrationEffectV2;
         readonly writeIfRunCurrent?: {
           readonly activeAttemptId: RunAttemptId;
           readonly expectedStatus: OrchestrationV2Run["status"];
@@ -899,7 +905,9 @@ export const layer: Layer.Layer<
                     },
                   },
                 ]
-              : [],
+              : input.streamContinuation === undefined
+                ? []
+                : [input.streamContinuation],
           events: [
             ...cascadedSubagentEvents,
             ...(yield* interruptLostToolCalls({
@@ -2152,6 +2160,40 @@ export const layer: Layer.Layer<
                     return;
                   }
                   const providerThread = yield* Ref.get(latestProviderThread);
+                  const nativeRef = providerThread.nativeThreadRef;
+                  const streamContinuation =
+                    isRunExecutionIngestError(squashed) &&
+                    isProviderEventStreamError(squashed.cause) &&
+                    squashed.cause.unexpectedRuntimeLoss === true &&
+                    !isProviderStreamContinuation(input.run) &&
+                    rootProviderTurn?.status === "running" &&
+                    !routing.rootTurnEnded &&
+                    nativeRef?.strength === "strong" &&
+                    nativeRef.nativeId !== null
+                      ? ({
+                          id: providerStreamContinuationEffectId(input.run.id),
+                          commandId: CommandId.make(
+                            `command:provider-stream-continuation:${input.run.id}`,
+                          ),
+                          threadId: input.run.threadId,
+                          availableAt: DateTime.add(completedAt, { seconds: 2 }),
+                          request: {
+                            type: "provider-runtime.continue",
+                            cause: "provider_stream_loss",
+                            sourceRunId: input.run.id,
+                            streamLossScope: {
+                              projectId: input.appThread.projectId,
+                              branch: input.appThread.branch,
+                              worktreePath: input.appThread.worktreePath,
+                              ...(input.appThread.toolOverrides === undefined
+                                ? {}
+                                : { toolOverrides: input.appThread.toolOverrides }),
+                              nativeId: nativeRef.nativeId,
+                              cwd: input.runtimePolicy.cwd,
+                            },
+                          },
+                        } satisfies PendingOrchestrationEffectV2)
+                      : undefined;
                   // Stop background work too; the failed consumer cannot persist terminal events.
                   const abandonedProviderTurn =
                     routing.rootProviderTurnId !== null && !routing.rootTurnEnded
@@ -2225,6 +2267,7 @@ export const layer: Layer.Layer<
                       ? {}
                       : { restoredHandoffs: recoveredHandoffs }),
                     lostToolCalls,
+                    ...(streamContinuation === undefined ? {} : { streamContinuation }),
                     completedAt,
                     terminal: {
                       ...makeFailedTerminalEvent(

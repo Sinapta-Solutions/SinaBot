@@ -11,8 +11,9 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
@@ -43,6 +44,9 @@ export const makeCapturingCodexAdapter = (
     readonly modelSelection: ModelSelection;
     /** Holds each turn open until this completes, so a test can act mid-turn. */
     readonly holdTurn?: Effect.Effect<void>;
+    readonly turnOutcome?: (
+      ordinal: number,
+    ) => Effect.Effect<"completed" | "disconnect" | "protocol error">;
   },
 ) =>
   ({
@@ -52,7 +56,12 @@ export const makeCapturingCodexAdapter = (
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (sessionInput) =>
       Effect.gen(function* () {
-        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<
+          ProviderAdapter.ProviderAdapterV2Event,
+          | Cause.Done
+          | ProviderAdapter.ProviderAdapterEventStreamError
+          | ProviderAdapter.ProviderAdapterProtocolError
+        >();
         const now = yield* DateTime.now;
         const providerSession: OrchestrationV2ProviderSession = {
           id: sessionInput.providerSessionId,
@@ -96,7 +105,7 @@ export const makeCapturingCodexAdapter = (
             const providerTurnId = ProviderTurnId.make(
               `provider-turn:${turnInput.threadId}:${turnInput.runOrdinal}`,
             );
-            yield* PubSub.publishAll(events, [
+            yield* Queue.offerAll(events, [
               providerTurnUpdate(turnInput, "completed", eventTime, eventTime),
               {
                 type: "turn_item.updated",
@@ -143,7 +152,7 @@ export const makeCapturingCodexAdapter = (
           driver,
           providerSessionId: sessionInput.providerSessionId,
           providerSession,
-          events: Stream.fromPubSub(events),
+          events: Stream.fromQueue(events),
           ensureThread: (threadInput) =>
             Effect.gen(function* () {
               const createdAt = yield* DateTime.now;
@@ -181,15 +190,39 @@ export const makeCapturingCodexAdapter = (
                   text: turnInput.message.text,
                 },
               ]);
-              if (options.holdTurn !== undefined) {
+              if (options.holdTurn !== undefined || options.turnOutcome !== undefined) {
                 // Ends the turn later, as a live provider does; startTurn returns now.
                 // Until then the turn is running, so Stop and steering can target it.
-                yield* PubSub.publish(
+                yield* Queue.offer(
                   events,
                   providerTurnUpdate(turnInput, "running", yield* DateTime.now, null),
                 );
                 yield* Effect.forkDetach(
-                  options.holdTurn.pipe(Effect.andThen(finishTurn(turnInput))),
+                  (options.holdTurn ?? Effect.void).pipe(
+                    Effect.andThen(
+                      options.turnOutcome?.(turnInput.runOrdinal) ?? Effect.succeed("completed"),
+                    ),
+                    Effect.flatMap((outcome) =>
+                      outcome === "completed"
+                        ? finishTurn(turnInput)
+                        : outcome === "protocol error"
+                          ? Queue.fail(
+                              events,
+                              new ProviderAdapter.ProviderAdapterProtocolError({
+                                driver,
+                                detail: "Test provider emitted an invalid event",
+                              }),
+                            )
+                          : Queue.fail(
+                              events,
+                              new ProviderAdapter.ProviderAdapterEventStreamError({
+                                driver,
+                                providerSessionId: sessionInput.providerSessionId,
+                                cause: "Test provider disconnected",
+                              }),
+                            ),
+                    ),
+                  ),
                 );
                 return;
               }

@@ -129,6 +129,7 @@ type ProviderRetryItem = ProviderErrorItem & {
 };
 /** Suggestions outlive their sessions, so keep only the most recently updated threads. */
 const MAX_PROMPT_SUGGESTIONS = 256;
+const isProviderEventStreamError = Schema.is(ProviderAdapter.ProviderAdapterEventStreamError);
 const WORKING_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
   "starting",
@@ -939,13 +940,18 @@ export const layerWithOptions = (
         afterDrain: Effect.Effect<void>,
         cause?: Cause.Cause<ProviderAdapter.ProviderAdapterV2Error>,
         detachedThreadId?: ThreadId,
+        unexpectedRuntimeLoss?: true,
       ) {
+        const original = cause === undefined ? undefined : Cause.squash(cause);
         const error = new ProviderAdapter.ProviderAdapterEventStreamError({
           driver: entry.runtime.driver,
           providerSessionId: entry.runtime.providerSessionId,
-          raisedByT3: true,
+          ...(!isProviderEventStreamError(original) || original.raisedByT3 === true
+            ? { raisedByT3: true }
+            : {}),
+          ...(unexpectedRuntimeLoss === undefined ? {} : { unexpectedRuntimeLoss }),
           ...(detachedThreadId === undefined ? {} : { detachedThreadId }),
-          cause: detail,
+          cause: unexpectedRuntimeLoss === undefined ? detail : original,
         });
         const subscribers = yield* Ref.getAndSet(entry.eventSubscribers, new Map());
         yield* Effect.forEach(
@@ -954,7 +960,8 @@ export const layerWithOptions = (
             subscriberReleaseCleanup.set(queue, afterDrain);
             return Queue.offer(queue, {
               type: "failure",
-              cause: cause ?? Cause.fail(error),
+              cause:
+                unexpectedRuntimeLoss === true ? Cause.fail(error) : (cause ?? Cause.fail(error)),
             });
           },
           { discard: true },
@@ -1768,6 +1775,7 @@ export const layerWithOptions = (
         readonly keepIf?: Effect.Effect<boolean>;
         readonly gracefulSubscribers?: boolean;
         readonly eventStreamCause?: Cause.Cause<ProviderAdapter.ProviderAdapterV2Error>;
+        readonly unexpectedRuntimeLoss?: true;
       }) =>
         Effect.acquireUseRelease(
           removeLiveEntry(input),
@@ -1808,6 +1816,7 @@ export const layerWithOptions = (
                       afterDrain,
                       input.eventStreamCause,
                       input.detachedThreadId,
+                      input.unexpectedRuntimeLoss,
                     );
                   }
                   const closeExit = yield* closeScopeWithin(entry.scope, {
@@ -3402,7 +3411,11 @@ export const layerWithOptions = (
         };
       };
 
-      const startEventPump = (entry: LiveSessionEntry, sessionClosed: Deferred.Deferred<void>) => {
+      const startEventPump = (
+        entry: LiveSessionEntry,
+        sessionClosed: Deferred.Deferred<void>,
+        isRetired: Effect.Effect<boolean>,
+      ) => {
         let stoppedByProvider = false;
         let lastSessionStatus = entry.runtime.providerSession.status;
         const retryStalls = makeRetryStallWatch(entry);
@@ -3562,6 +3575,7 @@ export const layerWithOptions = (
               if (current?.runtime !== entry.runtime) {
                 return;
               }
+              if (yield* isRetired) return;
               if (stoppedByProvider && Exit.isSuccess(exit)) {
                 yield* releaseEntry({
                   providerSessionId: entry.runtime.providerSessionId,
@@ -3582,6 +3596,13 @@ export const layerWithOptions = (
                         cause: "Provider event stream ended unexpectedly.",
                       }),
                     );
+              const failure = Cause.squash(cause);
+              const unexpectedRuntimeLoss =
+                !stoppedByProvider &&
+                (Exit.isSuccess(exit) ||
+                  (isProviderEventStreamError(failure) &&
+                    failure.raisedByT3 !== true &&
+                    failure.detachedThreadId === undefined));
               // lastError is the thread banner, so it gets the same bounded
               // message as a failed turn; the raw cause survives only in the log.
               yield* Effect.logWarning("orchestration-v2.provider-session-runtime-failed", {
@@ -3593,6 +3614,15 @@ export const layerWithOptions = (
                 reason: "runtime_error",
                 detail: makeProviderFailure({ cause }).message,
                 eventStreamCause: cause,
+                ...(unexpectedRuntimeLoss ? { unexpectedRuntimeLoss: true } : {}),
+                keepIf: Ref.get(sessions).pipe(
+                  Effect.flatMap((sessions) =>
+                    sessions.get(sessionKey(entry.runtime.providerSessionId))?.runtime !==
+                    entry.runtime
+                      ? Effect.succeed(true)
+                      : isRetired,
+                  ),
+                ),
               }).pipe(logReleaseFailure(entry.runtime.providerSessionId));
             }),
           ),
@@ -3896,7 +3926,11 @@ export const layerWithOptions = (
                   ).pipe(logReleaseFailure(input.providerSessionId)),
                 ),
               );
-              yield* startEventPump(entry, sessionClosed);
+              yield* startEventPump(
+                entry,
+                sessionClosed,
+                adapter.isRetired ?? Effect.succeed(false),
+              );
               if (adapter.retired !== undefined) {
                 yield* releaseWhenRetired(entry, adapter.retired, sessionClosed);
               }

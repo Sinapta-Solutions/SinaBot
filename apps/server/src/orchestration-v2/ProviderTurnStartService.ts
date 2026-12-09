@@ -30,6 +30,7 @@ import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { isProviderStreamContinuation } from "./ProviderStreamContinuation.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -1178,6 +1179,30 @@ export const layer: Layer.Layer<
         return;
       }
       const resolvedRuntimePolicy = resolvedPolicy.success;
+      const recoverySourceId = run.restartContinuationOfRunId;
+      const streamRecovery = recoverySourceId !== undefined && isProviderStreamContinuation(run);
+      if (streamRecovery) {
+        const source = projection.runs.find((candidate) => candidate.id === recoverySourceId);
+        const modes = projection.attempts.find(
+          (candidate) => candidate.id === source?.activeAttemptId,
+        )?.startedModes;
+        if (
+          (resolvedRuntimePolicy.cwd !== null &&
+            resolvedRuntimePolicy.cwd !== checkpointScope.cwd) ||
+          modes?.runtimeMode !== resolvedRuntimePolicy.runtimeMode ||
+          modes?.interactionMode !== resolvedRuntimePolicy.interactionMode
+        ) {
+          const message =
+            "The thread's modes or workspace changed before the provider could reconnect.";
+          yield* settleStartFailure({
+            signal: "provider-stream-recovery-scope-changed",
+            title: "Provider recovery stopped",
+            error: new Error(message),
+            message,
+          });
+          return;
+        }
+      }
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
       const existingSessionProjection = projection.providerSessions.find(
         (candidate) => candidate.id === providerSessionId,
@@ -1891,6 +1916,22 @@ export const layer: Layer.Layer<
         session.hasPendingBackgroundWork ??
         Effect.succeed(false);
       const loadedProviderThread = yield* Effect.gen(function* () {
+        const nativeRecoveryFailure = () =>
+          new ProviderAdapter.ProviderAdapterTurnStartError({
+            driver: session.driver,
+            threadId: projection.thread.id,
+            providerThreadId: providerThread.id,
+            runId,
+            cause:
+              "The original native conversation could not be restored after the provider disconnected.",
+          });
+        if (
+          streamRecovery &&
+          (nativeForkTransfer !== undefined ||
+            providerThread.nativeThreadRef?.strength !== "strong")
+        ) {
+          return yield* loadFromProvider(Effect.fail(nativeRecoveryFailure()));
+        }
         if (nativeForkTransfer !== undefined) {
           let sourceProjection = yield* projectionStore.getThreadRecords(
             nativeForkTransfer.sourceThreadId,
@@ -2217,6 +2258,15 @@ export const layer: Layer.Layer<
                 importedNativeSession,
               }),
         );
+        if (streamRecovery) {
+          if (resumed._tag === "Failure")
+            return yield* loadFromProvider(Effect.fail(resumed.failure));
+          if (
+            resumed.success.nativeThreadRef?.nativeId !== providerThread.nativeThreadRef.nativeId
+          ) {
+            return yield* loadFromProvider(Effect.fail(nativeRecoveryFailure()));
+          }
+        }
         if (resumed._tag === "Success") {
           const context = handoffContextForThread(resumed.success);
           context.budget = yield* Effect.cached(context.budget);
@@ -2234,6 +2284,7 @@ export const layer: Layer.Layer<
             Effect.catchTags({ ContextHandoffBudgetError: () => Effect.succeed(false) }),
           );
           if (fits) return resumed.success;
+          if (streamRecovery) return yield* loadFromProvider(Effect.fail(nativeRecoveryFailure()));
           const freshThread = { ...resumed.success, nativeThreadRef: null };
           const freshContext = handoffContextForThread(freshThread);
           const handoff = rewoundHandoff ?? (yield* recoveryHandoff).handoff;
@@ -2908,7 +2959,7 @@ export const layer: Layer.Layer<
         attempt: runningAttempt,
         attemptId: attempt.id,
         baseline,
-        recoverLostNativeSession,
+        ...(streamRecovery ? {} : { recoverLostNativeSession }),
         loadInheritedBackgroundTurnItems: runControls.loadInheritedBackgroundTurnItems,
         relatedThreadIds: routableSubagents.flatMap((subagent) =>
           subagent.childThreadId === null ? [] : [subagent.childThreadId],
