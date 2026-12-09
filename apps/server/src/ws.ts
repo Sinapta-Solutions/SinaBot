@@ -2257,7 +2257,21 @@ export const layerWsRpc = (
         }
         const service = desktopMaintenance.value;
         const id = request.desktopUpdateOperationId;
-        return () => service.recordConfirmation(command.threadId, id);
+        if (request.status === "pending") {
+          yield* service.validateConfirmation(command.threadId, id);
+        }
+        return (result: Orchestrator.OrchestratorV2DispatchResult) =>
+          result.storedEvents.some(
+            ({ event }) =>
+              event.type === "runtime-request.updated" &&
+              event.threadId === command.threadId &&
+              event.payload.id === request.id &&
+              event.payload.desktopUpdateOperationId === id &&
+              event.payload.status === "resolved" &&
+              event.payload.decision === command.decision,
+          )
+            ? service.recordConfirmation(command.threadId, id)
+            : Effect.void;
       });
 
       const listAcpRegistrySessions = Effect.fn("ws.acpRegistry.listSessions")(function* (
@@ -4797,6 +4811,7 @@ export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
+    const desktopMaintenance = yield* JointDesktopUpdates.JointDesktopUpdates;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
     const npmRelease = yield* NpmRelease.NpmRelease;
     const pullRequests = yield* PullRequestService.PullRequestService;
@@ -4904,6 +4919,9 @@ export const layer = Layer.unwrap(
               ),
               Layer.provide(Layer.succeed(NpmRelease.NpmRelease, npmRelease)),
               Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),
+              Layer.provide(
+                Layer.succeed(JointDesktopUpdates.JointDesktopUpdates, desktopMaintenance),
+              ),
               // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
               Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),
               Layer.provide(Layer.succeed(IssueService.IssueService, issues)),
