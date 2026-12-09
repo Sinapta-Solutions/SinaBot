@@ -38,7 +38,8 @@ const original = "Original objective with a potentially pending side effect";
 
 it.effect.each([
   "complete",
-  "second loss",
+  "two losses then completion",
+  "third loss",
   "manual",
   "detach",
   "protocol error",
@@ -58,7 +59,12 @@ it.effect.each([
       turnOutcome: (ordinal) =>
         ordinal === 1
           ? Deferred.await(loseFirst)
-          : Effect.succeed(scenario === "second loss" ? "disconnect" : "completed"),
+          : Effect.succeed(
+              (scenario === "two losses then completion" && ordinal === 2) ||
+                (scenario === "third loss" && ordinal <= 3)
+                ? "disconnect"
+                : "completed",
+            ),
     });
     const registry = Layer.succeed(ProviderAdapterRegistry.ProviderAdapterRegistryV2, {
       get: () =>
@@ -242,48 +248,94 @@ it.effect.each([
             ({ event }) =>
               event.type === "run.updated" &&
               event.payload.ordinal === 2 &&
-              event.payload.status === (scenario === "second loss" ? "failed" : "completed"),
+              event.payload.status ===
+                (scenario === "two losses then completion" || scenario === "third loss"
+                  ? "failed"
+                  : "completed"),
           ),
           Stream.runHead,
         );
         yield* TestClock.adjust("10 seconds");
         yield* worker.drain();
+        const expectedStatuses =
+          scenario === "third loss"
+            ? ["failed", "failed", "failed"]
+            : scenario === "two losses then completion"
+              ? ["failed", "failed", "completed"]
+              : ["failed", "completed"];
+        if (expectedStatuses.length === 3) {
+          assert.lengthOf((yield* read).runs, 3);
+          yield* eventSink.stream({ threadId, afterSequence: sequence }).pipe(
+            Stream.filter(
+              ({ event }) =>
+                event.type === "run.updated" &&
+                event.payload.ordinal === 3 &&
+                event.payload.status === expectedStatuses[2],
+            ),
+            Stream.runHead,
+          );
+          if (scenario === "third loss") {
+            yield* TestClock.adjust("3 seconds");
+            yield* worker.drain();
+          }
+        }
         const final = yield* read;
         assert.deepEqual(
           final.runs.map((run) => run.status),
-          ["failed", scenario === "second loss" ? "failed" : "completed"],
+          expectedStatuses,
         );
         assert.equal(final.runs[1]?.restartContinuationOfRunId, sourceRunId);
-        assert.isTrue(
-          Option.isNone(yield* outbox.get(providerStreamContinuationEffectId(final.runs[1]!.id))),
+        if (expectedStatuses.length === 3)
+          assert.equal(final.runs[2]?.restartContinuationOfRunId, final.runs[1]?.id);
+        const secondIntent = Option.getOrUndefined(
+          yield* outbox.get(providerStreamContinuationEffectId(final.runs[1]!.id)),
         );
+        if (expectedStatuses.length === 3) assert.equal(secondIntent?.status, "succeeded");
+        else assert.isUndefined(secondIntent);
+        if (scenario === "third loss") {
+          const thirdIntent = Option.getOrUndefined(
+            yield* outbox.get(providerStreamContinuationEffectId(final.runs[2]!.id)),
+          );
+          assert.equal(thirdIntent?.status, "succeeded");
+        }
         assert.deepEqual(final.runs[1]?.modelSelection, modelSelection);
         assert.lengthOf(final.providerThreads, 1);
         assert.deepEqual(
           final.attempts.map((attempt) => attempt.nativeThreadId),
           [
             final.providerThreads[0]?.nativeThreadRef?.nativeId,
-            final.providerThreads[0]?.nativeThreadRef?.nativeId,
+            ...Array.from(
+              { length: expectedStatuses.length - 1 },
+              () => final.providerThreads[0]?.nativeThreadRef?.nativeId,
+            ),
           ],
         );
         assert.deepEqual(
           final.attempts.map((attempt) => attempt.startedModes),
-          [
-            { runtimeMode: "approval-required", interactionMode: "plan" },
-            { runtimeMode: "approval-required", interactionMode: "plan" },
-          ],
+          Array.from(
+            { length: expectedStatuses.length },
+            () =>
+              ({
+                runtimeMode: "approval-required",
+                interactionMode: "plan",
+              }) as const,
+          ),
         );
         const turns = yield* Ref.get(captured);
-        assert.lengthOf(turns, 2);
+        assert.lengthOf(turns, expectedStatuses.length);
         assert.equal(turns[1]?.threadId, threadId);
         assert.equal(turns[1]?.providerThreadId, turns[0]?.providerThreadId);
+        if (expectedStatuses.length === 3) {
+          assert.equal(turns[2]?.threadId, turns[0]?.threadId);
+          assert.equal(turns[2]?.providerThreadId, turns[0]?.providerThreadId);
+        }
         assert.include(turns[1]?.text, "provider disconnected");
         assert.include(turns[1]?.text, "pending side effects");
         assert.include(turns[1]?.text, "prior approvals");
         assert.notInclude(turns[1]?.text, original);
         assert.lengthOf(
           final.turnItems.filter((item) => item.type === "error"),
-          scenario === "second loss" ? 2 : 1,
+          expectedStatuses.filter((status) => status === "failed").length,
         );
       });
     }

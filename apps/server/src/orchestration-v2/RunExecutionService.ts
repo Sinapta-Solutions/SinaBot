@@ -52,10 +52,7 @@ import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subag
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import {
-  isProviderStreamContinuation,
-  providerStreamContinuationEffectId,
-} from "./ProviderStreamContinuation.ts";
+import { providerStreamContinuationEffectId } from "./ProviderStreamContinuation.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
 import {
   knownProviderFailureMessage,
@@ -2165,7 +2162,6 @@ export const layer: Layer.Layer<
                     isRunExecutionIngestError(squashed) &&
                     isProviderEventStreamError(squashed.cause) &&
                     squashed.cause.unexpectedRuntimeLoss === true &&
-                    !isProviderStreamContinuation(input.run) &&
                     rootProviderTurn?.status === "running" &&
                     !routing.rootTurnEnded &&
                     nativeRef?.strength === "strong" &&

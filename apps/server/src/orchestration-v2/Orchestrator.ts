@@ -8027,12 +8027,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         restartContinuationOfRunId: command.restartContinuationOfRunId,
         userMessageId: command.messageId,
       });
+      const streamRecoveryParent =
+        source?.restartContinuationOfRunId === undefined
+          ? undefined
+          : projection.runs.find((run) => run.id === source.restartContinuationOfRunId);
+      const streamRecoveryLimitReached =
+        source !== undefined &&
+        isProviderStreamContinuation(source) &&
+        (streamRecoveryParent === undefined || isProviderStreamContinuation(streamRecoveryParent));
       let eligibleStreamRecovery = false;
-      if (
-        isStreamRecovery &&
-        source?.status === "failed" &&
-        !isProviderStreamContinuation(source)
-      ) {
+      if (isStreamRecovery && source?.status === "failed" && !streamRecoveryLimitReached) {
         const row = yield* effectOutbox
           .get(providerStreamContinuationEffectId(source.id))
           .pipe(mapDispatchError(command));
