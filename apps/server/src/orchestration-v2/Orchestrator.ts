@@ -188,6 +188,12 @@ import {
 import * as EffectOutbox from "./EffectOutbox.ts";
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
+import { restartContinuationBlocked, restartStopRequested } from "./RestartContinuation.ts";
+import {
+  isProviderStreamContinuation,
+  PROVIDER_STREAM_CONTINUATION_PROMPT,
+  providerStreamContinuationEffectId,
+} from "./ProviderStreamContinuation.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import {
@@ -8009,14 +8015,104 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
 
+    let streamLossScope: Extract<
+      OrchestrationEffectRequestV2,
+      { readonly type: "provider-runtime.continue" }
+    >["streamLossScope"];
     if (command.restartContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.restartContinuationOfRunId);
+      const isStreamRecovery = isProviderStreamContinuation({
+        restartContinuationOfRunId: command.restartContinuationOfRunId,
+        userMessageId: command.messageId,
+      });
+      let eligibleStreamRecovery = false;
+      if (
+        isStreamRecovery &&
+        source?.status === "failed" &&
+        !isProviderStreamContinuation(source)
+      ) {
+        const row = yield* effectOutbox
+          .get(providerStreamContinuationEffectId(source.id))
+          .pipe(mapDispatchError(command));
+        const intent = Option.getOrUndefined(row);
+        streamLossScope =
+          intent?.request.type === "provider-runtime.continue" &&
+          intent.request.cause === "provider_stream_loss" &&
+          intent.request.sourceRunId === source.id &&
+          intent.threadId === command.threadId &&
+          intent.commandId === command.commandId &&
+          intent.status === "running"
+            ? intent.request.streamLossScope
+            : undefined;
+        const { thread } = projection;
+        const providerThread = projection.providerThreads.find(
+          (candidate) => candidate.id === source.providerThreadId,
+        );
+        const attempt = projection.attempts.find(
+          (candidate) => candidate.id === source.activeAttemptId,
+        );
+        const sourceMessage = projection.messages.find(
+          (message) => message.id === source.userMessageId,
+        );
+        const now = yield* DateTime.now;
+        const { turnItems } = yield* projectionStore
+          .getThreadRecords(thread.id, ["turnItems"], {
+            turnItemRunIds: [source.id],
+            turnItemTypes: ["secret_request"],
+          })
+          .pipe(mapDispatchError(command));
+        eligibleStreamRecovery =
+          streamLossScope !== undefined &&
+          command.createdBy === "agent" &&
+          command.creationSource === "server" &&
+          command.dispatchMode.type === "start_immediately" &&
+          command.text === PROVIDER_STREAM_CONTINUATION_PROMPT &&
+          command.freshContext !== true &&
+          command.modelSelection !== undefined &&
+          modelSelectionsEqual(command.modelSelection, source.modelSelection) &&
+          modelSelectionsEqual(thread.modelSelection, source.modelSelection) &&
+          sourceMessage !== undefined &&
+          !isNativeMaintenanceCommand(sourceMessage) &&
+          thread.handoff?.state !== "departing" &&
+          thread.handoff?.state !== "departed" &&
+          thread.settledAt === null &&
+          thread.projectId === streamLossScope.projectId &&
+          thread.branch === streamLossScope.branch &&
+          thread.worktreePath === streamLossScope.worktreePath &&
+          threadToolOverridesEqual(thread.toolOverrides, streamLossScope.toolOverrides) &&
+          attempt?.startedModes?.runtimeMode === thread.runtimeMode &&
+          attempt?.startedModes?.interactionMode === thread.interactionMode &&
+          providerThread !== undefined &&
+          providerThread.id === thread.activeProviderThreadId &&
+          providerThread.appThreadId === thread.id &&
+          providerThread.ownerNodeId === null &&
+          providerThread.nativeThreadRef?.strength === "strong" &&
+          providerThread.nativeThreadRef.nativeId === streamLossScope.nativeId &&
+          providerThread.status !== "closed" &&
+          providerThread.status !== "archived" &&
+          !restartContinuationBlocked({ ...projection, turnItems }, source, now, true) &&
+          !projection.runtimeRequests.some((request) => request.status === "pending") &&
+          !projection.runs.some(
+            (run) =>
+              run.id !== source.id &&
+              (run.ordinal > source.ordinal || run.status === "queued" || isActiveRun(run)),
+          ) &&
+          !projection.turnItems.some(
+            (item) =>
+              item.runId === source.id && item.type === "error" && item.failure.class !== "unknown",
+          ) &&
+          !(yield* restartStopRequested(projectionStore.getThreadRecords, thread, source).pipe(
+            mapDispatchError(command),
+          ));
+      }
       if (
         !source ||
-        !(
-          isRestartContinuationSource(source, projection.providerTurns) ||
-          continuationFailedBeforePrompt(source, projection.providerTurns)
-        ) ||
+        (isStreamRecovery
+          ? !eligibleStreamRecovery
+          : !(
+              isRestartContinuationSource(source, projection.providerTurns) ||
+              continuationFailedBeforePrompt(source, projection.providerTurns)
+            )) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
         projection.thread.providerInstanceId !== source.providerInstanceId ||
@@ -9712,6 +9808,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+    if (streamLossScope !== undefined && resolvedRuntimePolicy.cwd !== streamLossScope.cwd) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "The provider workspace changed before stream recovery.",
+      });
+    }
 
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(
@@ -16321,11 +16424,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
-  const getRestartContinuation = (run: OrchestrationV2Run) =>
-    effectOutbox.get(`effect:restart-continuation:${run.id}`);
-
   const isPendingRestartContinuation = (effect: EffectOutbox.OrchestrationEffectV2) =>
     effect.status === "pending" || effect.status === "running";
+
+  const getRestartContinuation = (run: OrchestrationV2Run) =>
+    effectOutbox.get(`effect:restart-continuation:${run.id}`).pipe(
+      Effect.filterOrElse(
+        (restart) =>
+          run.status !== "failed" || Option.exists(restart, isPendingRestartContinuation),
+        () => effectOutbox.get(providerStreamContinuationEffectId(run.id)),
+      ),
+    );
 
   const awaitsRestartContinuation = (run: OrchestrationV2Run) =>
     getRestartContinuation(run).pipe(Effect.map(Option.exists(isPendingRestartContinuation)));
@@ -18967,7 +19076,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     ),
     awaitRestartContinuation: Effect.fn("OrchestratorV2.awaitRestartContinuation")(function (run) {
-      return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
+      return getRestartContinuation(run).pipe(
+        Effect.flatMap((effect) =>
+          Option.isSome(effect) ? effectOutbox.awaitSettled(effect.value.id) : Effect.void,
+        ),
+        Effect.ignore,
+      );
     }),
     dispatch: Effect.fn("OrchestratorV2.dispatch")((command) => {
       const dispatch = dispatchWithReceipt(command);

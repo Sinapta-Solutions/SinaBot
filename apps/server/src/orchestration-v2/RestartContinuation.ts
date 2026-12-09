@@ -22,6 +22,11 @@ import * as ServerSettings from "../serverSettings.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import {
+  isProviderStreamContinuation,
+  PROVIDER_STREAM_CONTINUATION_PROMPT,
+  providerStreamContinuationMessageId,
+} from "./ProviderStreamContinuation.ts";
+import {
   type BackgroundWorkLossCause,
   awaitingProviderThreadId,
   cancelledRosterTaskWork,
@@ -195,6 +200,7 @@ export function restartContinuationRun(
   const preparedContinuation =
     run.status === "starting" && run.restartContinuationOfRunId !== undefined;
   const settled = run.status === "completed" || run.status === "waiting";
+  if (!settled && isProviderStreamContinuation(run)) return;
   if (run.status !== "running" && !preparedContinuation && !settled) return;
   if (restartContinuationBlocked(projection, run, now, settled)) return;
   const liveTurnRequired = !preparedContinuation && !settled;
@@ -245,12 +251,54 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     readonly threadId: ThreadId;
     readonly sourceRunId: RunId;
     readonly processLossCount?: number;
-    readonly cause?: BackgroundWorkLossCause;
+    readonly cause?: BackgroundWorkLossCause | "provider_stream_loss";
   }) {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    if (input.cause === "provider_stream_loss") {
+      const { runs } = yield* threads.getThreadRecords(input.threadId, ["runs"], {
+        runIds: [input.sourceRunId],
+      });
+      const source = runs.find((run) => run.id === input.sourceRunId);
+      if (source === undefined) return;
+      return yield* threads
+        .dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`command:provider-stream-continuation:${source.id}`),
+          threadId: input.threadId,
+          messageId: providerStreamContinuationMessageId(source.id),
+          text: PROVIDER_STREAM_CONTINUATION_PROMPT,
+          notification: {
+            source: { kind: "system" },
+            outcome: "updated",
+            summary: "Continuing after a provider disconnection",
+            detail: PROVIDER_STREAM_CONTINUATION_PROMPT,
+          },
+          attachments: [],
+          modelSelection: source.modelSelection,
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "agent",
+          creationSource: "server",
+          restartContinuationOfRunId: source.id,
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.catchTags({
+            ThreadManagementProviderInstanceDisabledError: (error) =>
+              Effect.logInfo("Provider disabled before stream recovery", {
+                threadId: input.threadId,
+                cause: error,
+              }),
+            OrchestratorRuntimeModeAboveCeilingError: (error) =>
+              Effect.logInfo("Runtime mode above ceiling before stream recovery", {
+                threadId: input.threadId,
+                cause: error,
+              }),
+          }),
+        );
+    }
     const settings = yield* ServerSettings.ServerSettingsService;
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return;
-    const threads = yield* ThreadManagementService.ThreadManagementService;
     const messageId = MessageId.make(`message:restart-continuation:${input.sourceRunId}`);
     const projection = yield* threads.getThreadRecords(
       input.threadId,
@@ -266,6 +314,8 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const source = projection.runs.find((run) => run.id === input.sourceRunId);
     if (
       !source ||
+      (isProviderStreamContinuation(source) &&
+        !isRestartNoteSource(source, projection.providerTurns)) ||
       !(
         isRestartContinuationSource(source, projection.providerTurns) ||
         continuationFailedBeforePrompt(source, projection.providerTurns)

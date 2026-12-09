@@ -503,6 +503,8 @@ export class ProviderAdapterEventStreamError extends Schema.TaggedError<Provider
     detachedThreadId: Schema.optional(ThreadId),
     /** Set when T3 raised this itself; unset when the adapter reported its runtime failing. */
     raisedByT3: Schema.optional(Schema.Boolean),
+    /** The session manager observed the live runtime disappear without a deliberate release. */
+    unexpectedRuntimeLoss: Schema.optional(Schema.Literal(true)),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -931,6 +933,7 @@ export class ProviderAdapterV2 extends Context.Service<
      * disable, removal). Sessions it opened are dead from then on and must not be reused.
      */
     readonly retired?: Effect.Effect<void>;
+    readonly isRetired?: Effect.Effect<boolean>;
     readonly getCapabilities: () => Effect.Effect<
       OrchestrationV2ProviderCapabilities,
       ProviderAdapterV2Error

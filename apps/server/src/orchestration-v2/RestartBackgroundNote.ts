@@ -15,6 +15,7 @@ import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentP
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { isProviderStreamContinuation } from "./ProviderStreamContinuation.ts";
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;
@@ -397,12 +398,16 @@ export function delegatedTaskResultRun(
 
 /** The provider never accepted this continuation's prompt, so starting it again repeats nothing. */
 export function continuationFailedBeforePrompt(
-  run: Pick<OrchestrationV2Run, "status" | "activeAttemptId" | "restartContinuationOfRunId">,
+  run: Pick<
+    OrchestrationV2Run,
+    "status" | "activeAttemptId" | "restartContinuationOfRunId" | "userMessageId"
+  >,
   providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "promptDropped">>,
 ): boolean {
   return (
     run.status === "failed" &&
     run.restartContinuationOfRunId !== undefined &&
+    !isProviderStreamContinuation(run) &&
     !providerTurns.some(
       (turn) => turn.runAttemptId === run.activeAttemptId && isDeliveredProviderTurn(turn),
     )
