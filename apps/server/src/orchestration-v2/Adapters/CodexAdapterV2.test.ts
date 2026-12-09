@@ -11592,7 +11592,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   describe("native goals", () => {
     const nativeThreadId = "goal-thread";
     const objective = "Ship the feature";
-    const codexGoal = (status: string, tokensUsed: number) => ({
+    const codexGoal = (
+      status: NonNullable<OrchestrationV2ProviderThread["goal"]>["status"],
+      tokensUsed: number,
+    ) => ({
       threadId: nativeThreadId,
       objective,
       status,
@@ -11616,6 +11619,23 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         { type: "expect_outbound", label: method, frame: { id, method, params } },
         { type: "emit_inbound", label: method, frame: { id, result } },
       ] satisfies Array<CodexReplay.CodexAppServerReplayEntry>;
+    const threadReadResult = (turns: ReadonlyArray<Record<string, unknown>>) => ({
+      thread: {
+        cliVersion: "0.144.0",
+        createdAt: 1782622440,
+        cwd: "/workspace",
+        ephemeral: false,
+        id: nativeThreadId,
+        modelProvider: "openai",
+        preview: "",
+        projectId: null,
+        sessionId: nativeThreadId,
+        source: "vscode",
+        status: { type: "idle" },
+        turns,
+        updatedAt: 1782622450,
+      },
+    });
     const withReplayRequestId = (
       entries: ReadonlyArray<CodexReplay.CodexAppServerReplayEntry>,
       id: number,
@@ -12052,7 +12072,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     it.effect.each([
       { name: "worker wake", resumeOnWake: true, currentStatus: "paused", activates: true },
       { name: "operator pause", resumeOnWake: false, currentStatus: "paused", activates: false },
-    ])("handles a persisted goal after adapter restart: $name", (scenario) =>
+    ] as const)("handles a persisted goal after adapter restart: $name", (scenario) =>
       Effect.gen(function* () {
         const text = "Child finished";
         const wakeTurn = "worker-wake-turn";
@@ -12290,6 +12310,724 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ["thread/goal/set", { threadId: nativeThreadId, status: "paused" }],
             ["turn/interrupt", { threadId: nativeThreadId, turnId: "orphan-goal-turn" }],
           ]);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            Layer.mergeAll(
+              IdAllocator.layer,
+              McpProviderSessions.layer,
+              NodeServices.layer,
+              NodeCrypto.layer,
+            ),
+          ),
+        ),
+    );
+
+    it.effect("adopts the active goal turn resumed for its continuation run", () =>
+      Effect.gen(function* () {
+        const transcript = makeCodexReplayTranscript({
+          scenario: "goal-turn-owned-after-resume",
+          entries: [
+            ...sessionStart,
+            {
+              type: "expect_outbound",
+              label: "thread/resume",
+              frame: {
+                id: 3,
+                method: "thread/resume",
+                params: {
+                  threadId: nativeThreadId,
+                  excludeTurns: true,
+                  config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+                },
+              },
+            },
+            notification("goal resumed", "thread/goal/updated", {
+              threadId: nativeThreadId,
+              turnId: null,
+              goal: codexGoal("active", 10),
+            }),
+            notification("goal continuation", "turn/started", {
+              threadId: nativeThreadId,
+              turn: makeCodexReplayTurn({ id: "recovered-goal-turn", status: "inProgress" }),
+            }),
+            notification("duplicate goal continuation", "turn/started", {
+              threadId: nativeThreadId,
+              turn: makeCodexReplayTurn({ id: "recovered-goal-turn", status: "inProgress" }),
+            }),
+            {
+              type: "emit_inbound",
+              label: "thread/resume response",
+              frame: {
+                id: 3,
+                result: { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+              },
+            },
+          ],
+        });
+        const requests: Array<string> = [];
+        const adopted = yield* Deferred.make<boolean>();
+        const harness = yield* makeCodexReplayHarness(
+          transcript,
+          () => Effect.void,
+          (method) =>
+            Effect.sync(() => {
+              requests.push(method);
+            }),
+        );
+        const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+        const continuation = {
+          ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+          restartContinuationOfRunId: RunId.make("source-run"),
+        };
+        yield* harness.runtime.resumeThread({
+          providerThread,
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          goalContinuation: {
+            turnInput: continuation,
+            shouldStart: Effect.succeed(true),
+            adopted,
+          },
+        });
+        assert.equal(yield* Deferred.await(adopted), true);
+        yield* harness.until(() =>
+          harness.events.some(
+            (event) =>
+              event.type === "provider_turn.updated" &&
+              event.providerTurn.runAttemptId === continuation.attemptId,
+          ),
+        );
+
+        const adoptedTurns = harness.events.filter(
+          (event) => event.type === "provider_turn.updated",
+        );
+        assert.equal(adoptedTurns.length, 1);
+        assert.equal(adoptedTurns[0]?.type, "provider_turn.updated");
+        if (adoptedTurns[0]?.type === "provider_turn.updated") {
+          assert.equal(adoptedTurns[0].providerTurn.runAttemptId, continuation.attemptId);
+          assert.equal(adoptedTurns[0].providerTurn.nativeTurnRef?.nativeId, "recovered-goal-turn");
+        }
+        assert.equal(requests.filter((method) => method === "thread/resume").length, 1);
+        assert.equal(requests.filter((method) => method === "thread/goal/set").length, 0);
+        assert.equal(requests.filter((method) => method === "turn/interrupt").length, 0);
+        assert.equal(requests.filter((method) => method === "turn/start").length, 0);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    );
+
+    it.effect.each([
+      { label: "no active turn", nativeTurnId: null, adopted: false },
+      { label: "one active turn", nativeTurnId: "snapshot-goal-turn", adopted: true },
+    ] as const)(
+      "reconciles a resume without a turn notification when thread/read shows $label",
+      ({ label, nativeTurnId, adopted: expectedAdoption }) =>
+        Effect.gen(function* () {
+          const transcript = makeCodexReplayTranscript({
+            scenario: `goal-resume-without-turn-notification-${label.replaceAll(" ", "-")}`,
+            entries: [
+              ...sessionStart,
+              ...request(
+                3,
+                "thread/resume",
+                {
+                  threadId: nativeThreadId,
+                  excludeTurns: true,
+                  config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+                },
+                { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+              ),
+              ...request(
+                4,
+                "thread/goal/get",
+                { threadId: nativeThreadId },
+                { goal: codexGoal("active", 10) },
+              ),
+              {
+                type: "expect_outbound",
+                label: "thread/read",
+                frame: {
+                  id: 5,
+                  method: "thread/read",
+                  params: { threadId: nativeThreadId, includeTurns: true },
+                },
+              },
+              {
+                type: "emit_inbound",
+                label: `thread/read with ${label}`,
+                frame: {
+                  id: 5,
+                  result: threadReadResult(
+                    nativeTurnId === null
+                      ? []
+                      : [makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" })],
+                  ),
+                },
+              },
+            ],
+          });
+          const requests: Array<string> = [];
+          const harness = yield* makeCodexReplayHarness(
+            transcript,
+            () => Effect.void,
+            (method) => Effect.sync(() => requests.push(method)),
+          );
+          const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+          const continuation = {
+            ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+            restartContinuationOfRunId: RunId.make("source-run"),
+          };
+          const adopted = yield* Deferred.make<boolean>();
+
+          yield* harness.runtime.resumeThread({
+            providerThread,
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+            goalContinuation: {
+              turnInput: continuation,
+              shouldStart: Effect.succeed(true),
+              adopted,
+            },
+          });
+
+          assert.equal(yield* Deferred.await(adopted), expectedAdoption);
+          if (expectedAdoption) {
+            yield* harness.until(() =>
+              harness.events.some(
+                (event) =>
+                  event.type === "provider_turn.updated" &&
+                  event.providerTurn.runAttemptId === continuation.attemptId,
+              ),
+            );
+          }
+          assert.equal(
+            harness.events.filter((event) => event.type === "provider_turn.updated").length,
+            expectedAdoption ? 1 : 0,
+          );
+          assert.equal(requests.filter((method) => method === "thread/resume").length, 1);
+          assert.equal(requests.filter((method) => method === "thread/goal/get").length, 1);
+          assert.equal(requests.filter((method) => method === "thread/read").length, 1);
+          assert.equal(requests.filter((method) => method === "turn/start").length, 0);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            Layer.mergeAll(
+              IdAllocator.layer,
+              McpProviderSessions.layer,
+              NodeServices.layer,
+              NodeCrypto.layer,
+            ),
+          ),
+        ),
+    );
+
+    it.effect("adopts a native turn announced after thread/resume responds", () =>
+      Effect.gen(function* () {
+        const nativeTurnId = "late-goal-turn-after-resume-response";
+        const transcript = makeCodexReplayTranscript({
+          scenario: "late-goal-turn-after-resume-response",
+          entries: [
+            ...sessionStart,
+            ...request(
+              3,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+              },
+              { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+            ),
+            notification("goal resumed", "thread/goal/updated", {
+              threadId: nativeThreadId,
+              turnId: null,
+              goal: codexGoal("active", 10),
+            }),
+            ...request(
+              4,
+              "thread/goal/get",
+              { threadId: nativeThreadId },
+              { goal: codexGoal("active", 10) },
+            ),
+            {
+              type: "expect_outbound",
+              label: "thread/read",
+              frame: {
+                id: 5,
+                method: "thread/read",
+                params: { threadId: nativeThreadId, includeTurns: true },
+              },
+            },
+            notification("late goal continuation", "turn/started", {
+              threadId: nativeThreadId,
+              turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+            }),
+            notification("duplicate late goal continuation", "turn/started", {
+              threadId: nativeThreadId,
+              turn: makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+            }),
+            {
+              type: "emit_inbound",
+              label: "thread/read with active turn",
+              frame: {
+                id: 5,
+                result: threadReadResult([
+                  makeCodexReplayTurn({ id: nativeTurnId, status: "inProgress" }),
+                ]),
+              },
+            },
+          ],
+        });
+        const requests: Array<string> = [];
+        const harness = yield* makeCodexReplayHarness(
+          transcript,
+          () => Effect.void,
+          (method) => Effect.sync(() => requests.push(method)),
+        );
+        const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+        const continuation = {
+          ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+          restartContinuationOfRunId: RunId.make("source-run"),
+        };
+        const adopted = yield* Deferred.make<boolean>();
+
+        yield* harness.runtime.resumeThread({
+          providerThread,
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          goalContinuation: {
+            turnInput: continuation,
+            shouldStart: Effect.succeed(true),
+            adopted,
+          },
+        });
+
+        assert.equal(yield* Deferred.await(adopted), true);
+        yield* harness.until(() =>
+          harness.events.some(
+            (event) =>
+              event.type === "provider_turn.updated" &&
+              event.providerTurn.runAttemptId === continuation.attemptId,
+          ),
+        );
+        const adoptedTurns = harness.events.filter(
+          (event) => event.type === "provider_turn.updated",
+        );
+        assert.equal(adoptedTurns.length, 1);
+        assert.equal(adoptedTurns[0]?.type, "provider_turn.updated");
+        if (adoptedTurns[0]?.type === "provider_turn.updated") {
+          assert.equal(adoptedTurns[0].providerTurn.runAttemptId, continuation.attemptId);
+          assert.equal(adoptedTurns[0].providerTurn.nativeTurnRef?.nativeId, nativeTurnId);
+        }
+        assert.equal(requests.filter((method) => method === "thread/read").length, 1);
+        assert.equal(requests.filter((method) => method === "turn/start").length, 0);
+        assert.equal(requests.filter((method) => method === "turn/interrupt").length, 0);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    );
+
+    it.effect.each(["pause", "clear"] as const)(
+      "does not adopt a pending Goal after an explicit %s",
+      (action) =>
+        Effect.gen(function* () {
+          const resumeParams = {
+            threadId: nativeThreadId,
+            excludeTurns: true,
+            config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+          };
+          const transcript = makeCodexReplayTranscript({
+            scenario: `goal-resume-explicit-${action}`,
+            entries: [
+              ...sessionStart,
+              {
+                type: "expect_outbound",
+                label: "thread/resume",
+                frame: { id: 3, method: "thread/resume", params: resumeParams },
+              },
+              action === "pause"
+                ? notification("goal paused during resume", "thread/goal/updated", {
+                    threadId: nativeThreadId,
+                    turnId: null,
+                    goal: codexGoal("paused", 10),
+                  })
+                : notification("goal cleared during resume", "thread/goal/cleared", {
+                    threadId: nativeThreadId,
+                  }),
+              {
+                type: "emit_inbound",
+                label: "thread/resume response",
+                frame: {
+                  id: 3,
+                  result: { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+                },
+              },
+            ],
+          });
+          const harness = yield* makeCodexReplayHarness(transcript, () => Effect.void);
+          const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+          const continuation = {
+            ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+            restartContinuationOfRunId: RunId.make("source-run"),
+          };
+          const adopted = yield* Deferred.make<boolean>();
+
+          yield* harness.runtime.resumeThread({
+            providerThread,
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+            goalContinuation: {
+              turnInput: continuation,
+              shouldStart: Effect.succeed(true),
+              adopted,
+            },
+          });
+
+          assert.equal(yield* Deferred.await(adopted), false);
+          assert.equal(
+            harness.events.some((event) => event.type === "provider_turn.updated"),
+            false,
+          );
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            Layer.mergeAll(
+              IdAllocator.layer,
+              McpProviderSessions.layer,
+              NodeServices.layer,
+              NodeCrypto.layer,
+            ),
+          ),
+        ),
+    );
+
+    it.effect("clears the exact pending continuation after a rejected resume", () =>
+      Effect.gen(function* () {
+        const resumeParams = {
+          threadId: nativeThreadId,
+          excludeTurns: true,
+          config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+        };
+        const transcript = makeCodexReplayTranscript({
+          scenario: "rejected-goal-resume-clears-reservation",
+          entries: [
+            ...sessionStart,
+            {
+              type: "expect_outbound",
+              label: "rejected thread/resume",
+              frame: { id: 3, method: "thread/resume", params: resumeParams },
+            },
+            {
+              type: "emit_inbound",
+              label: "thread/resume rejection",
+              frame: {
+                id: 3,
+                error: { code: -32600, message: `thread not found: ${nativeThreadId}` },
+              },
+            },
+            ...request(
+              4,
+              "config/read",
+              { cwd: "/workspace", includeLayers: false },
+              { config: {}, origins: {} },
+            ),
+            ...request(5, "thread/resume", resumeParams, {
+              thread: { id: nativeThreadId, updatedAt: 1782622450 },
+            }),
+            ...request(
+              6,
+              "thread/goal/get",
+              { threadId: nativeThreadId },
+              { goal: codexGoal("active", 10) },
+            ),
+            {
+              type: "expect_outbound",
+              label: "thread/read",
+              frame: {
+                id: 7,
+                method: "thread/read",
+                params: { threadId: nativeThreadId, includeTurns: true },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "thread/read with no active turns",
+              frame: { id: 7, result: threadReadResult([]) },
+            },
+          ],
+        });
+        const requests: Array<string> = [];
+        const harness = yield* makeCodexReplayHarness(
+          transcript,
+          () => Effect.void,
+          (method) => Effect.sync(() => requests.push(method)),
+        );
+        const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+        const continuation = {
+          ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+          restartContinuationOfRunId: RunId.make("source-run"),
+        };
+        const firstAdoption = yield* Deferred.make<boolean>();
+        const rejected = yield* harness.runtime
+          .resumeThread({
+            providerThread,
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+            goalContinuation: {
+              turnInput: continuation,
+              shouldStart: Effect.succeed(true),
+              adopted: firstAdoption,
+            },
+          })
+          .pipe(Effect.exit);
+
+        assert.equal(Exit.isFailure(rejected), true);
+        assert.equal(yield* Deferred.await(firstAdoption), false);
+        const secondAdoption = yield* Deferred.make<boolean>();
+        yield* harness.runtime.resumeThread({
+          providerThread,
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+          goalContinuation: {
+            turnInput: continuation,
+            shouldStart: Effect.succeed(true),
+            adopted: secondAdoption,
+          },
+        });
+        assert.equal(yield* Deferred.await(secondAdoption), false);
+        assert.equal(requests.filter((method) => method === "thread/resume").length, 2);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    );
+
+    it.effect("keeps an exact orphan guard after a cancelled ambiguous resume", () =>
+      Effect.gen(function* () {
+        const resumeParams = {
+          threadId: nativeThreadId,
+          excludeTurns: true,
+          config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+        };
+        const transcript = makeCodexReplayTranscript({
+          scenario: "cancelled-ambiguous-goal-resume-keeps-guard",
+          entries: [
+            ...sessionStart,
+            {
+              type: "expect_outbound",
+              label: "thread/resume without a response",
+              frame: { id: 3, method: "thread/resume", params: resumeParams },
+            },
+          ],
+        });
+        const requestStarted = yield* Deferred.make<void>();
+        const requests: Array<string> = [];
+        const harness = yield* makeCodexReplayHarness(
+          transcript,
+          () => Effect.void,
+          (method) =>
+            Effect.sync(() => requests.push(method)).pipe(
+              Effect.andThen(
+                method === "thread/resume"
+                  ? Deferred.succeed(requestStarted, undefined)
+                  : Effect.void,
+              ),
+            ),
+        );
+        const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+        const continuation = {
+          ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+          restartContinuationOfRunId: RunId.make("source-run"),
+        };
+        const adopted = yield* Deferred.make<boolean>();
+        const starting = yield* harness.runtime
+          .resumeThread({
+            providerThread,
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+            goalContinuation: {
+              turnInput: continuation,
+              shouldStart: Effect.succeed(true),
+              adopted,
+            },
+          })
+          .pipe(Effect.forkScoped);
+
+        yield* Deferred.await(requestStarted);
+        yield* Effect.yieldNow;
+        yield* Fiber.interrupt(starting);
+
+        assert.equal(yield* Deferred.await(adopted), false);
+        const retry = yield* harness.runtime
+          .resumeThread({
+            providerThread,
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+            goalContinuation: {
+              turnInput: continuation,
+              shouldStart: Effect.succeed(true),
+              adopted: yield* Deferred.make<boolean>(),
+            },
+          })
+          .pipe(Effect.exit);
+        assert.equal(Exit.isFailure(retry), true);
+        assert.equal(requests.filter((method) => method === "thread/resume").length, 1);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    );
+
+    it.effect.each([
+      { reason: "the continuation run stops", shouldStart: false },
+      { reason: "the goal changes", shouldStart: true, replacementObjective: "A different goal" },
+    ])(
+      "rejects a stale goal continuation when $reason",
+      ({ reason, shouldStart, replacementObjective }) =>
+        Effect.gen(function* () {
+          const transcript = makeCodexReplayTranscript({
+            scenario: `late-goal-turn-${reason.replaceAll(" ", "-")}`,
+            entries: [
+              ...sessionStart,
+              {
+                type: "expect_outbound",
+                label: "thread/resume",
+                frame: {
+                  id: 3,
+                  method: "thread/resume",
+                  params: {
+                    threadId: nativeThreadId,
+                    excludeTurns: true,
+                    config: CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  },
+                },
+              },
+              notification("goal resumed", "thread/goal/updated", {
+                threadId: nativeThreadId,
+                turnId: null,
+                goal: codexGoal("active", 10),
+              }),
+              ...(replacementObjective === undefined
+                ? []
+                : [
+                    notification("replacement goal", "thread/goal/updated", {
+                      threadId: nativeThreadId,
+                      turnId: null,
+                      goal: { ...codexGoal("active", 10), objective: replacementObjective },
+                    }),
+                  ]),
+              notification("late goal continuation", "turn/started", {
+                threadId: nativeThreadId,
+                turn: makeCodexReplayTurn({ id: "late-goal-turn", status: "inProgress" }),
+              }),
+              ...request(
+                4,
+                "thread/goal/set",
+                { threadId: nativeThreadId, status: "paused" },
+                {
+                  goal: {
+                    ...codexGoal("paused", 10),
+                    ...(replacementObjective === undefined
+                      ? {}
+                      : { objective: replacementObjective }),
+                  },
+                },
+              ),
+              ...request(
+                5,
+                "turn/interrupt",
+                { threadId: nativeThreadId, turnId: "late-goal-turn" },
+                {},
+              ),
+              notification("late goal interrupted", "turn/completed", {
+                threadId: nativeThreadId,
+                turn: makeCodexReplayTurn({ id: "late-goal-turn", status: "interrupted" }),
+              }),
+              {
+                type: "emit_inbound",
+                label: "thread/resume response",
+                frame: {
+                  id: 3,
+                  result: { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+                },
+              },
+            ],
+          });
+          const requests: Array<string> = [];
+          const interrupted = yield* Deferred.make<void>();
+          const harness = yield* makeCodexReplayHarness(
+            transcript,
+            () => Effect.void,
+            (method) =>
+              Effect.sync(() => requests.push(method)).pipe(
+                Effect.andThen(
+                  method === "turn/interrupt"
+                    ? Deferred.succeed(interrupted, undefined)
+                    : Effect.void,
+                ),
+              ),
+          );
+          const providerThread = { ...harness.providerThread, goal: codexGoal("active", 10) };
+          const continuation = {
+            ...(yield* goalTurnInput({ ...harness, providerThread }, "Continue")),
+            restartContinuationOfRunId: RunId.make("source-run"),
+          };
+          const adopted = yield* Deferred.make<boolean>();
+          yield* harness.runtime.resumeThread({
+            providerThread,
+            modelSelection: CODEX_TEST_MODEL_SELECTION,
+            runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+            goalContinuation: {
+              turnInput: continuation,
+              shouldStart: Effect.succeed(shouldStart),
+              adopted,
+            },
+          });
+          assert.equal(yield* Deferred.await(adopted), false);
+          yield* Deferred.await(interrupted);
+
+          assert.equal(
+            harness.events.some(
+              (event) =>
+                event.type === "provider_turn.updated" &&
+                event.providerTurn.runAttemptId === continuation.attemptId,
+            ),
+            false,
+          );
+          assert.equal(requests.filter((method) => method === "thread/goal/set").length, 1);
+          assert.equal(requests.filter((method) => method === "turn/interrupt").length, 1);
+          assert.equal(requests.filter((method) => method === "turn/start").length, 0);
         }).pipe(
           Effect.scoped,
           Effect.provide(

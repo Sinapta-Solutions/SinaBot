@@ -29,6 +29,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { isProviderStreamContinuation } from "./ProviderStreamContinuation.ts";
 import * as FileSystem from "effect/FileSystem";
@@ -36,6 +37,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -735,6 +737,11 @@ export const layer: Layer.Layer<
         );
       const deliveredAttemptIds = new Set(
         projection.providerTurns.filter(isDeliveredProviderTurn).map((turn) => turn.runAttemptId),
+      );
+      const droppedAttemptIds = new Set(
+        projection.providerTurns
+          .filter((turn) => !isDeliveredProviderTurn(turn))
+          .map((turn) => turn.runAttemptId),
       );
       const slashCommandMessageIds = new Set(
         projection.messages.filter(isSlashCommandMessage).map((candidate) => candidate.id),
@@ -1482,6 +1489,7 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
+      let resumedGoalContinuation: ProviderAdapter.ProviderAdapterV2TurnInput | undefined;
       const messageText = withMessageSenderNote(
         providerMessage,
         yield* resolveMentionContext(providerMessage, input.threadId),
@@ -1497,6 +1505,24 @@ export const layer: Layer.Layer<
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
           ? messageText
           : `${messageText}\n\n${outputInstructions(run.outputSchema)}`;
+      const turnMessage = {
+        messageId: message.id,
+        text: userText,
+        attachments: providerMessage.attachments,
+        createdBy: message.createdBy,
+        creationSource: message.creationSource,
+        ...(message.scheduledTaskId === undefined
+          ? {}
+          : { scheduledTaskId: message.scheduledTaskId }),
+        ...(message.senderThreadId === undefined ? {} : { senderThreadId: message.senderThreadId }),
+      };
+      const providerTurnOrdinal =
+        Math.max(
+          0,
+          ...projection.providerTurns
+            .filter((turn) => turn.providerThreadId === providerThread.id)
+            .map((turn) => turn.ordinal),
+        ) + 1;
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
       const noteContinuation = isRestartNoteContinuation(
         run,
@@ -1593,11 +1619,6 @@ export const layer: Layer.Layer<
           ...deliveredItemIds,
           ...settledHandoffs.flatMap((handoff) => handoff.delivery?.omittedItemIds ?? []),
         ]);
-        const droppedAttemptIds = new Set(
-          projection.providerTurns
-            .filter((turn) => !isDeliveredProviderTurn(turn))
-            .map((turn) => turn.runAttemptId),
-        );
         const acceptedAttempts = projection.attempts.filter(
           (source) =>
             source.providerThreadId === providerThread.id && deliveredAttemptIds.has(source.id),
@@ -2246,7 +2267,62 @@ export const layer: Layer.Layer<
             (handoff) =>
               handoff.delivery?.nativeThreadId === providerThread.nativeThreadRef?.nativeId,
           );
-        const resumed = yield* Effect.result(
+        const retryContextPending = projection.runs.some(
+          (source) =>
+            source.ordinal < run.ordinal &&
+            source.providerThreadId === providerThread.id &&
+            (source.status === "failed" ||
+              source.status === "interrupted" ||
+              (source.status === "cancelled" && droppedAttemptIds.has(source.activeAttemptId))) &&
+            !deliveredAttemptIds.has(source.activeAttemptId),
+        );
+        const goalContinuationInput =
+          session.driver === "codex" &&
+          run.restartContinuationOfRunId !== undefined &&
+          providerThread.appThreadId === projection.thread.id &&
+          providerThread.nativeThreadRef?.driver === "codex" &&
+          providerThread.nativeThreadRef.strength === "strong" &&
+          providerThread.goal?.status === "active" &&
+          !manualResume &&
+          unsentResumeMessage === undefined &&
+          !uncertainDelivery &&
+          !nativeSessionLacksKeptTurns &&
+          !rejectedHistory &&
+          handoffs.length === 0 &&
+          sideChatHandoff === undefined &&
+          restartNote === "" &&
+          !noteContinuation &&
+          !slashCommand &&
+          providerMessage.attachments.length === 0 &&
+          !retryContextPending
+            ? {
+                turnInput: {
+                  appThread: projection.thread,
+                  threadId: projection.thread.id,
+                  runId: run.id,
+                  runOrdinal: run.ordinal,
+                  providerTurnOrdinal,
+                  restartContinuationOfRunId: run.restartContinuationOfRunId,
+                  attemptId: attempt.id,
+                  rootNodeId: rootNode.id,
+                  providerThread,
+                  message: turnMessage,
+                  modelSelection: run.modelSelection,
+                  runtimePolicy: resolvedRuntimePolicy,
+                },
+                shouldStart: isCurrentAttemptInStatus("starting").pipe(
+                  Effect.flatMap((starting) =>
+                    starting ? Effect.succeed(true) : isCurrentAttemptInStatus("running"),
+                  ),
+                  Effect.catchCause(() => Effect.succeed(false)),
+                ),
+              }
+            : undefined;
+        const goalContinuation =
+          goalContinuationInput === undefined
+            ? undefined
+            : { ...goalContinuationInput, adopted: yield* Deferred.make<boolean>() };
+        let resumed = yield* Effect.result(
           uncertainDelivery ||
             (nativeSessionLacksKeptTurns && !nativeSessionUnprompted) ||
             rejectedHistory
@@ -2269,8 +2345,39 @@ export const layer: Layer.Layer<
                 modelSelection: run.modelSelection,
                 runtimePolicy: resolvedRuntimePolicy,
                 importedNativeSession,
+                ...(goalContinuation === undefined ? {} : { goalContinuation }),
               }),
         );
+        if (goalContinuation !== undefined) {
+          const adoptionDone = yield* Deferred.isDone(goalContinuation.adopted);
+          const adopted = adoptionDone ? yield* Deferred.await(goalContinuation.adopted) : false;
+          if (resumed._tag === "Failure") {
+            if (!adopted) return yield* loadFromProvider(Effect.fail(resumed.failure));
+            resumed = Result.succeed(providerThread);
+          }
+          const resumedProviderThread =
+            resumed._tag === "Success" ? resumed.success : providerThread;
+          if (
+            adopted &&
+            resumedProviderThread.goal?.status === "active" &&
+            resumedProviderThread.nativeThreadRef?.nativeId ===
+              goalContinuation.turnInput.providerThread.nativeThreadRef?.nativeId
+          ) {
+            resumedGoalContinuation = goalContinuation.turnInput;
+          } else {
+            return yield* loadFromProvider(
+              Effect.fail(
+                new ProviderAdapter.ProviderAdapterTurnStartError({
+                  driver: session.driver,
+                  threadId: projection.thread.id,
+                  providerThreadId: providerThread.id,
+                  runId,
+                  cause: "Codex resumed the Goal without an owned native turn.",
+                }),
+              ),
+            );
+          }
+        }
         if (streamRecovery) {
           if (resumed._tag === "Failure")
             return yield* loadFromProvider(Effect.fail(resumed.failure));
@@ -2979,11 +3086,31 @@ export const layer: Layer.Layer<
       const deliverySession = carriesPendingContext
         ? makeDeliverySession(session, startWithHandoffs)
         : session;
+      const botContextSession = makeBotContextSession(
+        deliverySession,
+        projection.thread,
+        providerMessage.text,
+      );
+      const adoptedGoalContinuation = resumedGoalContinuation;
+      const executionSession =
+        adoptedGoalContinuation === undefined
+          ? botContextSession
+          : {
+              ...botContextSession,
+              // Codex already started this run's autonomous Goal during thread/resume.
+              startTurn: (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+                turnInput.runId === adoptedGoalContinuation.runId &&
+                turnInput.attemptId === adoptedGoalContinuation.attemptId &&
+                turnInput.providerThread.nativeThreadRef?.nativeId ===
+                  adoptedGoalContinuation.providerThread.nativeThreadRef?.nativeId
+                  ? Effect.void
+                  : botContextSession.startTurn(turnInput),
+            };
       return runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
         providerSessionId,
-        session: makeBotContextSession(deliverySession, projection.thread, providerMessage.text),
+        session: executionSession,
         run: runningRun,
         rootNode: runningRootNode,
         checkpointScope,
@@ -2999,13 +3126,7 @@ export const layer: Layer.Layer<
         relatedProviderThreadIds: routableSubagents.flatMap((subagent) =>
           subagent.providerThreadId === null ? [] : [subagent.providerThreadId],
         ),
-        providerTurnOrdinal:
-          Math.max(
-            0,
-            ...projection.providerTurns
-              .filter((turn) => turn.providerThreadId === providerThread.id)
-              .map((turn) => turn.ordinal),
-          ) + 1,
+        providerTurnOrdinal,
         resume: manualResume && unsentResumeMessage === undefined,
         nativeThreadHasTurns:
           nativeInputRunIds.size > 0 ||
@@ -3025,19 +3146,7 @@ export const layer: Layer.Layer<
             }),
           ),
         loadUnsettledWork: runControls.loadUnsettledWork,
-        message: {
-          messageId: message.id,
-          text: userText,
-          attachments: providerMessage.attachments,
-          createdBy: message.createdBy,
-          creationSource: message.creationSource,
-          ...(message.scheduledTaskId === undefined
-            ? {}
-            : { scheduledTaskId: message.scheduledTaskId }),
-          ...(message.senderThreadId === undefined
-            ? {}
-            : { senderThreadId: message.senderThreadId }),
-        },
+        message: turnMessage,
         modelSelection: run.modelSelection,
         runtimePolicy: resolvedRuntimePolicy,
       });

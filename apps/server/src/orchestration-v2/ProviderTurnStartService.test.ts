@@ -84,6 +84,10 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnStart from "./ProviderTurnStartService.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
+import {
+  PROVIDER_STREAM_CONTINUATION_PROMPT,
+  providerStreamContinuationMessageId,
+} from "./ProviderStreamContinuation.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -534,6 +538,8 @@ it.each([
 function makeLocalCommandHarness(input: {
   readonly text: string;
   readonly manualContinuation?: boolean;
+  readonly goalRecovery?: "provider_stream_loss" | "server_restart";
+  readonly goalRecoveryAdopted?: boolean;
   readonly nativeResumeUnsupported?: boolean;
   readonly steeringRestart?: boolean;
   readonly nativeGoals?: boolean;
@@ -612,6 +618,9 @@ function makeLocalCommandHarness(input: {
   const newInstanceId = ProviderInstanceId.make(
     `${input.longTermMemory?.driver ?? "codex"}-personal`,
   );
+  const goalRecoverySourceRunId = RunId.make("goal-recovery-source-run");
+  const goalRecoverySourceAttemptId = RunAttemptId.make("goal-recovery-source-attempt");
+  const goalRecoverySourceNodeId = NodeId.make("goal-recovery-source-node");
   const botRecord: BotRecord | undefined =
     input.bot === undefined
       ? undefined
@@ -635,9 +644,15 @@ function makeLocalCommandHarness(input: {
           archivedAt: null,
         };
   const checkpointScopeId = CheckpointScopeId.make("scope-native-account-command");
-  const messageId = MessageId.make("message-native-account-command");
+  const messageId =
+    input.goalRecovery === "provider_stream_loss"
+      ? providerStreamContinuationMessageId(goalRecoverySourceRunId)
+      : MessageId.make("message-native-account-command");
   const run: OrchestrationV2ThreadProjection["runs"][number] = {
     ...(input.manualContinuation ? { manualContinuationOfRunId: RunId.make("stopped-run") } : {}),
+    ...(input.goalRecovery === undefined
+      ? {}
+      : { restartContinuationOfRunId: goalRecoverySourceRunId }),
     id: runId,
     threadId,
     ordinal: 2,
@@ -665,13 +680,23 @@ function makeLocalCommandHarness(input: {
     providerSessionId: input.missingProviderSession === true ? null : providerSessionId,
     appThreadId: threadId,
     ownerNodeId: null,
-    nativeThreadRef: null,
+    nativeThreadRef:
+      input.goalRecovery === undefined
+        ? null
+        : {
+            driver: ProviderDriverKind.make("codex"),
+            nativeId: "active-goal-native-thread",
+            strength: "strong" as const,
+          },
     nativeConversationHeadRef: null,
-    status: "not_loaded",
+    status: input.goalRecovery === undefined ? "not_loaded" : "idle",
     firstRunOrdinal: 2,
     lastRunOrdinal: 2,
     handoffIds: [],
     forkedFrom: null,
+    ...(input.goalRecovery === undefined
+      ? {}
+      : { goal: { objective: "Finish the objective", status: "active" as const } }),
     createdAt: now,
     updatedAt: now,
   };
@@ -702,6 +727,21 @@ function makeLocalCommandHarness(input: {
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     } as OrchestrationV2ThreadProjection["thread"],
     runs: [
+      ...(input.goalRecovery === undefined
+        ? []
+        : [
+            {
+              ...run,
+              id: goalRecoverySourceRunId,
+              userMessageId: MessageId.make("goal-recovery-source-message"),
+              rootNodeId: goalRecoverySourceNodeId,
+              activeAttemptId: goalRecoverySourceAttemptId,
+              restartContinuationOfRunId: undefined,
+              ordinal: 1,
+              status: "interrupted" as const,
+              completedAt: now,
+            },
+          ]),
       ...(input.previousNativeSession
         ? [
             {
@@ -717,6 +757,28 @@ function makeLocalCommandHarness(input: {
       run,
     ],
     attempts: [
+      ...(input.goalRecovery === undefined
+        ? []
+        : [
+            {
+              id: goalRecoverySourceAttemptId,
+              runId: goalRecoverySourceRunId,
+              rootNodeId: goalRecoverySourceNodeId,
+              attemptOrdinal: 1,
+              providerInstanceId: newInstanceId,
+              providerThreadId,
+              providerTurnId: ProviderTurnId.make("goal-recovery-source-turn"),
+              nativeThreadId: "active-goal-native-thread",
+              reason: "initial" as const,
+              status: "interrupted" as const,
+              startedAt: now,
+              completedAt: now,
+              startedModes: {
+                runtimeMode: "full-access" as const,
+                interactionMode: "default" as const,
+              },
+            },
+          ]),
       {
         id: attemptId,
         runId,
@@ -770,6 +832,17 @@ function makeLocalCommandHarness(input: {
       providerThread,
     ],
     messages: [
+      ...(input.goalRecovery === undefined
+        ? []
+        : [
+            {
+              ...message,
+              id: MessageId.make("goal-recovery-source-message"),
+              runId: goalRecoverySourceRunId,
+              nodeId: goalRecoverySourceNodeId,
+              text: "Previous goal work",
+            },
+          ]),
       ...(input.previousMessages ?? []).map((text, index) => ({
         ...message,
         id: MessageId.make(`previous-message-${index}`),
@@ -793,7 +866,26 @@ function makeLocalCommandHarness(input: {
       },
     ],
     providerSessions: [],
-    providerTurns: [],
+    providerTurns:
+      input.goalRecovery === undefined
+        ? []
+        : [
+            {
+              id: ProviderTurnId.make("goal-recovery-source-turn"),
+              providerThreadId,
+              nodeId: goalRecoverySourceNodeId,
+              runAttemptId: goalRecoverySourceAttemptId,
+              nativeTurnRef: {
+                driver: ProviderDriverKind.make("codex"),
+                nativeId: "previous-goal-turn",
+                strength: "strong" as const,
+              },
+              ordinal: 1,
+              status: "interrupted",
+              startedAt: now,
+              completedAt: now,
+            },
+          ],
     contextHandoffs: [],
     contextTransfers: [],
     turnItems: [],
@@ -1223,6 +1315,14 @@ function makeLocalCommandHarness(input: {
     ),
   );
   const fallbackEnsureThread = vi.fn(() => Effect.succeed(providerThread));
+  const resumeThread = vi.fn<ProviderAdapter.ProviderAdapterV2SessionRuntime["resumeThread"]>(
+    ({ providerThread: resumedThread, goalContinuation }) => {
+      if (goalContinuation === undefined) return Effect.succeed(resumedThread);
+      return Deferred.succeed(goalContinuation.adopted, input.goalRecoveryAdopted ?? true).pipe(
+        Effect.as(resumedThread),
+      );
+    },
+  );
   const providerSession = {
     id: providerSessionId,
     driver: providerThread.driver,
@@ -1310,14 +1410,21 @@ function makeLocalCommandHarness(input: {
                     ),
                   ),
                 )
-              : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+              : input.goalRecovery !== undefined
                 ? Effect.succeed({
                     driver: providerThread.driver,
                     providerSession,
                     ensureThread: () => Effect.succeed(providerThread),
-                    resumeThread: () => Effect.succeed(projection.providerThreads[0]),
+                    resumeThread,
                   } as never)
-                : Effect.die("A local command must not open a native session."),
+                : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+                  ? Effect.succeed({
+                      driver: providerThread.driver,
+                      providerSession,
+                      ensureThread: () => Effect.succeed(providerThread),
+                      resumeThread: () => Effect.succeed(projection.providerThreads[0]),
+                    } as never)
+                  : Effect.die("A local command must not open a native session."),
   );
   const startRootRun = vi.fn<
     (
@@ -1332,11 +1439,15 @@ function makeLocalCommandHarness(input: {
             } as never)
           : runInput.session.startTurn(runInput as never)
         ).pipe(Effect.orDie)
-      : input.failReadsAfterRunning === true || input.previousTurn !== undefined
-        ? Effect.suspend(() =>
-            providerBusy ? Effect.die("The previous provider turn is still running.") : Effect.void,
-          )
-        : Effect.die("A local command must not start a native turn."),
+      : input.goalRecovery !== undefined
+        ? runInput.session.startTurn(runInput as never).pipe(Effect.orDie)
+        : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+          ? Effect.suspend(() =>
+              providerBusy
+                ? Effect.die("The previous provider turn is still running.")
+                : Effect.void,
+            )
+          : Effect.die("A local command must not start a native turn."),
   );
   const failReadIfRunning = Effect.suspend(() =>
     input.failReadsAfterRunning === true &&
@@ -1387,6 +1498,7 @@ function makeLocalCommandHarness(input: {
       Effect.succeed({
         cwd: thread.worktreePath ?? "/tmp/native-account-command",
         runtimeMode: thread.runtimeMode,
+        interactionMode: thread.interactionMode,
       } as never),
   );
   const updateWorktreeSubmodules = vi.fn<
@@ -1563,7 +1675,9 @@ function makeLocalCommandHarness(input: {
           getThread,
           getRun,
           getTurnStartHistory: () =>
-            input.sideChat !== undefined || input.previousTurn !== undefined
+            input.goalRecovery !== undefined ||
+            input.sideChat !== undefined ||
+            input.previousTurn !== undefined
               ? Effect.succeed([])
               : Effect.fail(
                   new ProjectionStore.ProjectionStoreReadError({
@@ -1620,6 +1734,7 @@ function makeLocalCommandHarness(input: {
     setupDone,
     open,
     fallbackEnsureThread,
+    resumeThread,
     writeIfRunCurrent,
     startRootRun,
     startTurn,
@@ -2201,6 +2316,52 @@ effectIt.effect(
       expect(harness.projection().runs.at(-1)?.status).toBe("running");
       expect(harness.startRootRun).toHaveBeenCalledOnce();
     }),
+);
+
+effectIt.effect.each(["provider_stream_loss", "server_restart"] as const)(
+  "attaches an active Codex Goal after %s without starting another native turn",
+  (recovery) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text:
+          recovery === "provider_stream_loss"
+            ? PROVIDER_STREAM_CONTINUATION_PROMPT
+            : "Continue where you left off.",
+        goalRecovery: recovery,
+        goalRecoveryAdopted: true,
+      });
+      yield* harness.start;
+
+      expect(harness.resumeThread).toHaveBeenCalledOnce();
+      const resumeInput = harness.resumeThread.mock.calls[0]?.[0];
+      const continuation = harness.projection().runs.at(-1);
+      expect(resumeInput?.goalContinuation?.turnInput).toMatchObject({
+        runId: continuation?.id,
+        attemptId: harness.attemptId,
+        restartContinuationOfRunId: continuation?.restartContinuationOfRunId,
+        providerThread: {
+          nativeThreadRef: { nativeId: "active-goal-native-thread" },
+          goal: { status: "active" },
+        },
+      });
+      expect(harness.startRootRun).toHaveBeenCalledOnce();
+      expect(harness.startRootRun.mock.calls[0]?.[0].resume).toBe(false);
+      expect(harness.startTurn).not.toHaveBeenCalled();
+    }),
+);
+
+effectIt.effect("does not treat an active Codex Goal as proof that its native turn started", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "Continue where you left off.",
+      goalRecovery: "server_restart",
+      goalRecoveryAdopted: false,
+    });
+    yield* harness.start;
+
+    expect(harness.startRootRun).not.toHaveBeenCalled();
+    expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+  }),
 );
 
 const ran = { status: "completed", checkpoint: "ready" };

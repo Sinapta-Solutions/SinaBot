@@ -2532,16 +2532,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             context.nativeTurnId,
           ).hasSubagents = true;
         };
-        const pendingRootTurns = yield* Ref.make(
-          new Map<
-            string,
-            {
-              readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
-              readonly hasPrompt?: boolean;
-              readonly startSent?: boolean;
-            }
-          >(),
-        );
+        type PendingRootTurn = {
+          readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+          readonly goalContinuation?: {
+            readonly shouldStart: Effect.Effect<boolean>;
+            readonly adopted: Deferred.Deferred<boolean>;
+          };
+          readonly hasPrompt?: boolean;
+          readonly startSent?: boolean;
+        };
+        const pendingRootTurns = yield* Ref.make(new Map<string, PendingRootTurn>());
         const turnWaiters = yield* Ref.make(new Map<string, Deferred.Deferred<void, never>>());
         const subagentThreads = yield* Ref.make(new Map<string, CodexSubagentThreadContext>());
         const subagentSelections = new Map<string, Omit<ModelSelection, "instanceId">>();
@@ -3111,6 +3111,67 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           yield* rememberRootProviderThread(input.turnInput.providerThread);
           yield* emitMcpStartupFailures(context);
           return context;
+        });
+
+        const removePendingRootTurn = Effect.fnUntraced(function* (
+          nativeThreadId: string,
+          pending: PendingRootTurn,
+        ) {
+          const removed = yield* Ref.modify(pendingRootTurns, (current) => {
+            if (current.get(nativeThreadId) !== pending) return [false, current] as const;
+            const updated = new Map(current);
+            updated.delete(nativeThreadId);
+            return [true, updated] as const;
+          });
+          return removed;
+        });
+
+        const canAdoptGoalContinuation = Effect.fnUntraced(function* (
+          nativeThreadId: string,
+          pending: PendingRootTurn,
+        ) {
+          const continuation = pending.goalContinuation;
+          if (continuation === undefined) return true;
+          if (yield* Deferred.isDone(continuation.adopted)) {
+            return yield* Deferred.await(continuation.adopted);
+          }
+          const turnInput = pending.turnInput;
+          const expectedGoal = turnInput.providerThread.goal;
+          const currentGoal = goalsByNativeThread.get(nativeThreadId);
+          if (
+            goalStops.has(nativeThreadId) ||
+            turnInput.threadId !== turnInput.appThread.id ||
+            turnInput.providerThread.nativeThreadRef?.nativeId !== nativeThreadId ||
+            expectedGoal?.status !== "active" ||
+            (goalsByNativeThread.has(nativeThreadId) &&
+              (currentGoal?.status !== "active" ||
+                currentGoal.objective !== expectedGoal.objective))
+          ) {
+            return false;
+          }
+          return yield* continuation.shouldStart.pipe(
+            Effect.catchCause(() => Effect.succeed(false)),
+          );
+        });
+
+        const ownsPendingRootTurn = (
+          context: ActiveCodexTurnContext,
+          pending: PendingRootTurn,
+          nativeTurnId: string,
+        ) =>
+          context.input.runId === pending.turnInput.runId &&
+          context.input.attemptId === pending.turnInput.attemptId &&
+          context.input.threadId === pending.turnInput.threadId &&
+          context.providerThread.id === pending.turnInput.providerThread.id &&
+          context.nativeTurnId === nativeTurnId &&
+          context.providerThread.nativeThreadRef?.nativeId ===
+            pending.turnInput.providerThread.nativeThreadRef?.nativeId;
+
+        const cancelPendingGoalContinuation = Effect.fnUntraced(function* (nativeThreadId: string) {
+          const pending = (yield* Ref.get(pendingRootTurns)).get(nativeThreadId);
+          if (pending?.goalContinuation === undefined) return;
+          const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+          if (removed) yield* Deferred.succeed(pending.goalContinuation.adopted, false);
         });
 
         const findActiveTurnByNativeThreadId =
@@ -5842,6 +5903,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.gen(function* () {
             const context = (yield* Ref.get(activeTurns)).get(payload.turn.id);
             if (context !== undefined) {
+              const pendingRootTurn = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
+              if (pendingRootTurn?.goalContinuation !== undefined) {
+                const sameOwner = ownsPendingRootTurn(context, pendingRootTurn, payload.turn.id);
+                const mayAdopt =
+                  sameOwner && (yield* canAdoptGoalContinuation(payload.threadId, pendingRootTurn));
+                const removed = yield* removePendingRootTurn(payload.threadId, pendingRootTurn);
+                if (removed) {
+                  yield* Deferred.succeed(pendingRootTurn.goalContinuation.adopted, mayAdopt);
+                }
+              }
               if (context.nativeStartReady !== undefined) {
                 yield* Deferred.succeed(context.nativeStartReady, undefined);
               }
@@ -5849,12 +5920,24 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             }
             const pendingRootTurn = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
             if (pendingRootTurn !== undefined) {
-              yield* registerRootTurn({
-                ...pendingRootTurn,
-                nativeTurnId: payload.turn.id,
-                startedAt: codexTimestamp(payload.turn.startedAt),
-              });
-              return;
+              if (yield* canAdoptGoalContinuation(payload.threadId, pendingRootTurn)) {
+                const registered = yield* registerRootTurn({
+                  ...pendingRootTurn,
+                  nativeTurnId: payload.turn.id,
+                  startedAt: codexTimestamp(payload.turn.startedAt),
+                });
+                const sameOwner = ownsPendingRootTurn(registered, pendingRootTurn, payload.turn.id);
+                if (sameOwner) {
+                  if (pendingRootTurn.goalContinuation !== undefined) {
+                    yield* Deferred.succeed(pendingRootTurn.goalContinuation.adopted, true);
+                  }
+                  return;
+                }
+              }
+              const removed = yield* removePendingRootTurn(payload.threadId, pendingRootTurn);
+              if (removed && pendingRootTurn.goalContinuation !== undefined) {
+                yield* Deferred.succeed(pendingRootTurn.goalContinuation.adopted, false);
+              }
             }
             const goalHold = goalHolds.get(payload.threadId);
             if (goalHold !== undefined) {
@@ -5922,6 +6005,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerNotification("thread/goal/updated", (payload) =>
           Effect.gen(function* () {
             recordNativeGoal(payload.threadId, providerGoalFromCodex(payload.goal));
+            const pending = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
+            if (
+              pending?.goalContinuation !== undefined &&
+              (payload.goal.status !== "active" ||
+                payload.goal.objective !== pending.turnInput.providerThread.goal?.objective)
+            ) {
+              const removed = yield* removePendingRootTurn(payload.threadId, pending);
+              if (removed) yield* Deferred.succeed(pending.goalContinuation.adopted, false);
+            }
             yield* emitGoalUpdate(payload.threadId);
             if (payload.goal.status !== "active") yield* releaseGoalHold(payload.threadId);
           }).pipe(turnTerminalizationPermit.withPermits(1)),
@@ -5929,6 +6021,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         yield* client.handleServerNotification("thread/goal/cleared", (payload) =>
           Effect.gen(function* () {
             recordNativeGoal(payload.threadId, null);
+            const pending = (yield* Ref.get(pendingRootTurns)).get(payload.threadId);
+            if (pending?.goalContinuation !== undefined) {
+              const removed = yield* removePendingRootTurn(payload.threadId, pending);
+              if (removed) yield* Deferred.succeed(pending.goalContinuation.adopted, false);
+            }
             yield* emitGoalUpdate(payload.threadId);
             yield* releaseGoalHold(payload.threadId);
           }).pipe(turnTerminalizationPermit.withPermits(1)),
@@ -8356,6 +8453,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             return { turnInput, goalTurns: [] as ReadonlyArray<ActiveCodexTurnContext> };
           }
           goalStops.set(goalThreadId, (goalStops.get(goalThreadId) ?? 0) + 1);
+          yield* cancelPendingGoalContinuation(goalThreadId);
           return yield* Effect.gen(function* () {
             // The run can settle while the pause is in flight, which drops its record.
             const requestedTurnId = latestRunTurnId(turnInput.providerTurnId);
@@ -8685,6 +8783,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (command.type === "clear") {
               const { cleared } = yield* client.request("thread/goal/clear", { threadId });
               goalsByNativeThread.set(threadId, null);
+              yield* cancelPendingGoalContinuation(threadId);
               return yield* completeGoalCommandTurn(turnInput, cleared ? null : "No goal is set.");
             }
             if (current === null && command.type !== "set") {
@@ -8696,6 +8795,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 status: "paused",
               });
               goalsByNativeThread.set(threadId, providerGoalFromCodex(goal));
+              yield* cancelPendingGoalContinuation(threadId);
               return yield* completeGoalCommandTurn(turnInput, null);
             }
             if (command.type === "set") {
@@ -8708,6 +8808,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 status: "paused",
               });
               goalsByNativeThread.set(threadId, providerGoalFromCodex(goal));
+              yield* cancelPendingGoalContinuation(threadId);
             }
             // A bare objective gets echoed back, and "start this goal" gets a
             // create_goal call that Codex rejects because the goal already exists.
@@ -9003,6 +9104,40 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const nativeThreadId = yield* getNativeThreadId(threadInput.providerThread);
               const appThreadId = threadInput.threadId ?? threadInput.providerThread.appThreadId;
               if (appThreadId != null) appThreadByNativeThread.set(nativeThreadId, appThreadId);
+              const goalContinuation = threadInput.goalContinuation;
+              let pendingGoalContinuation: PendingRootTurn | undefined;
+              if (goalContinuation !== undefined) {
+                const turnInput = goalContinuation.turnInput;
+                if (
+                  turnInput.threadId !== appThreadId ||
+                  turnInput.appThread.id !== appThreadId ||
+                  turnInput.providerThread.id !== threadInput.providerThread.id ||
+                  turnInput.providerThread.nativeThreadRef?.nativeId !== nativeThreadId ||
+                  turnInput.providerThread.nativeThreadRef?.driver !== CODEX_PROVIDER ||
+                  turnInput.providerThread.goal?.status !== "active" ||
+                  turnInput.restartContinuationOfRunId === undefined ||
+                  turnInput.runtimePolicy !== threadInput.runtimePolicy
+                ) {
+                  return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                    driver: CODEX_PROVIDER,
+                    detail: "Codex goal continuation does not match the resumed thread.",
+                  });
+                }
+                if ((yield* Ref.get(pendingRootTurns)).has(nativeThreadId)) {
+                  return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                    driver: CODEX_PROVIDER,
+                    detail: "A Codex root turn is already pending for the resumed thread.",
+                  });
+                }
+                pendingGoalContinuation = {
+                  turnInput,
+                  goalContinuation: {
+                    shouldStart: goalContinuation.shouldStart,
+                    adopted: goalContinuation.adopted,
+                  },
+                  startSent: true,
+                };
+              }
               const stdioMcpServers = yield* readStdioMcpServers(threadInput.runtimePolicy?.cwd);
               const resume = resumeNativeThread(nativeThreadId, stdioMcpServers, {
                 excludeTurns: true,
@@ -9029,18 +9164,52 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const previousRoot = rootProviderThreads.get(nativeThreadId);
               rootProviderThreads.set(nativeThreadId, threadInput.providerThread);
               goalUpdatesHeld.add(nativeThreadId);
+              let resumeRequestStarted = false;
               const response = yield* ensureInitialized.pipe(
-                Effect.andThen(appThreadId == null ? resume : reportingResume(appThreadId, resume)),
+                Effect.andThen(
+                  Effect.gen(function* () {
+                    const pendingGoalTurn = pendingGoalContinuation;
+                    if (pendingGoalTurn !== undefined) {
+                      yield* Ref.update(pendingRootTurns, (current) =>
+                        new Map(current).set(nativeThreadId, pendingGoalTurn),
+                      );
+                    }
+                    resumeRequestStarted = true;
+                    return yield* appThreadId == null
+                      ? resume
+                      : reportingResume(appThreadId, resume);
+                  }),
+                ),
                 withAppServerDeadline("thread/resume"),
                 Effect.flatMap(decodeCodexResumeMetadata),
-                // Stay registered: a lost or undecodable response may still have resumed the thread.
-                Effect.onError(() =>
-                  Effect.suspend(() => {
-                    if (previousRoot !== undefined) {
-                      rootProviderThreads.set(nativeThreadId, previousRoot);
-                    }
-                    return releaseGoalUpdates(nativeThreadId);
-                  }),
+                Effect.onExit((exit) =>
+                  Exit.isSuccess(exit)
+                    ? Effect.void
+                    : turnTerminalizationPermit.withPermits(1)(
+                        Effect.gen(function* () {
+                          const pending = pendingGoalContinuation;
+                          const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+                          const rejected =
+                            isCodexAppServerRequestError(failure) &&
+                            failure.operation === "receive-response";
+                          const ambiguous = resumeRequestStarted && !rejected;
+                          if (pending?.goalContinuation !== undefined) {
+                            if (ambiguous) {
+                              // Keep the exact reservation as an orphan guard after an uncertain resume.
+                              yield* Deferred.succeed(pending.goalContinuation.adopted, false);
+                            } else {
+                              const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+                              if (removed) {
+                                yield* Deferred.succeed(pending.goalContinuation.adopted, false);
+                              }
+                            }
+                          }
+                          if (!ambiguous && previousRoot !== undefined) {
+                            rootProviderThreads.set(nativeThreadId, previousRoot);
+                          }
+                          yield* releaseGoalUpdates(nativeThreadId);
+                        }),
+                      ),
                 ),
               );
               const resumed = {
@@ -9058,6 +9227,109 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               } satisfies OrchestrationV2ProviderThread;
               rootProviderThreads.set(nativeThreadId, resumed);
               yield* releaseGoalUpdates(nativeThreadId);
+              const pending = pendingGoalContinuation;
+              if (
+                pending?.goalContinuation !== undefined &&
+                !(yield* Deferred.isDone(pending.goalContinuation.adopted)) &&
+                (yield* Ref.get(pendingRootTurns)).get(nativeThreadId) === pending
+              ) {
+                const goalContinuation = pending.goalContinuation;
+                const reconcileGoalContinuation = Effect.gen(function* () {
+                  const goalResponse = yield* client.request("thread/goal/get", {
+                    threadId: nativeThreadId,
+                  });
+                  const goalIsCurrent = yield* turnTerminalizationPermit.withPermits(1)(
+                    Effect.gen(function* () {
+                      if ((yield* Ref.get(pendingRootTurns)).get(nativeThreadId) !== pending)
+                        return false;
+                      const providerGoal =
+                        goalResponse.goal == null ? null : providerGoalFromCodex(goalResponse.goal);
+                      if (!goalsByNativeThread.has(nativeThreadId)) {
+                        recordNativeGoal(nativeThreadId, providerGoal);
+                      }
+                      const currentGoal = goalsByNativeThread.get(nativeThreadId);
+                      const matches =
+                        goalResponse.goal?.status === "active" &&
+                        goalResponse.goal.objective ===
+                          pending.turnInput.providerThread.goal?.objective &&
+                        (!goalsByNativeThread.has(nativeThreadId) ||
+                          (currentGoal?.status === "active" &&
+                            currentGoal.objective ===
+                              pending.turnInput.providerThread.goal?.objective));
+                      if (!matches) {
+                        const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+                        if (removed) {
+                          yield* Deferred.succeed(goalContinuation.adopted, false);
+                        }
+                      }
+                      return matches;
+                    }),
+                  );
+                  if (!goalIsCurrent) return;
+                  if ((yield* Ref.get(pendingRootTurns)).get(nativeThreadId) !== pending) return;
+                  // shortcut: thread/read loads full turn history, upgrade when Codex exposes an equally trustworthy current-turn snapshot.
+                  const snapshot = yield* client.request("thread/read", {
+                    threadId: nativeThreadId,
+                    includeTurns: true,
+                  });
+                  yield* turnTerminalizationPermit.withPermits(1)(
+                    Effect.gen(function* () {
+                      if ((yield* Ref.get(pendingRootTurns)).get(nativeThreadId) !== pending)
+                        return;
+                      const activeNativeTurns =
+                        snapshot.thread.id === nativeThreadId
+                          ? snapshot.thread.turns.filter((turn) => turn.status === "inProgress")
+                          : [];
+                      const nativeTurn =
+                        activeNativeTurns.length === 1 ? activeNativeTurns[0]! : undefined;
+                      const currentTurns = Array.from((yield* Ref.get(activeTurns)).values());
+                      const otherOwner = currentTurns.find(
+                        (context) =>
+                          context.providerThread.nativeThreadRef?.nativeId === nativeThreadId &&
+                          (nativeTurn === undefined ||
+                            !ownsPendingRootTurn(context, pending, nativeTurn.id)),
+                      );
+                      if (
+                        (yield* canAdoptGoalContinuation(nativeThreadId, pending)) &&
+                        otherOwner === undefined &&
+                        activeNativeTurns.length === 1
+                      ) {
+                        const existing = (yield* Ref.get(activeTurns)).get(nativeTurn!.id);
+                        const registered =
+                          existing ??
+                          (yield* registerRootTurn({
+                            ...pending,
+                            nativeTurnId: nativeTurn!.id,
+                            startedAt: codexTimestamp(nativeTurn!.startedAt),
+                          }));
+                        if (ownsPendingRootTurn(registered, pending, nativeTurn!.id)) {
+                          yield* removePendingRootTurn(nativeThreadId, pending);
+                          yield* Deferred.succeed(goalContinuation.adopted, true);
+                          return;
+                        }
+                      }
+                      const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+                      if (removed) {
+                        yield* Deferred.succeed(goalContinuation.adopted, false);
+                      }
+                    }),
+                  );
+                });
+                yield* reconcileGoalContinuation.pipe(
+                  Effect.onExit((exit) =>
+                    Exit.isSuccess(exit)
+                      ? Effect.void
+                      : turnTerminalizationPermit.withPermits(1)(
+                          Effect.gen(function* () {
+                            const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+                            if (removed) {
+                              yield* Deferred.succeed(goalContinuation.adopted, false);
+                            }
+                          }),
+                        ),
+                  ),
+                );
+              }
               return rootProviderThreads.get(nativeThreadId) ?? resumed;
             },
             (effect, threadInput) =>
