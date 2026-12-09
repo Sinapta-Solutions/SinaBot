@@ -1,6 +1,6 @@
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import { WebSocket } from "@effect/platform-node/NodeWS";
+import * as NodeWS from "@effect/platform-node/NodeWS";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Bind an isolated WebSocket negotiation fixture.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   AuthAccessReadScope,
+  AuthEnvironmentMaintainScope,
   AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -19,6 +20,8 @@ import {
   AuthSessionId,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
+  BotId,
+  CommandId,
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
@@ -42,6 +45,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   RunId,
+  RuntimeRequestId,
   WS_METHODS,
   WsRpcGroup,
   WsServerRefreshProvidersRpc,
@@ -61,6 +65,7 @@ import {
   type OrchestrationV2CheckpointScope,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderSession,
+  type OrchestrationV2RuntimeRequest,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2StoredEvent,
@@ -80,6 +85,8 @@ import {
 } from "@t3tools/shared/keybindings";
 import { SOCKET_FRAME_PARTS_QUERY_PARAM } from "@t3tools/shared/socketFrameParts";
 import * as Deferred from "effect/Deferred";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -99,7 +106,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
 import * as Ws from "./ws.ts";
-import { type Rpc, RpcGroup, RpcMessage, RpcSerialization, RpcServer } from "effect/rpc";
+import { type Rpc, RpcClient, RpcGroup, RpcMessage, RpcSerialization, RpcServer } from "effect/rpc";
+import * as Socket from "effect/socket/Socket";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
@@ -110,6 +118,11 @@ import * as Statement from "effect/sql/Statement";
 import { vi } from "vite-plus/test";
 
 import * as AssetSigner from "./assets/AssetSigner.ts";
+import * as BotDatabase from "./bots/BotDatabase.ts";
+import * as DesktopAppUpdate from "./desktopUpdate/DesktopAppUpdate.ts";
+import * as JointDesktopUpdates from "./r3/JointDesktopUpdates.ts";
+import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
+import * as DesktopTelemetryReceiver from "./resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as WorkspacePreviewRevisions from "./assets/WorkspacePreviewRevisions.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
@@ -1740,6 +1753,278 @@ const layerConfigSources = Layer.mergeAll(
 );
 
 it.live.each([
+  { name: "accept", decision: "accept", canMaintain: true, stale: false, failure: null },
+  {
+    name: "no maintenance scope",
+    decision: "accept",
+    canMaintain: false,
+    stale: false,
+    failure: "environment:maintain",
+  },
+  { name: "decline", decision: "decline", canMaintain: true, stale: false, failure: null },
+  { name: "cancel", decision: "cancel", canMaintain: true, stale: false, failure: null },
+  {
+    name: "stale offer",
+    decision: "accept",
+    canMaintain: true,
+    stale: true,
+    failure: "offer changed",
+  },
+] as const)("desktop update approval over the registered WebSocket route: $name", (scenario) =>
+  Effect.gen(function* () {
+    const actor = { botId: BotId.make("bot:maintenance"), threadId: ThreadId.make("maintenance") };
+    const localId = EnvironmentId.make("coordinator");
+    const target = {
+      environmentId: EnvironmentId.make("maintenance-peer"),
+      os: "linux",
+      currentVersion: "1.0.0",
+      targetVersion: "1.0.1",
+    } as const;
+    const requestId = RuntimeRequestId.make("maintenance-approval");
+    const createdAt = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
+    let request: OrchestrationV2RuntimeRequest | undefined;
+    let storedResponse: OrchestrationV2StoredEvent | undefined;
+    let installCalls = 0;
+    let currentVersion: string = target.currentVersion;
+    let offeredVersion: string = target.targetVersion;
+    const installed = yield* Deferred.make<void>();
+    const updaterReady = yield* Deferred.make<JointDesktopUpdates.JointDesktopUpdates["Service"]>();
+    const projections = Layer.mock(ProjectionStore.ProjectionStoreV2)({
+      getRuntimeRequest: () => Effect.sync(() => request),
+      getThreadShell: () => Effect.succeed(null),
+    });
+    const decodePeerInput = Schema.decodeUnknownEffect(JointDesktopUpdates.PeerInput);
+    const maintenance = JointDesktopUpdates.layer.pipe(
+      Layer.provide(
+        BotDatabase.layer({ filename: ":memory:" }).pipe(Layer.provide(NodeServices.layer)),
+      ),
+      Layer.provide(projections),
+      Layer.provide(
+        Layer.mergeAll(
+          NodeCrypto.layer,
+          Layer.mock(BotStore.BotStore)({
+            getBot: () =>
+              Effect.succeed({
+                id: actor.botId,
+                name: "Maintenance",
+                handle: "maintenance",
+                rolePrompt: "Maintain the isolated test host.",
+                identityHash: "0".repeat(64),
+                avatar: { kind: "monogram", value: "M", color: "blue" },
+                preferredModelSelection: null,
+                defaultRuntimeMode: "full-access",
+                assignedProjectIds: [],
+                skillNames: [],
+                connectedAppIds: [],
+                browserProfileId: null,
+                mainThreadId: actor.threadId,
+                memoryRoot: "/fixture/maintenance",
+                createdAt: "2026-01-01T00:00:00.000Z",
+                updatedAt: "2026-01-01T00:00:00.000Z",
+                archivedAt: null,
+              }),
+          }),
+          Layer.mock(DesktopAppUpdate.DesktopAppUpdate)({ available: false }),
+          DesktopTelemetryReceiver.layerTest({}),
+          Layer.mock(ServerSelfUpdate.ServerSelfUpdate)({}),
+          Layer.mock(ServerEnvironment.ServerEnvironment)({
+            getEnvironmentId: Effect.succeed(localId),
+          }),
+          Layer.mock(PeerMcpClient.PeerMcpClient)({
+            call: ({ environmentId, arguments: args, success }) =>
+              Effect.gen(function* () {
+                const input = yield* decodePeerInput(args.request);
+                if (input.action === "install") {
+                  assert.equal(input.operationId, request?.desktopUpdateOperationId);
+                  assert.deepEqual(input.target, target);
+                  installCalls += 1;
+                  currentVersion = target.targetVersion;
+                  yield* Deferred.succeed(installed, undefined);
+                }
+                return yield* Schema.decodeEffect(success)({
+                  environmentId,
+                  currentVersion,
+                  target:
+                    currentVersion === offeredVersion
+                      ? null
+                      : { ...target, targetVersion: offeredVersion },
+                });
+              }).pipe(Effect.catchTags({ SchemaError: Effect.die })),
+          }),
+          ManagedPolicy.layerTest({
+            schemaVersion: 1,
+            organization: "Test",
+            limits: {
+              updates: {
+                mode: "auto",
+                botMaintenance: { bots: [{ ...actor, environmentIds: [target.environmentId] }] },
+              },
+            },
+          }),
+          Layer.succeed(HostProcess.Platform, "darwin"),
+          ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_APP_FLAVOR: "r3" } })),
+        ),
+      ),
+      Layer.tap((context) =>
+        Deferred.succeed(
+          updaterReady,
+          Context.get(context, JointDesktopUpdates.JointDesktopUpdates),
+        ),
+      ),
+    );
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.mock(ServerBrowser.ServerBrowser)({
+        profileReporter: Effect.succeed(() => Effect.void),
+      }),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+        authenticateWebSocketUpgrade: () =>
+          Effect.succeed({
+            sessionId: AuthSessionId.make("maintenance-test"),
+            subject: "maintenance-test",
+            method: "bearer-access-token",
+            scopes: scenario.canMaintain
+              ? [AuthOrchestrationOperateScope, AuthEnvironmentMaintainScope]
+              : [AuthOrchestrationOperateScope],
+          }),
+      }),
+      Layer.mock(SessionStore.SessionStore)({
+        cookieName: "maintenance-test",
+        legacyCookieName: undefined,
+        markConnected: () => Effect.void,
+        markDisconnected: () => Effect.void,
+        awaitInvalidation: () => Effect.never,
+      }),
+      Layer.mock(AnalyticsService.AnalyticsService)({
+        recordOwners: () => Effect.void,
+        record: () => Effect.succeed(false),
+      }),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: process.cwd() }),
+      Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+      Layer.mock(VcsProcess.VcsProcess)({}),
+      ProviderInstallationGate.layer,
+      FetchHttpClient.layer,
+      projections,
+      Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({ enqueueCommand: (effect) => effect }),
+      Layer.mock(ThreadManagement.ThreadManagementService)({
+        dispatch: (command) =>
+          Effect.sync(() => {
+            if (command.type !== "runtime-request.respond" || !command.decision || !request)
+              throw new Error("Expected a desktop update response");
+            if (storedResponse !== undefined)
+              return { sequence: 1, storedEvents: [storedResponse], replayed: true as const };
+            request = {
+              ...request,
+              status: "resolved",
+              resolvedAt: createdAt,
+              decision: command.decision,
+            };
+            storedResponse = {
+              sequence: 1,
+              commandId: command.commandId,
+              event: {
+                id: EventId.make("maintenance-response"),
+                type: "runtime-request.updated",
+                threadId: command.threadId,
+                occurredAt: createdAt,
+                payload: request,
+              },
+            };
+            return { sequence: 1, storedEvents: [storedResponse] };
+          }),
+      }),
+    );
+    const context = yield* Layer.build(
+      HttpRouter.serve(Ws.layer.pipe(Layer.provide(maintenance)), { disableListenLog: true }).pipe(
+        Layer.provideMerge(
+          NodeHttpServer.layer(NodeHttp.createServer, { host: "127.0.0.1", port: 0 }),
+        ),
+        Layer.provide(services),
+        Layer.provide(layerConfigSources),
+      ),
+    );
+    const updater = yield* Deferred.await(updaterReady);
+    const operation = yield* updater.prepare(actor, [target]);
+    if (scenario.stale) offeredVersion = "1.0.2";
+    request = {
+      id: requestId,
+      nodeId: NodeId.make("maintenance"),
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "permission",
+      desktopUpdateOperationId: operation.id,
+      status: "pending",
+      responseCapability: {
+        type: "live",
+        providerSessionId: ProviderSessionId.make("maintenance"),
+      },
+      createdAt,
+      resolvedAt: null,
+    };
+    assert.isNull(operation.confirmedAt);
+    assert.equal(installCalls, 0);
+    const origin = HttpServer.formatAddress(
+      Context.get(context, HttpServer.HttpServer).address,
+    ).replace(/^http/, "ws");
+    const url = new URL("/ws", origin);
+    url.searchParams.set(
+      ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+      String(ORCHESTRATION_PROTOCOL_VERSION),
+    );
+    const protocol = yield* Layer.build(
+      RpcClient.layerProtocolSocket().pipe(
+        Layer.provide(
+          Socket.layerWebSocket(url.href).pipe(Layer.provide(NodeWS.layerWebSocketConstructor)),
+        ),
+        Layer.provide(RpcSerialization.layerJson),
+      ),
+    );
+    const client = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provide(protocol));
+    const response = {
+      type: "runtime-request.respond" as const,
+      commandId: CommandId.make("approve-maintenance"),
+      threadId: actor.threadId,
+      requestId,
+      decision: scenario.decision,
+    };
+    const dispatch = client[ORCHESTRATION_V2_WS_METHODS.dispatchCommand];
+    if (scenario.failure !== null) {
+      const error = yield* Effect.flip(dispatch(response));
+      assert.equal(
+        error._tag,
+        scenario.canMaintain
+          ? "OrchestrationV2DispatchCommandError"
+          : "EnvironmentAuthorizationError",
+      );
+      assert.include(error.message, scenario.failure);
+    } else {
+      yield* dispatch(response);
+    }
+    const receipt = yield* updater.status(actor, operation.id);
+    if (scenario.name === "accept") {
+      assert.isNumber(receipt.confirmedAt);
+      yield* Deferred.await(installed);
+      yield* dispatch(response);
+      assert.equal((yield* updater.status(actor, operation.id)).confirmedAt, receipt.confirmedAt);
+      assert.equal(installCalls, 1);
+    } else {
+      assert.isNull(receipt.confirmedAt);
+      assert.equal(installCalls, 0);
+    }
+    assert.equal(
+      storedResponse?.event.type,
+      scenario.failure === null ? "runtime-request.updated" : undefined,
+    );
+  }).pipe(Effect.scoped),
+);
+
+it.live.each([
   { subject: "desktop-bootstrap", extensions: "", framed: false },
   { subject: "one-time-token", extensions: "permessage-deflate", framed: false },
 ])(
@@ -1748,6 +2033,7 @@ it.live.each([
     Effect.gen(function* () {
       const services = Layer.mergeAll(
         layerUnusedConfigRpcServices,
+        Layer.mock(JointDesktopUpdates.JointDesktopUpdates)({ botMaintenance: undefined }),
         Layer.mock(ServerBrowser.ServerBrowser)({
           profileReporter: Effect.succeed(() => Effect.void),
         }),
@@ -1810,7 +2096,7 @@ it.live.each([
       const socket = yield* Effect.acquireRelease(
         Effect.sync(
           () =>
-            new WebSocket(
+            new NodeWS.WebSocket(
               `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}${framed ? `&${SOCKET_FRAME_PARTS_QUERY_PARAM}=1` : ""}`,
               {
                 origin: "t3code://app",

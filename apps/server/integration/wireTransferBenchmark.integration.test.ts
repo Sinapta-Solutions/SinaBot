@@ -223,6 +223,7 @@ import * as WorkspaceEntries from "../src/workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../src/workspace/WorkspaceFileSystem.ts";
 import * as WorkspaceFolders from "../src/workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
+import * as JointDesktopUpdates from "../src/r3/JointDesktopUpdates.ts";
 import * as Ws from "../src/ws.ts";
 import {
   diffWebSocketTransferTotals,
@@ -1404,6 +1405,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         }),
         Layer.mock(ServerSelfUpdate.ServerSelfUpdate)({}),
         Layer.mock(NpmRelease.NpmRelease)({}),
+        Layer.mock(JointDesktopUpdates.JointDesktopUpdates)({ botMaintenance: undefined }),
         Layer.mock(SourceControlDiscovery.SourceControlDiscovery)({}),
         Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({}),
         Layer.mock(SourceControlSignIn.SourceControlSignIn)({}),

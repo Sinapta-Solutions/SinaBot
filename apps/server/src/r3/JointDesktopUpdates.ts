@@ -111,6 +111,10 @@ export class JointDesktopUpdates extends Context.Service<
       id: string,
       approve: (operation: Operation) => Effect.Effect<boolean, OrchestratorMcpFailure, R>,
     ) => Effect.Effect<Operation, OrchestratorMcpFailure, R>;
+    readonly validateConfirmation: (
+      threadId: ThreadId,
+      id: string,
+    ) => Effect.Effect<void, OrchestratorMcpFailure>;
     readonly recordConfirmation: (
       threadId: ThreadId,
       id: string,
@@ -530,6 +534,34 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const operationForConfirmation = Effect.fn("JointDesktopUpdates.operationForConfirmation")(
+    function* (threadId: ThreadId, id: string) {
+      const stored = yield* readOperation(id);
+      if (stored === null || stored.threadId !== threadId) return yield* denied;
+      return yield* allowedOperation(stored, id);
+    },
+  );
+
+  const validateConfirmation = Effect.fn("JointDesktopUpdates.validateConfirmation")(function* (
+    threadId: ThreadId,
+    id: string,
+  ) {
+    const operation = yield* operationForConfirmation(threadId, id);
+    if (operation.confirmedAt !== null) return;
+    for (const target of operation.targets) {
+      const { target: offered } = yield* onHost({
+        action: "offer",
+        environmentId: target.environmentId,
+      });
+      if (
+        offered?.currentVersion !== target.currentVersion ||
+        offered.targetVersion !== target.targetVersion ||
+        offered.os !== target.os
+      )
+        return yield* failure("The desktop update offer changed. Prepare the current offer.");
+    }
+  });
+
   const recordConfirmation = Effect.fn("JointDesktopUpdates.recordConfirmation")(function* (
     threadId: ThreadId,
     id: string,
@@ -538,9 +570,7 @@ const make = Effect.gen(function* () {
     const confirmed = yield* operationLock.withLock(
       id,
       Effect.gen(function* () {
-        const stored = yield* readOperation(id);
-        if (stored === null || stored.threadId !== threadId) return yield* denied;
-        const operation = yield* allowedOperation(stored, id);
+        const operation = yield* operationForConfirmation(threadId, id);
         if (operation.confirmedAt !== null) return operation;
         const caller = exceptCurrentRun
           ? yield* projections.getThreadShell(threadId).pipe(Effect.catch(dbError))
@@ -628,6 +658,7 @@ const make = Effect.gen(function* () {
     prepare,
     status,
     confirm,
+    validateConfirmation,
     recordConfirmation,
     peer: Effect.fn("JointDesktopUpdates.peer")((sessionId, input) =>
       ("environmentId" in input ? input.environmentId : input.target.environmentId) === localId &&
