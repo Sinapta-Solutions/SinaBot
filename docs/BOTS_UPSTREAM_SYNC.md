@@ -5,13 +5,18 @@
 The Sinapta fork ships the Linux x64 AppImage and Windows x64 NSIS installer together from
 [`Sinapta-Solutions/SinaBot`](https://github.com/Sinapta-Solutions/SinaBot/releases).
 `sinapta-sync-upstreams.yml` merges the R3 `feat/bots-v1` branch and the newest published T3
-Nightly tag, runs `pnpm run bots:compat`, and fast-forwards the Sinapta default branch to the
-verified commit. Changes under `.github/workflows` require maintainer integration.
+Nightly tag. On the standard `ubuntu-24.04` runner, it runs `pnpm run bots:compat` and then
+`pnpm run check:changed` on the candidate against the exact Sinapta default commit used to
+start the sync. Both checks must pass before the workflow uploads the verified candidate and
+can fast-forward the default branch. A validation failure or timeout skips integration and
+blocks automatic release from that sync. A maintainer must review and integrate changes under
+`.github/workflows`.
 
 On a merge conflict, the run summary records the inputs and affected paths. Resolve the
 merges on a separate branch in the Sinapta fork, push it, and dispatch the sync workflow with
 its full SHA in `resolution_commit`. The resolution must include the current Sinapta tip and
-both upstream commits. The same compatibility checks run before integration.
+both upstream commits. For this isolated recovery branch, the hosted workflow runs
+`check:changed` in place of the local pre-push check.
 
 Failed runs send the run ID and attempt to the SinaBot recovery routine through the
 `SINABOT_UPSTREAM_FAILURE_WEBHOOK` Actions secret. The routine checks the run against GitHub

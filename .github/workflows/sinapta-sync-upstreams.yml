@@ -27,7 +27,7 @@ jobs:
   validate:
     if: github.event.repository.id == 1482892504 && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
     outputs:
       candidate: ${{ steps.merge.outputs.candidate }}
     steps:
@@ -115,6 +115,15 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
           pnpm run bots:compat
+
+      - name: Check changed files against the default snapshot
+        if: steps.merge.outputs.candidate != ''
+        timeout-minutes: 25
+        env:
+          CANDIDATE_SHA: ${{ steps.merge.outputs.candidate }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          pnpm run check:changed "$GITHUB_SHA" --concurrency 1
 
       - name: Keep the verified candidate
         if: steps.merge.outputs.candidate != ''
