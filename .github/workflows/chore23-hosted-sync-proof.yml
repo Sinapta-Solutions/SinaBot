@@ -1,0 +1,71 @@
+name: CHORE 23 hosted sync proof
+
+on:
+  push:
+    branches: [sync/chore23-hosted-proof-7675408]
+    paths: [.github/workflows/chore23-hosted-sync-proof.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate:
+    if: github.event.repository.id == 1482892504
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PROOF_BASE_SHA: d0496391b33c5e7f828c21a7fbd9283b36fd3734
+      PROOF_CANDIDATE_SHA: 4a857f66c07081e3a34d24fe68b5c3f2ec6d6cb7
+    steps:
+      - name: Checkout the previously integrated 6004 recovery candidate
+        id: merge
+        run: |
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags origin "$PROOF_BASE_SHA" "$PROOF_CANDIDATE_SHA"
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git \
+            refs/heads/main:refs/remotes/upstream/main
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c submodule.recurse=false checkout --detach "$PROOF_CANDIDATE_SHA"
+          git merge-base --is-ancestor "$PROOF_BASE_SHA" HEAD
+          printf 'candidate=%s\n' "$PROOF_CANDIDATE_SHA" >> "$GITHUB_OUTPUT"
+          git bundle create "$RUNNER_TEMP/r3-sync.bundle" HEAD "^$PROOF_BASE_SHA"
+
+      - name: Setup Node for the merged source
+        if: steps.merge.outputs.candidate != ''
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Check R3 compatibility
+        if: steps.merge.outputs.candidate != ''
+        run: |
+          npm install --global "$(jq -er .packageManager package.json)"
+          pnpm install --frozen-lockfile
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          pnpm run bots:compat
+
+      - name: Check changed files against the default snapshot
+        if: steps.merge.outputs.candidate != ''
+        timeout-minutes: 25
+        env:
+          CANDIDATE_SHA: ${{ steps.merge.outputs.candidate }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          # Re-run the merged command against the frozen 6004 recovery pair.
+          export GITHUB_SHA="$PROOF_BASE_SHA"
+          pnpm run check:changed "$GITHUB_SHA" --concurrency 1
+
+      - name: Keep the verified candidate
+        if: steps.merge.outputs.candidate != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r3-sync-candidate
+          path: ${{ runner.temp }}/r3-sync.bundle
+          if-no-files-found: error
+          retention-days: 1
