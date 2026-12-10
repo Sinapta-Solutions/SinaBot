@@ -7,7 +7,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ChatFileAttachment, ChatImageAttachment } from "./chatAttachment.ts";
+import { ChatAttachmentId, ChatFileAttachment, ChatImageAttachment } from "./chatAttachment.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderDriverKind } from "./providerInstance.ts";
 
@@ -52,7 +52,7 @@ export const R3ThreadCopyInput = Schema.Struct({
       attachments: Schema.Array(R3ThreadCopyAttachment),
     }),
   ).check(Schema.isMaxLength(10_000)),
-  attachmentBytes: Schema.Record(ChatFileAttachment.fields.id, Schema.String),
+  attachmentBytes: Schema.Record(ChatAttachmentId, Schema.String),
 });
 export type R3ThreadCopyInput = typeof R3ThreadCopyInput.Type;
 
