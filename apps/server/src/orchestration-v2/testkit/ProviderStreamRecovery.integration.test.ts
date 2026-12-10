@@ -48,6 +48,7 @@ it.effect.each([
   "stop",
   "approval",
   "restart",
+  "held handback",
 ] as const)("handles provider stream loss with %s", (scenario) =>
   Effect.gen(function* () {
     const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
@@ -100,6 +101,8 @@ it.effect.each([
       scenario === "settled" ||
       scenario === "stop" ||
       scenario === "approval";
+    const handback = "Agent result waiting for the current work";
+    const handbackMessageId = MessageId.make("message:held-handback");
     const { sequence, sourceRunId } = yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
@@ -138,6 +141,35 @@ it.effect.each([
       yield* worker.drain();
       const active = yield* read;
       assert.equal(active.runs[0]?.status, "running");
+      if (scenario === "held handback") {
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("command:queue-handback"),
+          threadId,
+          messageId: handbackMessageId,
+          text: handback,
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "agent",
+          creationSource: "mcp",
+          senderThreadId: ThreadId.make("thread:handback-sender"),
+        });
+        const queued = (yield* read).runs.find((run) => run.userMessageId === handbackMessageId)!;
+        assert.equal(queued.status, "queued");
+        yield* eventSink.write({
+          events: [
+            {
+              id: EventId.make("event:hold-handback"),
+              type: "run.updated",
+              threadId,
+              runId: queued.id,
+              occurredAt: yield* DateTime.now,
+              payload: { ...queued, queueHeld: true },
+            },
+          ],
+        });
+      }
       if (scenario === "approval") {
         yield* eventSink.stream({ threadId, afterSequence: sequence }).pipe(
           Stream.filter(
@@ -242,12 +274,13 @@ it.effect.each([
           return;
         }
         // Assert creation before waiting for the provider so the regression fails without a timeout.
-        assert.lengthOf(after.runs, 2);
+        const recovered = after.runs.filter((run) => run.userMessageId !== handbackMessageId);
+        assert.lengthOf(recovered, 2);
         yield* eventSink.stream({ threadId, afterSequence: sequence }).pipe(
           Stream.filter(
             ({ event }) =>
               event.type === "run.updated" &&
-              event.payload.ordinal === 2 &&
+              event.payload.id === recovered[1]!.id &&
               event.payload.status ===
                 (scenario === "two losses then completion" || scenario === "third loss"
                   ? "failed"
@@ -279,7 +312,24 @@ it.effect.each([
             yield* worker.drain();
           }
         }
-        const final = yield* read;
+        const projection = yield* read;
+        const queued = projection.runs.find((run) => run.userMessageId === handbackMessageId);
+        if (scenario === "held handback") {
+          const before = after.runs.find((run) => run.userMessageId === handbackMessageId);
+          assert.exists(queued);
+          assert.equal(queued.status, "queued");
+          assert.equal(queued.queueHeld, true);
+          assert.equal(queued.queuePosition, before?.queuePosition);
+          assert.equal(
+            projection.messages.find((message) => message.id === handbackMessageId)?.text,
+            handback,
+          );
+        }
+        const final = {
+          ...projection,
+          runs: projection.runs.filter((run) => run.id !== queued?.id),
+          attempts: projection.attempts.filter((attempt) => attempt.runId !== queued?.id),
+        };
         assert.deepEqual(
           final.runs.map((run) => run.status),
           expectedStatuses,

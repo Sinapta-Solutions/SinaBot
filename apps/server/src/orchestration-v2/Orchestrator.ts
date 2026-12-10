@@ -8130,7 +8130,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           !projection.runs.some(
             (run) =>
               run.id !== source.id &&
-              (run.ordinal > source.ordinal || run.status === "queued" || isActiveRun(run)),
+              run.status !== "queued" &&
+              (run.ordinal > source.ordinal || isActiveRun(run)),
           ) &&
           !projection.turnItems.some(
             (item) =>
