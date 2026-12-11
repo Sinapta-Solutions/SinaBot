@@ -261,6 +261,35 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
   expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
 });
 
+it("keeps the Manage close button below the native titlebar", async () => {
+  await using _screen = await render(<BotWorkspaceView botId={BotId.make("bot:a")} />);
+  const manage = page.getByRole("button", { name: "Manage" });
+  const dialog = page.getByRole("dialog", { name: "Manage Ada" });
+  const close = dialog.getByRole("button", { name: "Close" });
+
+  await userEvent.click(manage);
+  await expect.element(close).toBeVisible();
+  const webCloseTop = close.element().getBoundingClientRect().top;
+
+  const titlebarHeight = 52;
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--native-titlebar-height", `${titlebarHeight}px`);
+  using _titlebar = {
+    [Symbol.dispose]: () => rootStyle.removeProperty("--native-titlebar-height"),
+  };
+
+  expect(close.element().getBoundingClientRect().top).toBe(webCloseTop + titlebarHeight);
+  await userEvent.click(close);
+  await expect.element(manage).toHaveAttribute("aria-expanded", "false");
+  await expect.element(manage).toHaveFocus();
+
+  await userEvent.click(manage);
+  await expect.element(close).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(manage).toHaveAttribute("aria-expanded", "false");
+  await expect.element(manage).toHaveFocus();
+});
+
 it("re-reads a Manage tab's cached lists when the tab is shown again", async () => {
   fixture.refreshedKinds.length = 0;
   await using _screen = await render(<BotWorkspaceView botId={BotId.make("bot:a")} />);

@@ -658,7 +658,7 @@ function BotWorkspace({ bot }: { readonly bot: EnvironmentBot & BotActivity }) {
       </div>
 
       <Sheet onOpenChange={changeManageOpen} open={manageOpen}>
-        <SheetPopup className="max-w-3xl" side="right">
+        <SheetPopup className="mt-[var(--native-titlebar-height,0px)] max-w-3xl" side="right">
           <SheetHeader className="sr-only">
             <SheetTitle>{gt`Manage ${{ name: bot.name }}`}</SheetTitle>
           </SheetHeader>
