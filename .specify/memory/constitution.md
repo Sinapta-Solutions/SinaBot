@@ -22,5 +22,12 @@ Planeje cenários de aceitação e verifique mudanças no ambiente em que precis
 
 Use as fases do GitHub Spec Kit. A constituição e a skill vivem no repositório. Especificações, planos e tarefas vivem no projeto SinaBot do Cérebro. Registre divergências e decisões no plano antes da execução.
 
-**Versão** · 1.0.0
-**Registro inicial** · 2026-12-04
+Cada sessão de entrega tem um plano em `SinaBot Dev/Planos/<tipo>/<NNN-nome-curto>/` com `Index.md`, `spec.md`, `plan.md` e `tasks.md`. Use as categorias `feat`, `bug`, `chore` e `test` conforme o trabalho. A numeração do plano é global, com pelo menos três dígitos na pasta e dois no título visível `[TIPO NN] Título curto`. Os IDs de tarefas seguem o formato `T001` do Spec Kit. Vincule a sessão, o plano e as evidências no Cérebro.
+
+No início e na retomada de cada sessão, aplique [SINA Planning](../../.agents/skills/sina-planning/SKILL.md). A navegação parte de `SinaBot Dev/Index.md`, acessível pelo resumo `00_HOME.md`. Cada mudança de assunto, artefato, localização ou estado relevante deve atualizar no mesmo trabalho os índices local, de categoria e pai afetados, com links verificados.
+
+Reporte o resultado observado e as pendências à M.i.A. na sessão de coordenação, com links para os registros. A M.i.A. verifica a conclusão antes de aplicar Settle. Reabra uma sessão com Settle somente por pedido explícito de Yantor.
+
+- **Versão** · 1.2.0
+- **Registro inicial** · 2026-12-04
+- **Última alteração** · 2026-12-06
