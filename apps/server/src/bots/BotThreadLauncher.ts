@@ -64,22 +64,23 @@ export function makeBotThreadLauncher({
     { readonly projectId: ProjectId; readonly project: Project | null },
     BotOperationError
   > {
-    const resolvedProjectId = yield* Effect.gen(function* () {
-      if (projectId !== undefined) {
-        if (bot.assignedProjectIds.length > 0 && !bot.assignedProjectIds.includes(projectId)) {
-          return yield* new BotOperationError({
-            message: "That project is not assigned to this bot.",
-            botId: bot.id,
-          });
-        }
-        return projectId;
+    let resolvedProjectId: ProjectId;
+    if (projectId !== undefined) {
+      if (bot.assignedProjectIds.length > 0 && !bot.assignedProjectIds.includes(projectId)) {
+        return yield* new BotOperationError({
+          message: "That project is not assigned to this bot.",
+          botId: bot.id,
+        });
       }
+      resolvedProjectId = projectId;
+    } else {
       const assigned = bot.assignedProjectIds[0];
-      if (assigned !== undefined) return assigned;
-      return (yield* managedFolders.ensureScratchProject.pipe(
-        Effect.mapError(operationError("Failed to prepare a project for this bot.", bot.id)),
-      )).projectId;
-    });
+      resolvedProjectId =
+        assigned ??
+        (yield* managedFolders.ensureScratchProject.pipe(
+          Effect.mapError(operationError("Failed to prepare a project for this bot.", bot.id)),
+        )).projectId;
+    }
     const project = yield* projectService
       .getById(resolvedProjectId)
       .pipe(

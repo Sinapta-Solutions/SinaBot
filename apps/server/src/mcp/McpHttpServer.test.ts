@@ -209,7 +209,7 @@ it.effect(
         ),
       ).pipe(
         Layer.provide(maintenance),
-        Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
+        Layer.provide(ServerSettings.layerTest()),
         Layer.provide(
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) => {

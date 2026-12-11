@@ -466,7 +466,7 @@ const runBotsCompat = Effect.fn("botsCompat.run")(function* (options: { readonly
         label: "Typecheck",
         status: "skip",
         detail: "--fast skipped the full workspace typecheck.",
-        command: "vp run typecheck",
+        command: "vp run check --no-lint --no-fmt",
       }),
     );
   } else {
@@ -475,8 +475,8 @@ const runBotsCompat = Effect.fn("botsCompat.run")(function* (options: { readonly
         root,
         id: "typecheck",
         label: "Typecheck",
-        args: ["run", "typecheck"],
-        passDetail: "vp run typecheck passed.",
+        args: ["run", "check", "--no-lint", "--no-fmt"],
+        passDetail: "vp run check --no-lint --no-fmt passed.",
       }),
     );
   }

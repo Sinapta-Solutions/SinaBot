@@ -39,6 +39,7 @@ vi.mock("../components/r3/threadMoveState", () => ({
   openMoveThreadDialog: vi.fn(),
   readCanMoveThreadToMachine: () => false,
   useThreadMoveAvailability: () => {},
+}));
 vi.mock("../components/customSnoozeDialogStore", () => ({
   requestCustomSnooze: vi.fn(async () => ({ snoozedUntil: "2099-01-02T00:00:00Z" })),
 }));

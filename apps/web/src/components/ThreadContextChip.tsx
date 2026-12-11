@@ -6,6 +6,7 @@ import { useGT } from "gt-react";
 import type { ReactElement } from "react";
 
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
+import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useProject, useThreadShell } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
@@ -75,7 +76,7 @@ export function ThreadContextChip(props: {
               ) : (
                 <MessagesSquareIcon />
               ))}
-            <ContextChipLabel>{title}</ContextChipLabel>
+            <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>
           </ContextChip>
         }
       />

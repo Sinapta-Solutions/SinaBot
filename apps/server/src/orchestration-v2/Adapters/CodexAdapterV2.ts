@@ -309,7 +309,7 @@ export function normalizeCodexThreadLoadModelSelection(selection: ModelSelection
 }
 
 // Reasoning-effort changes preserve the tokenizer and context window; other changes need fresh telemetry.
-export function canReuseCodexContextUsage(previous: ModelSelection, next: ModelSelection): boolean {
+function canReuseCodexContextUsage(previous: ModelSelection, next: ModelSelection): boolean {
   return modelSelectionsEqual(
     {
       ...previous,
@@ -9554,34 +9554,32 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ),
                 withAppServerDeadline("thread/resume"),
                 Effect.flatMap(decodeCodexResumeMetadata),
-                Effect.onExit((exit) =>
-                  Exit.isSuccess(exit)
-                    ? Effect.void
-                    : turnTerminalizationPermit.withPermits(1)(
-                        Effect.gen(function* () {
-                          const pending = pendingGoalContinuation;
-                          const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-                          const rejected =
-                            isCodexAppServerRequestError(failure) &&
-                            failure.operation === "receive-response";
-                          const ambiguous = resumeRequestStarted && !rejected;
-                          if (pending?.goalContinuation !== undefined) {
-                            if (ambiguous) {
-                              // Keep the exact reservation as an orphan guard after an uncertain resume.
-                              yield* Deferred.succeed(pending.goalContinuation.adopted, false);
-                            } else {
-                              const removed = yield* removePendingRootTurn(nativeThreadId, pending);
-                              if (removed) {
-                                yield* Deferred.succeed(pending.goalContinuation.adopted, false);
-                              }
-                            }
+                Effect.onError((cause) =>
+                  turnTerminalizationPermit.withPermits(1)(
+                    Effect.gen(function* () {
+                      const pending = pendingGoalContinuation;
+                      const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+                      const rejected =
+                        isCodexAppServerRequestError(failure) &&
+                        failure.operation === "receive-response";
+                      const ambiguous = resumeRequestStarted && !rejected;
+                      if (pending?.goalContinuation !== undefined) {
+                        if (ambiguous) {
+                          // Keep the exact reservation as an orphan guard after an uncertain resume.
+                          yield* Deferred.succeed(pending.goalContinuation.adopted, false);
+                        } else {
+                          const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+                          if (removed) {
+                            yield* Deferred.succeed(pending.goalContinuation.adopted, false);
                           }
-                          if (!ambiguous && previousRoot !== undefined) {
-                            rootProviderThreads.set(nativeThreadId, previousRoot);
-                          }
-                          yield* releaseGoalUpdates(nativeThreadId);
-                        }),
-                      ),
+                        }
+                      }
+                      if (!ambiguous && previousRoot !== undefined) {
+                        rootProviderThreads.set(nativeThreadId, previousRoot);
+                      }
+                      yield* releaseGoalUpdates(nativeThreadId);
+                    }),
+                  ),
                 ),
               );
               if (restartLoad !== undefined) restartLoad.loaded = true;
@@ -9689,17 +9687,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   );
                 });
                 yield* reconcileGoalContinuation.pipe(
-                  Effect.onExit((exit) =>
-                    Exit.isSuccess(exit)
-                      ? Effect.void
-                      : turnTerminalizationPermit.withPermits(1)(
-                          Effect.gen(function* () {
-                            const removed = yield* removePendingRootTurn(nativeThreadId, pending);
-                            if (removed) {
-                              yield* Deferred.succeed(goalContinuation.adopted, false);
-                            }
-                          }),
-                        ),
+                  Effect.onError(() =>
+                    turnTerminalizationPermit.withPermits(1)(
+                      Effect.gen(function* () {
+                        const removed = yield* removePendingRootTurn(nativeThreadId, pending);
+                        if (removed) {
+                          yield* Deferred.succeed(goalContinuation.adopted, false);
+                        }
+                      }),
+                    ),
                   ),
                 );
               }
@@ -10562,6 +10558,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 Effect.andThen(client.request("config/mcpServer/reload", undefined)),
                 Effect.mapError(
                   () =>
+                    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
                     new ProviderMcpSignInError({
                       server,
                       detail: `Signed in, but ${server} didn't reconnect. Restart the agent session to use it.`,
