@@ -181,7 +181,7 @@ import { SidebarBotsSection, useSidebarBots } from "./sidebar/SidebarBotsSection
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
-import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
+import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import {
   openMoveThreadDialog,
@@ -205,12 +205,8 @@ import {
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
-import {
-  closeThreadPopout,
-  isThreadPoppedOut,
-  openThreadPopout,
-  threadPopoutsSupported,
-} from "../threadPopoutStore";
+import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
+import { popOutThread } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
   groupSidebarThreadsByProject,
@@ -1141,6 +1137,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } | null>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
+  const folderMoveRowRef = useRef<HTMLElement | null>(null);
   const dragScrollRef = useRef<{
     readonly viewport: Element;
     readonly top: number;
@@ -1921,7 +1918,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
-  // Folder rows only drag out to the composer; folders own their order, so nothing drops in the list.
+  // Folder rows drag out to the composer or onto another project's folder. Folders own their
+  // order, so nothing sorts in the list.
   // R3: the bot tree owns its order too, but its Pinned section reorders as the list's does.
   const isContextDrag =
     projectFolders !== null ||
@@ -1935,6 +1933,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const scroll = dragScrollRef.current;
     dragScrollRef.current = null;
     endThreadContextDrag();
+    showFolderMoveTarget(null);
     if (started) {
       listMotionRef.current?.release(scroll && !scroll.outside ? scroll.labelHeight : 0);
       setDragState(null);
@@ -1973,6 +1972,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return ref ? [ref] : [];
     });
   };
+  // The folder a lone thread would move to, opened in the menu's "Move to project" dialog.
+  const resolveFolderMove = (point: { x: number; y: number }) => {
+    const key = contextDragKeyRef.current;
+    const thread = key === null ? undefined : threadByKeyRef.current.get(key);
+    if (
+      !thread ||
+      contextDragThreads().length !== 1 ||
+      !canMoveThreadWorkspace(thread) ||
+      !threadRuntimeCanArchive(thread.runtime)
+    ) {
+      return null;
+    }
+    const row = document
+      .elementFromPoint(point.x, point.y)
+      ?.closest<HTMLElement>("[data-project-folder]");
+    const group = row
+      ? projectGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
+      : undefined;
+    const members = group?.memberProjects.filter(
+      (member) => member.environmentId === thread.environmentId,
+    );
+    if (!row || !members || members.some((member) => member.id === thread.projectId)) return null;
+    const project = members.find((member) => !member.archivedAt && !member.isScratch);
+    return project ? { row, thread, projectId: project.id } : null;
+  };
+  const showFolderMoveTarget = (row: HTMLElement | null) => {
+    if (folderMoveRowRef.current === row) return;
+    folderMoveRowRef.current?.removeAttribute("data-thread-move-over");
+    row?.setAttribute("data-thread-move-over", "");
+    folderMoveRowRef.current = row;
+  };
   const pointerOutsideThreadList = (point: { x: number; y: number }) => {
     // Search results replace the thread list, so only one of them is mounted.
     const bounds = (threadListRef.current ?? searchResultsListRef.current)?.getBoundingClientRect();
@@ -1993,14 +2023,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? current
         : { ...current, contextDrag },
     );
+    const folderMove = contextDrag ? null : resolveFolderMove(point);
+    showFolderMoveTarget(folderMove?.row ?? null);
     if (!contextDrag) {
       const scroll = dragScrollRef.current;
       if (scroll?.outside) {
         scroll.outside = false;
         scroll.viewport.scrollTop = scroll.top + scroll.labelHeight;
       }
-      endThreadContextDrag();
-      return false;
+      if (folderMove === null) {
+        endThreadContextDrag();
+        return false;
+      }
+      moveThreadContextDragGhost(point, {
+        title: folderMove.thread.title.trim() || gt`Thread`,
+        count: 1,
+      });
+      return true;
     }
     restoreDragScroll();
     const threads = contextDragThreads();
@@ -2014,6 +2053,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    const folderMove = resolveFolderMove(point);
+    if (folderMove) {
+      const { thread, projectId } = folderMove;
+      openThreadWorkspaceDialog(
+        scopeThreadRef(thread.environmentId, thread.id),
+        "project",
+        projectId,
+      );
+      return true;
+    }
     if (!pointerOutsideThreadList(point)) return false;
     restoreDragScroll();
     dropThreadContext(point, contextDragThreads());
@@ -2069,6 +2118,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             dragSensorRef.current = null;
             setActionSweep(null);
           },
+          // Leaving the list backs out of the press: show no sweep, and a release there applies nothing.
+          onMove: (point) => {
+            if (!pointerOutsideThreadList(point)) return false;
+            targetKey = null;
+            sweptKeys = [];
+            setActionSweep(null);
+            return true;
+          },
+          onDrop: pointerOutsideThreadList,
         },
         onPending: () => {},
         onStart: () => sweepTo(originKey),
@@ -3154,18 +3212,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               canShareWithGuest: appAtomRegistry.get(
                 canShareWithGuestAtom(threadRef.environmentId),
               ),
-              canMoveWorkspace:
-                thread.lineage.relationshipToParent !== "subagent" &&
-                threadCanStartHandoff(thread.handoff) &&
-                readCanMoveThreadWorkspace(threadRef.environmentId),
+              canMoveWorkspace: canMoveThreadWorkspace(thread),
               canContinueElsewhere:
                 threadCanStartHandoff(thread.handoff) &&
                 readCanMoveThreads(threadRef.environmentId),
               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
               canMoveToMachine: readCanMoveThreadToMachine(threadRef),
               canRename: !fromSearch,
-              canPopout: threadPopoutWindowsEnabled && threadPopoutsSupported,
+              // With Labs off, an open window still offers its way back.
+              canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
               isPoppedOut: wasPoppedOut,
+              ...(threadKey === routeThreadKey
+                ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
+                : {}),
               supports: {
                 settlement: configLoaded,
                 snooze: configLoaded,
@@ -3207,7 +3266,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
-            else void openThreadPopout(threadRef);
+            else popOutThread(threadRef);
             return;
           case "settle":
             attemptSettle(threadRef);

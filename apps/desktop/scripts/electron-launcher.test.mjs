@@ -7,6 +7,8 @@ import * as NodeVM from "node:vm";
 
 import { assert, it } from "vite-plus/test";
 
+import { devAppPattern } from "./dev-app-cleanup.ts";
+
 import { resolveElectronLauncherFlavor } from "./electron-launcher.mjs";
 
 it("keeps the legacy bots flavor as an R3 alias", () => {
@@ -51,18 +53,6 @@ async function runDevElectronStartup({
   );
 }
 
-async function startupCleanupPattern(desktopDir) {
-  let pattern;
-  await runDevElectronStartup({
-    desktopDir,
-    spawnSync: (command, args) => {
-      if (command === "pkill" && args.includes("-f")) pattern = args.at(-1);
-    },
-  });
-  assert.isString(pattern);
-  return pattern;
-}
-
 function makeFakeClock() {
   let now = 0;
   let timers = [];
@@ -101,7 +91,6 @@ function makeFakeClock() {
     },
   };
 }
-
 it
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Native pgrep is unavailable on Windows.
   .skipIf(NodeOS.platform() === "win32")
@@ -109,7 +98,7 @@ it
     "/tmp/t3-feature.one/apps/desktop",
     "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
   ])("dev cleanup matches only the literal root argument: %s", async (desktopDir) => {
-  const pattern = await startupCleanupPattern(desktopDir);
+  const pattern = devAppPattern(desktopDir);
   const flag = `--t3code-dev-root=${desktopDir}`;
   const argvCases = [
     [flag],

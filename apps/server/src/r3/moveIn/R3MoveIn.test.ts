@@ -15,6 +15,7 @@ import {
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -430,289 +431,302 @@ const runCli = (args: ReadonlyArray<string>) =>
     ),
   );
 
-it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("r3-move-in", (it) => {
-  it.effect("previews, moves an R3 home in once, and a rerun writes nothing", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "r3-move-in-test-" });
-      const source = yield* makeR3Home(root);
-      const target = yield* makeTargetHome(root);
-      const args = [
-        "r3-move-in",
-        "--base-dir",
-        target.home,
-        "--from",
-        source.userdata,
-        "--env-map",
-        `${MAC_OLD}=${MAC_NEW}`,
-        "--json",
-      ];
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer))(
+  "r3-move-in",
+  (it) => {
+    it.effect("previews, moves an R3 home in once, and a rerun writes nothing", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "r3-move-in-test-" });
+        const source = yield* makeR3Home(root);
+        const target = yield* makeTargetHome(root);
+        const args = [
+          "r3-move-in",
+          "--base-dir",
+          target.home,
+          "--from",
+          source.userdata,
+          "--env-map",
+          `${MAC_OLD}=${MAC_NEW}`,
+          "--json",
+        ];
 
-      const preview = yield* runCli(args);
-      assert.deepStrictEqual(preview.counts.threads, "7 import");
-      assert.deepStrictEqual(preview.counts.projects, "1 join, 1 create");
-      assert.deepStrictEqual(preview.counts.settledOnArrival, 2);
-      assert.deepStrictEqual(preview.counts.retiredInboxItems, 2);
-      assert.deepStrictEqual(preview.counts.retiredHandoffs, 0);
-      assert.deepStrictEqual(preview.counts.scratchFolders, 1);
-      assert.deepStrictEqual(
-        preview.environment.unmapped.map(({ id }) => id),
-        [STRANGER],
-      );
-      assert.deepStrictEqual(
-        preview.modeChanges.map(({ id }) => id),
-        [`hatch:${BOT}:health`],
-      );
-      assert.deepStrictEqual(
-        preview.needsOwnerDecision.map(({ id }) => id).toSorted(),
-        [BOT, `bot:${BOT}:digest`, "bot-picky", "bot-quiet"].toSorted(),
-      );
-      // Main chats R3 left in full-access take their bot's auto; the user changed Picky's.
-      assert.deepStrictEqual(
-        preview.mainChatModes.map(({ threadId, to }) => [threadId, to]),
-        [
-          ["thread-main", "auto"],
-          ["thread-quiet-main", "auto"],
-        ],
-      );
-      assert.deepStrictEqual(preview.routinesTurnedOff, [
-        "bot:chatless:sweep (bot:chatless:sweep)",
-      ]);
-      // A dry run leaves the target as it was.
-      assert.isFalse(yield* fs.exists(path.join(target.userdata, "bots.sqlite")));
+        const preview = yield* runCli(args);
+        assert.deepStrictEqual(preview.counts.threads, "7 import");
+        assert.deepStrictEqual(preview.counts.projects, "1 join, 1 create");
+        assert.deepStrictEqual(preview.counts.settledOnArrival, 2);
+        assert.deepStrictEqual(preview.counts.retiredInboxItems, 2);
+        assert.deepStrictEqual(preview.counts.retiredHandoffs, 0);
+        assert.deepStrictEqual(preview.counts.scratchFolders, 1);
+        assert.deepStrictEqual(
+          preview.environment.unmapped.map(({ id }) => id),
+          [STRANGER],
+        );
+        assert.deepStrictEqual(
+          preview.modeChanges.map(({ id }) => id),
+          [`hatch:${BOT}:health`],
+        );
+        assert.deepStrictEqual(
+          preview.needsOwnerDecision.map(({ id }) => id).toSorted(),
+          [BOT, `bot:${BOT}:digest`, "bot-picky", "bot-quiet"].toSorted(),
+        );
+        // Main chats R3 left in full-access take their bot's auto; the user changed Picky's.
+        assert.deepStrictEqual(
+          preview.mainChatModes.map(({ threadId, to }) => [threadId, to]),
+          [
+            ["thread-main", "auto"],
+            ["thread-quiet-main", "auto"],
+          ],
+        );
+        assert.deepStrictEqual(preview.routinesTurnedOff, [
+          "bot:chatless:sweep (bot:chatless:sweep)",
+        ]);
+        // A dry run leaves the target as it was.
+        assert.isFalse(yield* fs.exists(path.join(target.userdata, "bots.sqlite")));
 
-      const applied = yield* runCli([...args, "--apply", "--full-access", "@helper"]);
-      assert.deepStrictEqual(applied.result?.failed, []);
-      assert.deepStrictEqual(applied.result?.written, {
-        project: 1,
-        thread: 7,
-        bot: 4,
-        schedule: 3,
-        botRows: 0,
-        memoryFiles: 2,
-        attachments: 0,
-      });
-
-      yield* Effect.gen(function* () {
-        const projections = yield* ProjectionStore.ProjectionStoreV2;
-        const records = (id: string) =>
-          projections.getThreadRecords(ThreadId.make(id), ["messages", "subagents", "turnItems"]);
-        const main = yield* records("thread-main");
-        assert.strictEqual(main.thread.projectId, "t3-repo");
-        assert.deepStrictEqual(main.thread.delegatedFrom, {
-          environmentId: MAC_NEW,
-          threadId: "mac-thread",
-          title: "Mac main",
+        const applied = yield* runCli([...args, "--apply", "--full-access", "@helper"]);
+        assert.deepStrictEqual(applied.result?.failed, []);
+        assert.deepStrictEqual(applied.result?.written, {
+          project: 1,
+          thread: 7,
+          bot: 4,
+          schedule: 3,
+          botRows: 0,
+          memoryFiles: 2,
+          attachments: 0,
         });
-        const stateSql = yield* SqlClient.SqlClient;
-        assert.lengthOf(
-          yield* stateSql`
+
+        yield* Effect.gen(function* () {
+          const projections = yield* ProjectionStore.ProjectionStoreV2;
+          const records = (id: string) =>
+            projections.getThreadRecords(ThreadId.make(id), ["messages", "subagents", "turnItems"]);
+          const main = yield* records("thread-main");
+          assert.strictEqual(main.thread.projectId, "t3-repo");
+          assert.deepStrictEqual(main.thread.delegatedFrom, {
+            environmentId: MAC_NEW,
+            threadId: "mac-thread",
+            title: "Mac main",
+          });
+          const stateSql = yield* SqlClient.SqlClient;
+          assert.lengthOf(
+            yield* stateSql`
             SELECT 1 FROM orchestration_v2_projection_threads
             WHERE json_extract(payload_json, '$.managedByBotId') IS NOT NULL
           `,
-          0,
-        );
-        assert.isNull(main.thread.settledAt);
-        assert.deepStrictEqual(
-          main.messages.map((message) => message.text),
-          [`See t3-thread://v2/${TARGET_ENV}/thread-child/ and t3-thread://v2/${STRANGER}/far/`],
-        );
-        // The notice is not a reply, so the moved history keeps its last answer.
-        const last = main.turnItems.at(-1);
-        assert.deepStrictEqual(
-          last?.type === "system_notice" ? [last.message, last.level, last.runId] : last?.type,
-          [MOVED_IN_NOTICE, "info", null],
-        );
-        assert.deepStrictEqual(
-          main.subagents.map((subagent): ReadonlyArray<string | null> => [
-            subagent.id,
-            subagent.childThreadId,
-          ]),
-          [["node:subagent-1", "thread-child"]],
-        );
-        const child = yield* records("thread-child");
-        assert.deepStrictEqual(child.thread.lineage.parentThreadId, "thread-main");
-        assert.deepStrictEqual(child.thread.forkedFrom, {
-          type: "node",
-          nodeId: NodeId.make("node:subagent-1"),
-        });
-        assert.isNotNull(child.thread.settledAt);
-        assert.isNotNull((yield* records("thread-routine")).thread.settledAt);
-        const archived = yield* records("thread-archived");
-        assert.isNotNull(archived.thread.archivedAt);
-        assert.isNull(archived.thread.settledAt);
-        const scratch = yield* records("thread-scratch");
-        assert.strictEqual(
-          scratch.thread.worktreePath,
-          path.join(target.home, "scratch", "2026-11-30-notes"),
-        );
-        const sql = yield* SqlClient.SqlClient;
-        const tasks = yield* sql<{
-          readonly task_id: string;
-          readonly project_id: string;
-          readonly thread_id: string | null;
-          readonly thread_mode: string;
-          readonly runtime_mode: string;
-          readonly prompt: string;
-        }>`
+            0,
+          );
+          assert.isNull(main.thread.settledAt);
+          assert.deepStrictEqual(
+            main.messages.map((message) => message.text),
+            [`See t3-thread://v2/${TARGET_ENV}/thread-child/ and t3-thread://v2/${STRANGER}/far/`],
+          );
+          // The notice is not a reply, so the moved history keeps its last answer.
+          const last = main.turnItems.at(-1);
+          assert.deepStrictEqual(
+            last?.type === "system_notice" ? [last.message, last.level, last.runId] : last?.type,
+            [MOVED_IN_NOTICE, "info", null],
+          );
+          assert.deepStrictEqual(
+            main.subagents.map((subagent): ReadonlyArray<string | null> => [
+              subagent.id,
+              subagent.childThreadId,
+            ]),
+            [["node:subagent-1", "thread-child"]],
+          );
+          const child = yield* records("thread-child");
+          assert.deepStrictEqual(child.thread.lineage.parentThreadId, "thread-main");
+          assert.deepStrictEqual(child.thread.forkedFrom, {
+            type: "node",
+            nodeId: NodeId.make("node:subagent-1"),
+          });
+          assert.isNotNull(child.thread.settledAt);
+          assert.isNotNull((yield* records("thread-routine")).thread.settledAt);
+          const archived = yield* records("thread-archived");
+          assert.isNotNull(archived.thread.archivedAt);
+          assert.isNull(archived.thread.settledAt);
+          const scratch = yield* records("thread-scratch");
+          assert.strictEqual(
+            scratch.thread.worktreePath,
+            path.join(target.home, "scratch", "2026-11-30-notes"),
+          );
+          const sql = yield* SqlClient.SqlClient;
+          const tasks = yield* sql<{
+            readonly task_id: string;
+            readonly project_id: string;
+            readonly thread_id: string | null;
+            readonly thread_mode: string;
+            readonly runtime_mode: string;
+            readonly prompt: string;
+          }>`
           SELECT task_id, project_id, thread_id, thread_mode, runtime_mode, prompt
           FROM scheduled_tasks ORDER BY task_id
         `;
-        // The bot's routines post into its main chat.
-        assert.deepStrictEqual(
-          tasks
-            .filter((task) => task.task_id !== "bot:chatless:sweep")
-            .map((task) => [
-              task.task_id,
-              task.project_id,
-              task.thread_id,
-              task.thread_mode,
-              task.runtime_mode,
-            ]),
-          [
-            [`bot:${BOT}:digest`, "t3-repo", "thread-main", "fresh_session", "auto"],
-            [`hatch:${BOT}:health`, "t3-repo", "thread-main", "fresh_session", "full-access"],
-          ],
+          // The bot's routines post into its main chat.
+          assert.deepStrictEqual(
+            tasks
+              .filter((task) => task.task_id !== "bot:chatless:sweep")
+              .map((task) => [
+                task.task_id,
+                task.project_id,
+                task.thread_id,
+                task.thread_mode,
+                task.runtime_mode,
+              ]),
+            [
+              [`bot:${BOT}:digest`, "t3-repo", "thread-main", "fresh_session", "auto"],
+              [`hatch:${BOT}:health`, "t3-repo", "thread-main", "fresh_session", "full-access"],
+            ],
+          );
+          assert.include(tasks[0]!.prompt, TARGET_ENV);
+          // With no main chat to post into, the chatless bot's routine arrives turned off.
+          assert.deepStrictEqual(
+            yield* sql`SELECT task_id, enabled, thread_id FROM scheduled_tasks WHERE task_id = 'bot:chatless:sweep'`,
+            [{ task_id: "bot:chatless:sweep", enabled: 0, thread_id: null }],
+          );
+          assert.strictEqual(main.thread.runtimeMode, "full-access");
+          assert.strictEqual((yield* records("thread-quiet-main")).thread.runtimeMode, "auto");
+          assert.strictEqual(
+            (yield* records("thread-picky-main")).thread.runtimeMode,
+            "approval-required",
+          );
+        }).pipe(
+          Effect.provide(storeLayer(path.join(target.userdata, "statev2.sqlite")), { local: true }),
         );
-        assert.include(tasks[0]!.prompt, TARGET_ENV);
-        // With no main chat to post into, the chatless bot's routine arrives turned off.
-        assert.deepStrictEqual(
-          yield* sql`SELECT task_id, enabled, thread_id FROM scheduled_tasks WHERE task_id = 'bot:chatless:sweep'`,
-          [{ task_id: "bot:chatless:sweep", enabled: 0, thread_id: null }],
-        );
-        assert.strictEqual(main.thread.runtimeMode, "full-access");
-        assert.strictEqual((yield* records("thread-quiet-main")).thread.runtimeMode, "auto");
         assert.strictEqual(
-          (yield* records("thread-picky-main")).thread.runtimeMode,
-          "approval-required",
+          yield* fs.readFileString(
+            path.join(target.home, "scratch", "2026-11-30-notes", "notes.md"),
+          ),
+          "scratch notes",
         );
-      }).pipe(
-        Effect.provide(storeLayer(path.join(target.userdata, "statev2.sqlite")), { local: true }),
-      );
-      assert.strictEqual(
-        yield* fs.readFileString(path.join(target.home, "scratch", "2026-11-30-notes", "notes.md")),
-        "scratch notes",
-      );
-      assert.strictEqual(
-        yield* fs.readFileString(path.join(target.userdata, "bots", BOT, "MEMORY.md")),
-        `Main chat: t3-thread://v2/${TARGET_ENV}/thread-main/ on this machine; Mac env ${MAC_NEW}.`,
-      );
-      yield* Effect.gen(function* () {
-        const sql = yield* BotDatabase.BotDatabase;
-        const [bot] = yield* sql<{ readonly payload_json: string }>`
+        assert.strictEqual(
+          yield* fs.readFileString(path.join(target.userdata, "bots", BOT, "MEMORY.md")),
+          `Main chat: t3-thread://v2/${TARGET_ENV}/thread-main/ on this machine; Mac env ${MAC_NEW}.`,
+        );
+        yield* Effect.gen(function* () {
+          const sql = yield* BotDatabase.BotDatabase;
+          const [bot] = yield* sql<{ readonly payload_json: string }>`
           SELECT payload_json FROM bots WHERE id = ${BOT}
         `;
-        const payload = JSON.parse(bot!.payload_json) as Record<string, unknown>;
-        assert.strictEqual(payload.memoryRoot, path.join(target.userdata, "bots", BOT));
-        assert.isUndefined(payload.vaultPath);
-        assert.deepStrictEqual(payload.assignedProjectIds, ["t3-repo"]);
-        assert.strictEqual(payload.defaultRuntimeMode, "full-access");
-        // R3's cursor stays behind; the delegate-only step is done, by the move-in itself.
-        assert.deepStrictEqual(yield* sql`SELECT key FROM bot_router_cursor`, [
-          { key: "step:r3:delegate-only-bots" },
-        ]);
-        // The inbox and routine links are retired: nothing recreates them in the target.
-        assert.lengthOf(
-          yield* sql`
+          const payload = JSON.parse(bot!.payload_json) as Record<string, unknown>;
+          assert.strictEqual(payload.memoryRoot, path.join(target.userdata, "bots", BOT));
+          assert.isUndefined(payload.vaultPath);
+          assert.deepStrictEqual(payload.assignedProjectIds, ["t3-repo"]);
+          assert.strictEqual(payload.defaultRuntimeMode, "full-access");
+          // R3's cursor stays behind; the delegate-only step is done, by the move-in itself.
+          assert.deepStrictEqual(yield* sql`SELECT key FROM bot_router_cursor`, [
+            { key: "step:r3:delegate-only-bots" },
+          ]);
+          // The inbox and routine links are retired: nothing recreates them in the target.
+          assert.lengthOf(
+            yield* sql`
             SELECT 1 FROM sqlite_schema
             WHERE name IN ('bot_inbox_items', 'bot_handoffs', 'bot_schedule_links')
           `,
-          0,
+            0,
+          );
+        }).pipe(
+          Effect.provide(
+            BotDatabase.layer({ filename: path.join(target.userdata, "bots.sqlite") }),
+            {
+              local: true,
+            },
+          ),
         );
-      }).pipe(
-        Effect.provide(BotDatabase.layer({ filename: path.join(target.userdata, "bots.sqlite") }), {
-          local: true,
-        }),
-      );
 
-      const rerun = yield* runCli([...args, "--apply", "--full-access", "@helper"]);
-      assert.deepStrictEqual(rerun.counts.threads, "7 done");
-      assert.deepStrictEqual(rerun.counts.bots, "4 done");
-      assert.deepStrictEqual(rerun.counts.schedules, "3 done");
-      assert.deepStrictEqual(rerun.result?.written, {
-        project: 0,
-        thread: 0,
-        bot: 0,
-        schedule: 0,
-        botRows: 0,
-        memoryFiles: 0,
-        attachments: 0,
-      });
-      assert.deepStrictEqual(
-        yield* Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient;
-          return yield* sql<{ readonly count: number }>`
+        const rerun = yield* runCli([...args, "--apply", "--full-access", "@helper"]);
+        assert.deepStrictEqual(rerun.counts.threads, "7 done");
+        assert.deepStrictEqual(rerun.counts.bots, "4 done");
+        assert.deepStrictEqual(rerun.counts.schedules, "3 done");
+        assert.deepStrictEqual(rerun.result?.written, {
+          project: 0,
+          thread: 0,
+          bot: 0,
+          schedule: 0,
+          botRows: 0,
+          memoryFiles: 0,
+          attachments: 0,
+        });
+        assert.deepStrictEqual(
+          yield* Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            return yield* sql<{ readonly count: number }>`
             SELECT COUNT(*) AS count FROM orchestration_v2_projection_threads
           `;
-        }).pipe(
-          Effect.provide(storeLayer(path.join(target.userdata, "statev2.sqlite")), { local: true }),
-        ),
-        [{ count: 7 }],
-      );
-    }).pipe(Effect.scoped),
-  );
+          }).pipe(
+            Effect.provide(storeLayer(path.join(target.userdata, "statev2.sqlite")), {
+              local: true,
+            }),
+          ),
+          [{ count: 7 }],
+        );
+      }).pipe(Effect.scoped),
+    );
 
-  it.effect("moves in an R3 home whose delegate-only step already ran", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "r3-move-in-after-b-" });
-      const source = yield* makeR3Home(root);
-      const target = yield* makeTargetHome(root);
-      // What the bot step does on a running R3: routines bound, links and inbox retired.
-      yield* Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`
+    it.effect("moves in an R3 home whose delegate-only step already ran", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "r3-move-in-after-b-" });
+        const source = yield* makeR3Home(root);
+        const target = yield* makeTargetHome(root);
+        // What the bot step does on a running R3: routines bound, links and inbox retired.
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`
           UPDATE scheduled_tasks SET thread_id = 'thread-main', thread_mode = 'fresh_session'
           WHERE task_id IN (${`hatch:${BOT}:health`}, ${`bot:${BOT}:digest`})
         `;
-        yield* sql`UPDATE scheduled_tasks SET enabled = 0 WHERE task_id = 'bot:chatless:sweep'`;
-      }).pipe(
-        Effect.provide(storeLayer(path.join(source.userdata, "statev2.sqlite")), { local: true }),
-      );
-      yield* Effect.gen(function* () {
-        const sql = yield* BotDatabase.BotDatabase;
-        yield* sql`DROP TABLE bot_inbox_items`;
-        yield* sql`DROP TABLE bot_schedule_links`;
-        yield* sql`DROP TABLE IF EXISTS bot_handoffs`;
-      }).pipe(
-        Effect.provide(BotDatabase.layer({ filename: path.join(source.userdata, "bots.sqlite") }), {
-          local: true,
-        }),
-      );
+          yield* sql`UPDATE scheduled_tasks SET enabled = 0 WHERE task_id = 'bot:chatless:sweep'`;
+        }).pipe(
+          Effect.provide(storeLayer(path.join(source.userdata, "statev2.sqlite")), { local: true }),
+        );
+        yield* Effect.gen(function* () {
+          const sql = yield* BotDatabase.BotDatabase;
+          yield* sql`DROP TABLE bot_inbox_items`;
+          yield* sql`DROP TABLE bot_schedule_links`;
+          yield* sql`DROP TABLE IF EXISTS bot_handoffs`;
+        }).pipe(
+          Effect.provide(
+            BotDatabase.layer({ filename: path.join(source.userdata, "bots.sqlite") }),
+            {
+              local: true,
+            },
+          ),
+        );
 
-      const applied = yield* runCli([
-        "r3-move-in",
-        "--base-dir",
-        target.home,
-        "--from",
-        source.userdata,
-        "--env-map",
-        `${MAC_OLD}=${MAC_NEW}`,
-        "--apply",
-        "--json",
-      ]);
-      assert.deepStrictEqual(applied.result?.failed, []);
-      assert.deepStrictEqual(applied.counts.retiredInboxItems, 0);
-      assert.deepStrictEqual(applied.routinesTurnedOff, []);
-      const tasks = yield* Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        return yield* sql<{
-          readonly task_id: string;
-          readonly thread_id: string | null;
-          readonly enabled: number;
-        }>`
+        const applied = yield* runCli([
+          "r3-move-in",
+          "--base-dir",
+          target.home,
+          "--from",
+          source.userdata,
+          "--env-map",
+          `${MAC_OLD}=${MAC_NEW}`,
+          "--apply",
+          "--json",
+        ]);
+        assert.deepStrictEqual(applied.result?.failed, []);
+        assert.deepStrictEqual(applied.counts.retiredInboxItems, 0);
+        assert.deepStrictEqual(applied.routinesTurnedOff, []);
+        const tasks = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          return yield* sql<{
+            readonly task_id: string;
+            readonly thread_id: string | null;
+            readonly enabled: number;
+          }>`
           SELECT task_id, thread_id, enabled FROM scheduled_tasks ORDER BY task_id
         `;
-      }).pipe(
-        Effect.provide(storeLayer(path.join(target.userdata, "statev2.sqlite")), { local: true }),
-      );
-      assert.deepStrictEqual(tasks, [
-        { task_id: `bot:${BOT}:digest`, thread_id: "thread-main", enabled: 1 },
-        { task_id: "bot:chatless:sweep", thread_id: null, enabled: 0 },
-        { task_id: `hatch:${BOT}:health`, thread_id: "thread-main", enabled: 1 },
-      ]);
-    }).pipe(Effect.scoped),
-  );
-});
+        }).pipe(
+          Effect.provide(storeLayer(path.join(target.userdata, "statev2.sqlite")), { local: true }),
+        );
+        assert.deepStrictEqual(tasks, [
+          { task_id: `bot:${BOT}:digest`, thread_id: "thread-main", enabled: 1 },
+          { task_id: "bot:chatless:sweep", thread_id: null, enabled: 0 },
+          { task_id: `hatch:${BOT}:health`, thread_id: "thread-main", enabled: 1 },
+        ]);
+      }).pipe(Effect.scoped),
+    );
+  },
+);
