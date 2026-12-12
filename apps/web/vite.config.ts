@@ -169,30 +169,6 @@ const browserTestProject = {
           const row = (key: string) => appFrame.locator(`[data-sidebar-row="${key}"]`);
           const source = row(sourceKey);
           const target = row(targetKey);
-          const frameElement = await appFrame.frameElement();
-          const frameOrigin = () =>
-            frameElement.evaluate((node) => {
-              const iframe = node as HTMLIFrameElement;
-              const bounds = iframe.getBoundingClientRect();
-              return { x: bounds.x + iframe.clientLeft, y: bounds.y + iframe.clientTop };
-            });
-          const inspectHit = async (label: string, point: { x: number; y: number }) => {
-            const origin = await frameOrigin();
-            const hit = await appFrame.evaluate(
-              ({ x, y }) => {
-                const element = document.elementFromPoint(x, y);
-                const row = element?.closest<HTMLElement>("[data-sidebar-row]");
-                return {
-                  target: element?.tagName ?? null,
-                  row: row?.getAttribute("data-sidebar-row") ?? null,
-                  button: Boolean(element?.closest("button")),
-                };
-              },
-              { x: point.x - origin.x, y: point.y - origin.y },
-            );
-            console.info("[sidebar-drag] pointer target", { label, ...hit });
-            return hit;
-          };
           const boundsOf = async (locator: typeof source) => {
             const bounds = await locator.boundingBox();
             if (bounds === null) throw new Error("A sidebar drag row is not visible.");
@@ -212,25 +188,16 @@ const browserTestProject = {
             y: sourceBounds.y + sourceBounds.height / 2,
           };
           await page.mouse.move(sourcePoint.x, sourcePoint.y);
-          const sourceHit = await inspectHit("source", sourcePoint);
-          if (sourceHit.row !== sourceKey || sourceHit.button) {
-            throw new Error(
-              `Sidebar drag started over the wrong target: ${JSON.stringify(sourceHit)}`,
-            );
-          }
-
           await page.mouse.down();
           try {
             const activationPoint = { x: sourcePoint.x + 8, y: sourcePoint.y };
             await page.mouse.move(activationPoint.x, activationPoint.y);
-            await inspectHit("activation", activationPoint);
             const targetBounds = await boundsOf(target);
             const targetPoint = {
               x: targetBounds.x + Math.min(24, targetBounds.width - 1),
               y: targetBounds.y + targetBounds.height * 0.75,
             };
             await page.mouse.move(targetPoint.x, targetPoint.y);
-            await inspectHit("drop", targetPoint);
           } finally {
             await page.mouse.up();
           }

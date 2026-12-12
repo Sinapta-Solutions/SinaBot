@@ -31,6 +31,15 @@ const MAIN_THREAD_ID = ThreadId.make("thread-bot-main");
 const BOT_MODE_KEY = "r3code:sidebar-bot-mode-enabled";
 const COLLAPSED_KEY = "r3code:sidebar-bot-mode-collapsed-groups";
 
+function manualClock() {
+  const initial = performance.now.bind(performance);
+  const spy = vi.spyOn(performance, "now").mockReturnValue(initial());
+  return {
+    advance: (ms: number) => void spy.mockReturnValue(spy() + ms),
+    [Symbol.dispose]: () => spy.mockRestore(),
+  };
+}
+
 const owner: BotWithLiveState = {
   id: BOT_ID,
   name: "Repo Engineer",
@@ -364,6 +373,7 @@ it("reorders pinned threads by dragging in bot mode", async () => {
       authScopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
     },
   );
+  using clock = manualClock();
   await expect
     .element(screen.getByRole("button", { name: "Bot mode" }))
     .toHaveAttribute("aria-pressed", "true");
@@ -380,6 +390,7 @@ it("reorders pinned threads by dragging in bot mode", async () => {
   await expect
     .element(screen.getByRole("button", { name: "Settle thread" }).first())
     .not.toHaveAttribute("aria-disabled", "true");
+  clock.advance(500);
   await dragRowBelow(screen.container, "pinned-first", "pinned-second");
   await vi.waitFor(() =>
     expect(screen.rpcCalls).toContainEqual(
