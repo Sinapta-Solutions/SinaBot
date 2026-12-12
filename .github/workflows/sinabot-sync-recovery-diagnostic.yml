@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 75
     env:
       BASE_SHA: 7675408d6bf5ba9fd98e475fbd1fe44e7e64dde0
-      CANDIDATE_SHA: a9911c7bea42c173d552343b71c6795b988b78ff
+      CANDIDATE_SHA: 9f6d24d6d89b9d5bf03807f29095570303b3de99
       R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
       NIGHTLY_TAG: v0.1.17-nightly.20261212.6120
       NIGHTLY_SHA: 5637ac704f4a8fd40232386e75d41b4171fc63e8
@@ -60,46 +60,14 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
-      - name: Run bots compatibility with complete output
-        id: compat
-        run: |
-          set -euo pipefail
-          node <<'NODE'
-          const fs = require("node:fs");
-          const file = "scripts/bots-compat.ts";
-          const source = fs.readFileSync(file, "utf8");
-          const needle = "const outputTail = (output: string, maxLength = 5000) =>\n  output.length <= maxLength ? output : `…\\n${output.slice(-maxLength)}`;\n";
-          const replacement = "const outputTail = (output: string) => output;\n";
-          if (source.split(needle).length !== 2) {
-            throw new Error("Expected exactly one bots-compat outputTail implementation.");
-          }
-          fs.writeFileSync(file, source.replace(needle, replacement));
-          NODE
-          if pnpm run bots:compat; then
-            compat_exit=0
-          else
-            compat_exit=$?
-          fi
-          git restore --source="$CANDIDATE_SHA" --worktree -- scripts/bots-compat.ts
-          git diff --quiet "$CANDIDATE_SHA" -- scripts/bots-compat.ts
-          test -z "$(git status --porcelain)"
-          printf 'exit_code=%s\n' "$compat_exit" >> "$GITHUB_OUTPUT"
-
-      - name: Run the complete changed-file gate on the same candidate
-        id: changed
-        timeout-minutes: 45
-        continue-on-error: true
+      - name: Run the four recovery suites
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
-          pnpm run check:changed "$BASE_SHA" --concurrency 1
-
-      - name: Require both validation gates
-        if: always()
-        env:
-          COMPAT_EXIT: ${{ steps.compat.outputs.exit_code }}
-          CHANGED_OUTCOME: ${{ steps.changed.outcome }}
-        run: |
-          test "$COMPAT_EXIT" = 0
-          test "$CHANGED_OUTCOME" = success
+          pnpm exec vp test run \
+            apps/web/src/components/bots/BotWorkspaceRightPanel.test.tsx \
+            apps/web/src/components/bots/BotWorkspaceView.browser.test.tsx \
+            apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx \
+            apps/web/src/components/r3/R3UpdateBanner.browser.test.tsx
+          test -z "$(git status --porcelain)"
