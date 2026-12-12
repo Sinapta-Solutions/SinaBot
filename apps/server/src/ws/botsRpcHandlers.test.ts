@@ -31,7 +31,7 @@ import * as BotStore from "../bots/BotStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementServiceTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
 import { makeBotsRpcHandlers } from "./botsRpcHandlers.ts";
 
 const at = "2026-01-01T00:00:00.000Z";
@@ -61,9 +61,8 @@ it.effect("bot WS handlers integrate CRUD, main chats, memory, playbooks, apps a
       process.cwd(),
       path.join(directory, "home"),
     ).pipe(Layer.provideMerge(platform));
-    const serverSettingsLayer = Layer.mock(ServerSettingsService.ServerSettingsService)({
-      getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
-    });
+    const serverSettingsLayer =
+      ServerSettingsService.ServerSettingsService.layerTest(DEFAULT_SERVER_SETTINGS);
     const secretStoreLayer = ServerSecretStore.layer.pipe(Layer.provideMerge(configLayer));
     const connectedAppsLayer = BotConnectedAppsService.layer.pipe(
       Layer.provideMerge(secretStoreLayer),
@@ -80,19 +79,21 @@ it.effect("bot WS handlers integrate CRUD, main chats, memory, playbooks, apps a
     const serviceLayer = BotService.layer.pipe(
       Layer.provideMerge(Layer.mergeAll(storeLayer, memoryLayer, configLayer)),
       Layer.provide(
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadShell: (id) =>
-            Effect.succeed((threads.get(`${id}:shell`) as OrchestrationV2ThreadShell) ?? null),
-          dispatch: (command) =>
-            Effect.sync(() => {
-              if (command.type === "thread.metadata.update") {
-                const key = `${command.threadId}:shell`;
-                const current = threads.get(key) as Record<string, unknown>;
-                threads.set(key, { ...current, title: command.title });
-              }
-              return { sequence: 0, storedEvents: [] };
-            }),
-        }),
+        ThreadManagementServiceTestkit.make({
+          overrides: {
+            getThreadShell: (id) =>
+              Effect.succeed((threads.get(`${id}:shell`) as OrchestrationV2ThreadShell) ?? null),
+            dispatch: (command) =>
+              Effect.sync(() => {
+                if (command.type === "thread.metadata.update") {
+                  const key = `${command.threadId}:shell`;
+                  const current = threads.get(key) as Record<string, unknown>;
+                  threads.set(key, { ...current, title: command.title });
+                }
+                return { sequence: 0, storedEvents: [] };
+              }),
+          },
+        }).layer,
       ),
     );
     const use = Effect.gen(function* () {

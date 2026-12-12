@@ -1,15 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
+import { APP_BASE_NAME } from "~/branding";
 import { render } from "../../test/render";
 import { NotificationSettings } from "../components/settings/NotificationSettings";
 import { SettingsScopeProvider } from "../components/settings/SettingsScopeContext";
-
-vi.mock(import("~/branding"), async (original) => ({
-  ...(await original()),
-  APP_BASE_NAME: "SinaBot",
-}));
 
 it("names the running app, not T3 Code, in copy that means this app", async () => {
   const registry = AtomRegistry.make();
@@ -22,6 +18,6 @@ it("names the running app, not T3 Code, in copy that means this app", async () =
     </RegistryContext.Provider>,
   );
   await expect
-    .element(screen.getByText(/Applies to this device while SinaBot is open\./))
+    .element(screen.getByText(`Applies to this device while ${APP_BASE_NAME} is open.`))
     .toBeInTheDocument();
 });

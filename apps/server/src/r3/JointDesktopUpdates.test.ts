@@ -68,7 +68,7 @@ const makeHarness = (both: boolean, configured = true) => {
   let busy = false;
   const dependencies = Layer.mergeAll(
     NodeCrypto.layer,
-    Layer.mock(BotStore.BotStore)({
+    Layer.succeed(BotStore.BotStore, {
       getBot: (id) =>
         Effect.succeed(
           id === actor.botId
@@ -93,8 +93,8 @@ const makeHarness = (both: boolean, configured = true) => {
               }
             : null,
         ),
-    }),
-    Layer.mock(DesktopAppUpdate.DesktopAppUpdate)({ available: true }),
+    } as never),
+    Layer.succeed(DesktopAppUpdate.DesktopAppUpdate, { available: true } as never),
     DesktopReceiver.layerTest({
       desktopUpdates: Effect.sync(() => ({
         latest: Option.some({
@@ -105,14 +105,14 @@ const makeHarness = (both: boolean, configured = true) => {
         changes: Stream.never,
       })),
     }),
-    Layer.mock(ServerEnvironment.ServerEnvironment)({
+    Layer.succeed(ServerEnvironment.ServerEnvironment, {
       getEnvironmentId: Effect.succeed(windows),
       getDescriptor: Effect.succeed({
         ...descriptorOf(windows, "Mk5"),
         platform: { os: "windows", arch: "x64" },
       }),
-    }),
-    Layer.mock(ProjectionStore.ProjectionStoreV2)({
+    } as never),
+    Layer.succeed(ProjectionStore.ProjectionStoreV2, {
       getThreadShell: () => Effect.succeed(null),
       getShellSnapshot: () =>
         Effect.sync(() => ({
@@ -121,8 +121,8 @@ const makeHarness = (both: boolean, configured = true) => {
           threads: busy ? [liveThreadShell(ThreadId.make("actual-local-run"))] : [],
           archivedThreads: [],
         })),
-    }),
-    Layer.mock(SelfUpdate.ServerSelfUpdate)({
+    } as never),
+    Layer.succeed(SelfUpdate.ServerSelfUpdate, {
       update: (input) =>
         Effect.sync(() => {
           expect(input).toEqual({ targetVersion, requireExactDesktopVersion: true });
@@ -138,8 +138,8 @@ const makeHarness = (both: boolean, configured = true) => {
           calls.push("windows");
           if (advancesLocal) local = targetVersion;
         }).pipe(Effect.andThen(Effect.never)),
-    }),
-    Layer.mock(PeerMcpClient.PeerMcpClient)({
+    } as never),
+    Layer.succeed(PeerMcpClient.PeerMcpClient, {
       call: ({ arguments: args, success }) =>
         Effect.gen(function* () {
           const input = yield* decodePeerInput(args.request);
@@ -163,7 +163,7 @@ const makeHarness = (both: boolean, configured = true) => {
                 : { environmentId: linux, os: "linux", currentVersion: remote, targetVersion },
           });
         }).pipe(Effect.catchTags({ SchemaError: (cause) => Effect.die(cause) })),
-    }),
+    } as never),
     ManagedPolicy.layerTest(),
     Layer.succeed(HostProcess.Platform, "win32"),
     FileSystem.layerNoop({

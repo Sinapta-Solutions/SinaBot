@@ -13,13 +13,35 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   changedInputCategories,
   compactStepOutput,
+  partitionVitestTests,
   runSteps,
+  splitTests,
   type InputCategoryDigests,
   type Step,
 } from "./check-changed.ts";
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 
 describe("check:changed", () => {
+  it("assigns every selected Vitest file to exactly one serial shard", () => {
+    const selected = [
+      "apps/server/a.test.ts",
+      "apps/server/a.test.ts",
+      "apps/web/b.test.tsx",
+      "packages/c.test.ts",
+      ".github\\scripts\\changes.test.cjs",
+    ];
+    const split = splitTests(selected);
+    const shards = partitionVitestTests(split.vitestTests);
+    const assigned = shards.flat();
+
+    assert.isTrue(shards.length > 0);
+    assert.isTrue(shards.length <= split.vitestTests.length);
+    assert.deepStrictEqual(split.nodeTests, [".github/scripts/changes.test.cjs"]);
+    assert.deepStrictEqual(assigned.toSorted(), split.vitestTests.toSorted());
+    assert.strictEqual(new Set(assigned).size, split.vitestTests.length);
+    assert.deepStrictEqual(partitionVitestTests([]), []);
+  });
+
   it.effect(
     "keeps weighted steps within the budget, in order, and serial steps one at a time",
     () =>

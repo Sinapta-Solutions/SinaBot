@@ -1,28 +1,11 @@
 import appCss from "../../index.css?inline";
-import { EnvironmentId, type R3MoveInView } from "@t3tools/contracts";
+import type { R3MoveInView } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 
-const { acknowledged } = vi.hoisted(() => ({ acknowledged: vi.fn<(input: unknown) => void>() }));
-// Stubs only the transport; the dialog's own command handling runs.
-vi.mock(import("~/r3/moveIn"), async (original) => {
-  const actual = await original();
-  const Effects = await import("effect/Effect");
-  return {
-    ...actual,
-    r3MoveInAcknowledge: {
-      label: "environment-data:r3:move-in-acknowledge",
-      run: (_registry: unknown, value: { readonly input: unknown }) =>
-        Effects.sync(() => acknowledged(value.input)),
-    } as never,
-  };
-});
-
 import { R3MoveInDialog } from "./R3MoveInNotice";
-
-const environmentId = EnvironmentId.make("environment:rog");
 
 /** The app's CSS layers dialogs above Base UI's backdrop; without it the backdrop takes the clicks. */
 function appStyles(): Disposable {
@@ -72,15 +55,15 @@ const view = (patch: Partial<R3MoveInView["record"]> = {}): R3MoveInView => ({
 });
 
 it("tells an R3-only machine everything moved, and stops T3 Code opening by itself by default", async () => {
-  acknowledged.mockClear();
+  const acknowledged = vi.fn(() => Promise.resolve({ _tag: "Success", value: undefined }));
   const onClose = vi.fn();
   using _styles = appStyles();
   await using _screen = await render(
     <R3MoveInDialog
-      environmentId={environmentId}
       machine={null}
       view={view()}
       reviewing={false}
+      onAcknowledge={acknowledged}
       onClose={onClose}
     />,
   );
@@ -101,12 +84,11 @@ it("tells an R3-only machine everything moved, and stops T3 Code opening by itse
 });
 
 it("tells a machine that had T3 Code what it kept, and leaves T3's startup alone when asked", async () => {
-  acknowledged.mockClear();
+  const acknowledged = vi.fn(() => Promise.resolve({ _tag: "Success", value: undefined }));
   const onClose = vi.fn();
   using _styles = appStyles();
   await using _screen = await render(
     <R3MoveInDialog
-      environmentId={environmentId}
       machine="rog-workstation"
       view={{
         ...view({
@@ -135,6 +117,7 @@ it("tells a machine that had T3 Code what it kept, and leaves T3's startup alone
         },
       }}
       reviewing={false}
+      onAcknowledge={acknowledged}
       onClose={onClose}
     />,
   );
@@ -151,15 +134,15 @@ it("tells a machine that had T3 Code what it kept, and leaves T3's startup alone
 });
 
 it("reopens from Settings without acknowledging again or offering the switch", async () => {
-  acknowledged.mockClear();
+  const acknowledged = vi.fn(() => Promise.resolve({ _tag: "Success", value: undefined }));
   const onClose = vi.fn();
   using _styles = appStyles();
   await using _screen = await render(
     <R3MoveInDialog
-      environmentId={environmentId}
       machine={null}
       view={view({ acknowledgedAt: "2026-12-03T10:01:00.000Z" })}
       reviewing
+      onAcknowledge={acknowledged}
       onClose={onClose}
     />,
   );

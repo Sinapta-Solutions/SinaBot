@@ -54,7 +54,7 @@ const bot: BotRecord = {
 it.effect(
   "projects only referenced bots and threads, bounding and escaping recent excerpts",
   () => {
-    const projectionLayer = Layer.mock(ProjectionStore.ProjectionStoreV2)({
+    const projectionLayer = Layer.succeed(ProjectionStore.ProjectionStoreV2, {
       getThreadShell: () =>
         Effect.succeed({
           projectId,
@@ -90,17 +90,17 @@ it.effect(
             ],
           ]),
         ),
-    });
+    } as never);
     const dependencies = Layer.mergeAll(
       projectionLayer,
-      Layer.mock(BotService.BotService)({
+      Layer.succeed(BotService.BotService, {
         list: () => Effect.succeed([bot]),
         threadOwner: (id) =>
           Effect.succeed(id === threadId ? { ...bot, id: BotId.make("source-bot") } : null),
-      }),
-      Layer.mock(ProjectStore.ProjectStoreV2)({
+      } as never),
+      Layer.succeed(ProjectStore.ProjectStoreV2, {
         getShell: () => Effect.succeedSome({ title: "R3 Code" } as never),
-      }),
+      } as never),
       Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
         getEnvironmentId: Effect.succeed(environmentId),
       }),

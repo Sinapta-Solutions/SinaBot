@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Playwright callbacks run outside the Effect runtime.
+// oxlint-disable effecttsgo/global-date -- Playwright callbacks run outside the Effect runtime.
 import type {
   PreviewAutomationConsoleEntry,
   PreviewAutomationConsoleLogsInput,

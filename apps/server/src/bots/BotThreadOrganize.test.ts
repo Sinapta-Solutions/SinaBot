@@ -5,12 +5,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { McpSchema, McpServer } from "effect/ai";
 
-import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementServiceTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ScheduledTaskServiceTestkit from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -66,6 +66,17 @@ const organizeAsBot = (modes: { readonly bot: RuntimeMode; readonly managed: Run
         }
       : {}),
   });
+  const threads = ThreadManagementServiceTestkit.make({
+    overrides: {
+      getThreadShell: (id) => Effect.succeed(shellOf(id)),
+      getProjectThreadRecords: ({ threadId }) =>
+        Effect.succeed(McpToolAccessTestkit.idleThreadProjection(shellOf(threadId))),
+      settleThread: (command) => {
+        settled.push(command);
+        return Effect.succeed({ sequence: 1 });
+      },
+    },
+  });
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const result = yield* server
@@ -81,27 +92,19 @@ const organizeAsBot = (modes: { readonly bot: RuntimeMode; readonly managed: Run
   }).pipe(
     Effect.provide(
       McpHttpServer.layerThreadToolkit.pipe(
-        Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
-        Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
-        Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-        Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
-        Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+        Layer.provide(Layer.succeed(ThreadSearch.ThreadSearch, {} as never)),
+        Layer.provide(ScheduledTaskServiceTestkit.make().layer),
+        Layer.provide(Layer.succeed(PeerForwarding.PeerForwarding, {} as never)),
+        Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, {} as never)),
+        Layer.provide(Layer.succeed(PeerLinks.PeerLinks, {} as never)),
         Layer.provide(
-          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+          Layer.succeed(ProviderRegistry.ProviderRegistry, {
+            getProviders: Effect.succeed([]),
+          } as never),
         ),
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
-        Layer.provide(
-          Layer.mock(ThreadManagement.ThreadManagementService)({
-            getThreadShell: (id) => Effect.succeed(shellOf(id)),
-            getProjectThreadRecords: ({ threadId }) =>
-              Effect.succeed(McpToolAccessTestkit.idleThreadProjection(shellOf(threadId))),
-            settleThread: (command) => {
-              settled.push(command);
-              return Effect.succeed({ sequence: 1 } as never);
-            },
-          }),
-        ),
+        Layer.provide(threads.layer),
       ),
     ),
   );

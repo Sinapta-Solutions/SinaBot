@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, R3MoveInView } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -31,7 +34,7 @@ export function R3MoveInSettingsRows() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const identities = useEnvironmentIdentities();
   return environmentIds.map((environmentId) => (
-    <R3MoveInSettingsRow
+    <R3MoveInSettingsRowForEnvironment
       key={environmentId}
       environmentId={environmentId}
       machine={
@@ -43,21 +46,48 @@ export function R3MoveInSettingsRows() {
   ));
 }
 
-function R3MoveInSettingsRow({
+function R3MoveInSettingsRowForEnvironment({
   environmentId,
   machine,
 }: {
   readonly environmentId: EnvironmentId;
   readonly machine: string | null;
 }) {
-  const gt = useGT();
   const result = useAtomValue(r3MoveInViewAtom({ environmentId, input: {} }));
   const canSwitch = useAtomValue(r3T3AutostartSet.permissionAtom(environmentId));
   const setAutostart = useAtomCommand(r3T3AutostartSet, { reportFailure: false });
+  if (result._tag !== "Success" || result.value === null) return null;
+  return (
+    <R3MoveInSettingsRow
+      machine={machine}
+      view={result.value}
+      canSwitch={canSwitch}
+      onSetAutostart={async (enabled) => {
+        const outcome = await setAutostart({ environmentId, input: { enabled } });
+        refreshR3MoveIn(environmentId);
+        return outcome;
+      }}
+      onReview={() => appAtomRegistry.set(r3MoveInReviewAtom, environmentId)}
+    />
+  );
+}
+
+export function R3MoveInSettingsRow({
+  machine,
+  view,
+  canSwitch,
+  onSetAutostart,
+  onReview,
+}: {
+  readonly machine: string | null;
+  readonly view: R3MoveInView;
+  readonly canSwitch: boolean;
+  readonly onSetAutostart: (enabled: boolean) => Promise<AtomCommandResult<unknown, unknown>>;
+  readonly onReview: () => void;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (result._tag !== "Success" || result.value === null) return null;
-  const view = result.value;
+  const gt = useGT();
   const switchable = switchableT3Autostart(view);
   // The OS's own state: an entry turned off by hand or by a script reads as off too.
   const t3StartsAtLogin = switchable.some((entry) => entry.state === "on");
@@ -67,7 +97,7 @@ function R3MoveInSettingsRow({
   const toggle = async (enabled: boolean) => {
     setPending(true);
     setError(null);
-    const outcome = await setAutostart({ environmentId, input: { enabled } });
+    const outcome = await onSetAutostart(enabled);
     setPending(false);
     if (outcome._tag === "Failure") {
       setError(
@@ -75,7 +105,6 @@ function R3MoveInSettingsRow({
           gt`T3 Code's startup could not be changed.`,
       );
     }
-    refreshR3MoveIn(environmentId);
   };
 
   return (
@@ -92,11 +121,7 @@ function R3MoveInSettingsRow({
               : gt`SinaBot is moving its old data in.`
         }
         control={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => appAtomRegistry.set(r3MoveInReviewAtom, environmentId)}
-          >
+          <Button size="sm" variant="outline" onClick={onReview}>
             <T>Details</T>
           </Button>
         }

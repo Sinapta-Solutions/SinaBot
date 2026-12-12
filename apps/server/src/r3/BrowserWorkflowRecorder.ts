@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - Playwright callbacks run outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import effecttsgo/global-date -- Playwright callbacks run outside the Effect runtime.
 import type { PreviewAutomationWorkflowStep } from "@t3tools/contracts";
 import { constVoid } from "effect/Function";
 import * as NodeCrypto from "node:crypto";

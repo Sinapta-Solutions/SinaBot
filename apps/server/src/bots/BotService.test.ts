@@ -8,8 +8,6 @@ import {
   ProviderInstanceId,
   type RuntimeMode,
   ScheduledTaskId,
-  ScheduledTaskError,
-  type ScheduledTaskUpsertInput,
   ThreadId,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -39,7 +37,7 @@ import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
-import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementServiceTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as PreviewManager from "../preview/Manager.ts";
@@ -52,6 +50,7 @@ import * as ModelManifest from "../provider/ModelManifest.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ScheduledTaskServiceTestkit from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
@@ -250,6 +249,15 @@ const factoryCaller: BotFactoryCaller = {
   runtimeMode: "approval-required",
 };
 
+const unusedProductionDependency = (name: string) =>
+  new Proxy(
+    {},
+    {
+      get: (_target, property) => () =>
+        Effect.die(new Error(`Unexpected ${name}.${String(property)} call in bot deletion`)),
+    },
+  ) as never;
+
 const withService = <A, E, R>(
   use: Effect.Effect<
     A,
@@ -328,86 +336,25 @@ it.effect("creates bots with normalized unique handles and synced identity memor
 
 /** Thread management over a map of shells, recording the commands bots dispatch. */
 const fakeThreads = (titles: Record<string, string>) => {
-  const shells = new Map(
-    Object.entries(titles).map(([id, title]) => [
-      threadId(id),
-      {
-        id: threadId(id),
-        title,
-        pinnedAt: null as string | null,
-        runtimeMode: "auto" as RuntimeMode,
-        deletedAt: null,
-        archivedAt: null,
-        activeRunId: null as string | null,
-      },
-    ]),
-  );
-  type Command = {
-    readonly type: string;
-    readonly threadId: ThreadId;
-    title?: string;
-    runtimeMode?: RuntimeMode;
-  };
-  const commands: Array<Command> = [];
-  const layer = Layer.mock(ThreadManagement.ThreadManagementService)({
-    getThreadShell: (id) => Effect.succeed((shells.get(id) ?? null) as never),
-    dispatch: ((command: Command) => {
-      commands.push(command);
-      const shell = shells.get(command.threadId);
-      if (shell !== undefined && command.runtimeMode !== undefined) {
-        shell.runtimeMode = command.runtimeMode;
-      }
-      if (shell !== undefined && command.type === "thread.pin") shell.pinnedAt = at;
-      if (shell !== undefined && command.type === "thread.unpin") shell.pinnedAt = null;
-      if (shell !== undefined && command.title !== undefined) shell.title = command.title;
-      return Effect.succeed({ sequence: commands.length } as never);
-    }) as never,
-  });
-  return { shells, commands, layer };
+  const shells = Object.entries(titles).map(([id, title]) => ({
+    id: threadId(id),
+    title,
+    pinnedAt: null,
+    runtimeMode: "auto" as RuntimeMode,
+    deletedAt: null,
+    archivedAt: null,
+    activeRunId: null,
+  }));
+  return ThreadManagementServiceTestkit.make({ shells, at });
 };
 
-/** Routines as the bot service sees them: each posts into a thread, on or paused. */
 const fakeTasks = (
   tasks: ReadonlyArray<{
     readonly id: string;
     readonly threadId: string;
     readonly schedule?: { readonly type: "once"; readonly runAt: string };
   }>,
-) => {
-  const enabled = new Map(tasks.map(({ id }) => [id, true]));
-  // Routines the scheduler refuses to turn on, as it does a policy-blocked webhook.
-  const refused = new Set<string>();
-  const modes = new Map<string, RuntimeMode>(tasks.map(({ id }) => [id, "auto"]));
-  const upserts: Array<ScheduledTaskUpsertInput> = [];
-  const layer = Layer.mock(ScheduledTaskService.ScheduledTaskService)({
-    list: () =>
-      Effect.sync(() => ({
-        tasks: tasks.map((task) => ({
-          schedule: { type: "daily", time: "09:00" },
-          ...task,
-          enabled: enabled.get(task.id)!,
-          runtimeMode: modes.get(task.id)!,
-          createdBy: "agent",
-          creationSource: "mcp",
-        })),
-      })) as never,
-    setEnabled: (input) =>
-      input.enabled && refused.has(input.id)
-        ? Effect.fail(new ScheduledTaskError({ message: "Blocked by policy." }))
-        : Effect.sync(() => {
-            enabled.set(input.id, input.enabled);
-            return {} as never;
-          }),
-    upsert: (input) =>
-      Effect.sync(() => {
-        upserts.push(input);
-        enabled.set(input.id!, input.enabled);
-        modes.set(input.id!, input.runtimeMode);
-        return {} as never;
-      }),
-  });
-  return { enabled, modes, upserts, refused, layer };
-};
+) => ScheduledTaskServiceTestkit.make({ tasks });
 
 it.effect("pins a bot's main chat when it is set, and never re-pins one the user unpinned", () => {
   const threads = fakeThreads({ main: "Pinner" });
@@ -420,7 +367,7 @@ it.effect("pins a bot's main chat when it is set, and never re-pins one the user
         threads.commands.map(({ type }) => type),
         ["thread.pin"],
       );
-      threads.shells.get(threadId("main"))!.pinnedAt = null;
+      threads.updateShell(threadId("main"), { pinnedAt: null });
       yield* service.update({ id: bot.id, title: "Still a bot" });
       yield* service.setMainThreadId({ id: bot.id, threadId: threadId("main") });
       assert.equal(threads.commands.length, 1);
@@ -454,7 +401,7 @@ it.effect("pins and retitles existing bots' main chats once", () => {
       );
       assert.equal(threads.shells.get(threadId("legacy"))?.title, "Scout");
 
-      threads.shells.get(threadId("legacy"))!.pinnedAt = null;
+      threads.updateShell(threadId("legacy"), { pinnedAt: null });
       yield* service.pinMainThreadsOnce;
       assert.equal(threads.commands.length, 2);
     }),
@@ -498,22 +445,7 @@ it.effect("moves R3's bot-tagged work, routines and main chat modes over once", 
         shell("already-settled", { settledOverride: "settled" }),
       ].map((entry) => [entry.id as string, entry]),
     );
-    const settled: Array<string> = [];
-    const modes: Array<readonly [string, string]> = [];
-    const threadsLayer = Layer.mock(ThreadManagement.ThreadManagementService)({
-      getThreadShell: (id) => Effect.succeed((shells.get(id) ?? null) as never),
-      dispatch: ((command: { type: string; threadId: string; runtimeMode?: string }) => {
-        if (command.type === "thread.runtime-mode.set") {
-          modes.push([command.threadId, command.runtimeMode!]);
-        }
-        return Effect.succeed({ sequence: 0 });
-      }) as never,
-      settleThread: (input) =>
-        Effect.sync(() => {
-          settled.push(input.threadId);
-          return { sequence: settled.length };
-        }),
-    });
+    const threads = ThreadManagementServiceTestkit.make({ shells: [...shells.values()] });
     const routine = {
       id: ScheduledTaskId.make("task:linked"),
       title: "Daily check",
@@ -528,21 +460,7 @@ it.effect("moves R3's bot-tagged work, routines and main chat modes over once", 
       interactionMode: "default",
     };
     const orphan = { ...routine, id: ScheduledTaskId.make("task:orphan"), title: "Lost check" };
-    const upserts: Array<Record<string, unknown>> = [];
-    const disabled: Array<string> = [];
-    const tasksLayer = Layer.mock(ScheduledTaskService.ScheduledTaskService)({
-      list: () => Effect.succeed({ tasks: [routine, orphan] } as never),
-      setEnabled: (input) =>
-        Effect.sync(() => {
-          disabled.push(input.id);
-          return {} as never;
-        }),
-      upsert: (input) =>
-        Effect.sync(() => {
-          upserts.push(input as never);
-          return {} as never;
-        }),
-    });
+    const tasks = ScheduledTaskServiceTestkit.make({ tasks: [routine, orphan] });
     const stateLayer = NodeSqliteClient.layer({ filename: ":memory:" });
 
     yield* Effect.gen(function* () {
@@ -575,30 +493,46 @@ it.effect("moves R3's bot-tagged work, routines and main chat modes over once", 
 
       yield* service.moveToDelegateOnlyOnce;
       // The routine now posts a fresh session into the bot's main chat.
-      assert.deepInclude(upserts[0], {
+      assert.deepInclude(tasks.upserts[0], {
         id: routine.id,
         requireExisting: true,
         threadId: threadId("main"),
         threadMode: "fresh_session",
         runtimeMode: "approval-required",
       });
-      assert.equal(upserts.length, 1);
+      assert.equal(tasks.upserts.length, 1);
       // A routine whose bot has no main chat is turned off rather than left unowned.
-      assert.deepEqual(disabled, [orphan.id]);
+      assert.deepEqual(
+        tasks.enabledChanges.map(({ id }) => id),
+        [orphan.id],
+      );
       // Finished work is settled; the main chat and live work stay as they are.
-      assert.deepEqual(settled, [threadId("finished")]);
+      assert.deepEqual(
+        threads.settled.map(({ threadId }) => threadId),
+        [threadId("finished")],
+      );
       // The main chat R3 left in full-access takes its bot's mode; the user's own choice stays.
-      assert.deepEqual(modes, [[threadId("main"), "auto"]]);
+      assert.deepEqual(
+        threads.commands.flatMap((command) =>
+          command.type === "thread.runtime-mode.set"
+            ? [[command.threadId, command.runtimeMode]]
+            : [],
+        ),
+        [[threadId("main"), "auto"]],
+      );
       const left = yield* botsSql<{ readonly name: string }>`
         SELECT name FROM sqlite_schema WHERE name IN ('bot_schedule_links', 'bot_inbox_items')
       `;
       assert.deepEqual(left, []);
 
       yield* service.moveToDelegateOnlyOnce;
-      assert.equal(upserts.length, 1);
-      assert.equal(disabled.length, 1);
-      assert.equal(settled.length, 1);
-      assert.equal(modes.length, 1);
+      assert.equal(tasks.upserts.length, 1);
+      assert.equal(tasks.enabledChanges.length, 1);
+      assert.equal(threads.settled.length, 1);
+      assert.equal(
+        threads.commands.filter((command) => command.type === "thread.runtime-mode.set").length,
+        1,
+      );
     }).pipe(
       Effect.provide(
         BotService.layer.pipe(
@@ -610,7 +544,7 @@ it.effect("moves R3's bot-tagged work, routines and main chat modes over once", 
               stateLayer,
             ),
           ),
-          Layer.provide(Layer.mergeAll(threadsLayer, tasksLayer)),
+          Layer.provide(Layer.mergeAll(threads.layer, tasks.layer)),
         ),
       ),
     );
@@ -1581,33 +1515,85 @@ it.effect(
             ServerSecretStore.layer,
             FetchHttpClient.layer,
             // Unused by bot deletion; only satisfy layerProduction's type requirements.
-            Layer.mock(AnalyticsService.AnalyticsService)({}),
-            Layer.mock(CheckpointStore.CheckpointStore)({}),
-            Layer.mock(CloudManagedEndpointRuntime.CloudManagedEndpointRuntime)({}),
-            Layer.mock(DeviceService.DeviceService)({}),
-            Layer.mock(DocumentText.DocumentText)({}),
-            Layer.mock(GitVcsDriver.GitVcsDriver)({}),
-            Layer.mock(GitWorkflowService.GitWorkflowService)({}),
-            Layer.mock(PreviewManager.PreviewManager)({}),
-            Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
-            Layer.mock(ProjectEnrichmentService.ProjectEnrichmentService)({}),
-            Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
-            Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-            Layer.mock(SecretResolver.SecretResolver)({}),
-            Layer.mock(ServerEnvironment.ServerEnvironment)({}),
-            Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-              resolveLink: () => Effect.die("unused"),
-            }),
-            Layer.mock(TaskFolders.TaskFolders)({}),
-            Layer.mock(TerminalManager.TerminalManager)({}),
-            Layer.mock(TextGeneration.TextGeneration)({}),
-            Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
+            Layer.succeed(
+              AnalyticsService.AnalyticsService,
+              unusedProductionDependency("analytics"),
+            ),
+            Layer.succeed(
+              CheckpointStore.CheckpointStore,
+              unusedProductionDependency("checkpoint store"),
+            ),
+            Layer.succeed(
+              CloudManagedEndpointRuntime.CloudManagedEndpointRuntime,
+              unusedProductionDependency("cloud endpoint runtime"),
+            ),
+            Layer.succeed(
+              DeviceService.DeviceService,
+              unusedProductionDependency("device service"),
+            ),
+            Layer.succeed(DocumentText.DocumentText, unusedProductionDependency("document text")),
+            Layer.succeed(GitVcsDriver.GitVcsDriver, unusedProductionDependency("git vcs driver")),
+            Layer.succeed(
+              GitWorkflowService.GitWorkflowService,
+              unusedProductionDependency("git workflow"),
+            ),
+            Layer.succeed(
+              PreviewManager.PreviewManager,
+              unusedProductionDependency("preview manager"),
+            ),
+            Layer.succeed(
+              ProjectCloneTracker.ProjectCloneTracker,
+              unusedProductionDependency("project clone tracker"),
+            ),
+            Layer.succeed(
+              ProjectEnrichmentService.ProjectEnrichmentService,
+              unusedProductionDependency("project enrichment"),
+            ),
+            Layer.succeed(
+              ProjectSetupScriptRunner.ProjectSetupScriptRunner,
+              unusedProductionDependency("project setup"),
+            ),
+            Layer.succeed(
+              ProviderInstanceRegistry.ProviderInstanceRegistry,
+              unusedProductionDependency("provider instance registry"),
+            ),
+            Layer.succeed(
+              ProviderRegistry.ProviderRegistry,
+              unusedProductionDependency("provider registry"),
+            ),
+            Layer.succeed(
+              SecretResolver.SecretResolver,
+              unusedProductionDependency("secret resolver"),
+            ),
+            Layer.succeed(
+              ServerEnvironment.ServerEnvironment,
+              unusedProductionDependency("server environment"),
+            ),
+            Layer.succeed(
+              SourceControlProviderRegistry.SourceControlProviderRegistry,
+              unusedProductionDependency("source control provider registry"),
+            ),
+            Layer.succeed(TaskFolders.TaskFolders, unusedProductionDependency("task folders")),
+            Layer.succeed(
+              TerminalManager.TerminalManager,
+              unusedProductionDependency("terminal manager"),
+            ),
+            Layer.succeed(
+              TextGeneration.TextGeneration,
+              unusedProductionDependency("text generation"),
+            ),
+            Layer.succeed(VcsStatusBroadcaster.VcsStatusBroadcaster, {
               streamBranchChanges: Stream.empty,
-            }),
+            } as never),
             Layer.succeed(WorkflowForge.WorkflowForge, WorkflowForge.unavailable),
-            Layer.mock(WorkspacePaths.WorkspacePaths)({}),
-            Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),
+            Layer.succeed(
+              WorkspacePaths.WorkspacePaths,
+              unusedProductionDependency("workspace paths"),
+            ),
+            Layer.succeed(
+              WorktreeSetupTracker.WorktreeSetupTracker,
+              unusedProductionDependency("worktree setup tracker"),
+            ),
           ),
         ),
         Layer.provide(SqlitePersistence.layerMemory),

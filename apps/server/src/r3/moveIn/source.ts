@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - SQLite's online backup and plain read-only reads are only in node:sqlite.
+// oxlint-disable effecttsgo/node-builtin-import -- SQLite's online backup and plain read-only reads are only in node:sqlite.
 import * as NodeSqlite from "node:sqlite";
 
 import { BotRecord, type OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";

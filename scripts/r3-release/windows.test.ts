@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Derives electron-builder's NSIS GUIDs the way it does.
+// oxlint-disable effecttsgo/node-builtin-import -- Derives electron-builder's NSIS GUIDs the way it does.
 import * as NodeCrypto from "node:crypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";

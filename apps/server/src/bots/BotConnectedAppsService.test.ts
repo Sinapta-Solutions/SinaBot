@@ -44,11 +44,7 @@ const clearConnectorEnvironment = () => {
 const layerForSettings = (settings: ServerSettings) =>
   BotConnectedAppsService.layer.pipe(
     Layer.provideMerge(ServerSecretStore.layer),
-    Layer.provide(
-      Layer.mock(ServerSettingsService.ServerSettingsService)({
-        getSettings: Effect.succeed(settings),
-      }),
-    ),
+    Layer.provide(ServerSettingsService.ServerSettingsService.layerTest(settings)),
     Layer.provideMerge(
       Layer.fresh(
         ServerConfig.layerTest(process.cwd(), {

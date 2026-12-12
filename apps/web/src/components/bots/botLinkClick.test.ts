@@ -1,6 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
-
-vi.mock("~/env", () => ({ isElectron: false }));
+import { describe, expect, it } from "vite-plus/test";
 
 import { opensBotLinkInPlace } from "./botLinkClick";
 

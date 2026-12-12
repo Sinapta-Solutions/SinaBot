@@ -1,4 +1,4 @@
-import * as Electron from "electron";
+import type * as Electron from "electron";
 
 type Concealable = Pick<
   Electron.BrowserWindow,
@@ -25,7 +25,7 @@ export function concealWindow(window: Concealable) {
 export function concealSmokeLaunch(
   app: Pick<Electron.App, "on" | "whenReady" | "dock" | "focus"> & {
     readonly setActivationPolicy?: (policy: "regular" | "accessory" | "prohibited") => void;
-  } = Electron.app,
+  },
 ) {
   // Revealing a window calls `app.focus({ steal: true })` on macOS, which would take focus.
   app.focus = () => {};
@@ -41,9 +41,7 @@ export function concealSmokeLaunch(
  * The updater relaunches R3 behind the user's current app after an install. Windows show
  * without activating it, and normal focus handling returns once the user activates R3.
  */
-export function launchInBackground(
-  app: Pick<Electron.App, "on" | "once" | "focus"> = Electron.app,
-) {
+export function launchInBackground(app: Pick<Electron.App, "on" | "once" | "focus">) {
   const focus = app.focus;
   let background = true;
   app.focus = () => {};

@@ -53,6 +53,19 @@ async function runDevElectronStartup({
   );
 }
 
+async function startupCleanupPattern(desktopDir) {
+  let pattern;
+  await runDevElectronStartup({
+    desktopDir,
+    spawnSync: (command, args) => {
+      if (command === "pkill" && args.includes("-f")) pattern = args.at(-1);
+    },
+  });
+  assert.isString(pattern);
+  assert.equal(pattern, devAppPattern(desktopDir));
+  return pattern;
+}
+
 function makeFakeClock() {
   let now = 0;
   let timers = [];
@@ -98,7 +111,7 @@ it
     "/tmp/t3-feature.one/apps/desktop",
     "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
   ])("dev cleanup matches only the literal root argument: %s", async (desktopDir) => {
-  const pattern = devAppPattern(desktopDir);
+  const pattern = await startupCleanupPattern(desktopDir);
   const flag = `--t3code-dev-root=${desktopDir}`;
   const argvCases = [
     [flag],

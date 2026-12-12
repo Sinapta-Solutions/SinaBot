@@ -5,18 +5,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { render, stubGlobal } from "../../../test/render";
 import { SidebarProvider } from "../ui/sidebar";
-import { R3UpdateBanner } from "./R3UpdateBanner";
-
-vi.mock("../../branding", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../branding")>()),
-  IS_R3_CODE: true,
-}));
-vi.mock("../../environments/primary/desktopAuth", () => ({
-  readDesktopPrimaryBearerToken: () => Promise.resolve("test-bearer"),
-}));
-vi.mock("../../environments/primary/target", () => ({
-  resolvePrimaryEnvironmentHttpUrl: (path: string) => new URL(path, window.location.origin).href,
-}));
 
 const release = {
   tag: "v0.1.15",
@@ -32,12 +20,35 @@ const fakeUpdater = (view: typeof R3UpdateView.Type) =>
     ),
   );
 
-const renderBanner = () =>
-  render(
-    <SidebarProvider>
-      <R3UpdateBanner />
-    </SidebarProvider>,
-  );
+async function renderBanner() {
+  const stack = new AsyncDisposableStack();
+  try {
+    stack.use(
+      stubGlobal("desktopBridge", {
+        getAppBranding: () => ({ baseName: "SinaBot" }),
+        getLocalEnvironmentBearerToken: async () => "test-bearer",
+        getLocalEnvironmentBootstraps: () => [],
+      }),
+    );
+    vi.resetModules();
+    const [{ R3UpdateBanner }, { __resetDesktopPrimaryAuthForTests }] = await Promise.all([
+      import("./R3UpdateBanner"),
+      import("../../environments/primary/desktopAuth"),
+    ]);
+    __resetDesktopPrimaryAuthForTests();
+    stack.use(
+      await render(
+        <SidebarProvider>
+          <R3UpdateBanner />
+        </SidebarProvider>,
+      ),
+    );
+    return stack.move();
+  } catch (error) {
+    await stack.disposeAsync();
+    throw error;
+  }
+}
 
 describe("SinaBot update banner", () => {
   it("shows no local updater when the server disables the maintainer route", async () => {

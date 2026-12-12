@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vite-plus/test";
-vi.mock("electron", () => ({ app: {} }));
 import { concealSmokeLaunch, concealWindow, launchInBackground } from "./R3SmokeMode.ts";
 
 const fakeWindow = () => {

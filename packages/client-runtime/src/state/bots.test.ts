@@ -26,15 +26,8 @@ import {
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
+import { createEnvironmentSessionAtoms } from "./session.ts";
 import { createBotEnvironmentAtoms } from "./bots.ts";
-
-vi.mock("./session.ts", () => ({
-  createEnvironmentSessionAtoms: () => ({ sessionStateAtom: sessions }),
-}));
-
-const sessions = Atom.family((_id: EnvironmentId) =>
-  Atom.make<AsyncResult.AsyncResult<AuthSessionState, unknown>>(AsyncResult.initial()),
-);
 
 const environment = new PrimaryConnectionTarget({
   environmentId: EnvironmentId.make("bots-test-environment"),
@@ -91,8 +84,10 @@ const makeHarness = Effect.fn("BotsStateTest.makeHarness")(function* (rpcSession
     stateChanges: () => SubscriptionRef.changes(supervisorState),
   } as unknown as EnvironmentRegistry["Service"]);
   const runtime = Atom.runtime(Layer.succeed(EnvironmentRegistry, registryService));
+  const sessionStateAtom = createEnvironmentSessionAtoms(runtime).sessionStateAtom;
   return {
     bots: createBotEnvironmentAtoms(runtime),
+    sessionStateAtom,
     registry: AtomRegistry.make(),
   };
 });
@@ -128,9 +123,9 @@ describe("createBotEnvironmentAtoms queries", () => {
           [WS_METHODS.botsMemoryList]: memoryList,
         },
       } as unknown as RpcSession;
-      const { bots, registry } = yield* makeHarness(rpcSession);
+      const { bots, registry, sessionStateAtom } = yield* makeHarness(rpcSession);
       yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-      registry.set(sessions(environment.environmentId), AsyncResult.success(readGrant));
+      registry.set(sessionStateAtom(environment.environmentId), AsyncResult.success(readGrant));
 
       const atom = bots.memory({ environmentId: environment.environmentId, input: { botId } });
       const unmount = registry.mount(atom);
@@ -156,10 +151,10 @@ describe("createBotEnvironmentAtoms queries", () => {
           [WS_METHODS.botsMemoryList]: memoryList,
         },
       } as unknown as RpcSession;
-      const { bots, registry } = yield* makeHarness(rpcSession);
+      const { bots, registry, sessionStateAtom } = yield* makeHarness(rpcSession);
       yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
       registry.set(
-        sessions(environment.environmentId),
+        sessionStateAtom(environment.environmentId),
         AsyncResult.success({ ...readGrant, scopes: [], permissions: [] }),
       );
 
@@ -197,10 +192,10 @@ describe("createBotEnvironmentAtoms commands", () => {
           [WS_METHODS.botsPlaybooksSave]: savePlaybook,
         },
       } as unknown as RpcSession;
-      const { bots, registry } = yield* makeHarness(rpcSession);
+      const { bots, registry, sessionStateAtom } = yield* makeHarness(rpcSession);
       yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
       registry.set(
-        sessions(environment.environmentId),
+        sessionStateAtom(environment.environmentId),
         AsyncResult.success({
           ...readGrant,
           scopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],

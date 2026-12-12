@@ -303,6 +303,14 @@ export const splitTests = (tests: Iterable<string>) => {
     nodeTests: all.filter((file) => NODE_TEST.test(file)),
   };
 };
+const VITEST_TEST_SHARD_COUNT = 4;
+export const partitionVitestTests = (tests: ReadonlyArray<string>) => {
+  const shards = Array.from({ length: VITEST_TEST_SHARD_COUNT }, () => [] as Array<string>);
+  for (const [index, test] of tests.entries()) {
+    shards[index % VITEST_TEST_SHARD_COUNT]!.push(test);
+  }
+  return shards.filter((shard) => shard.length > 0);
+};
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // A flag wins over its environment variable; either must be a positive integer.
@@ -631,6 +639,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
         ];
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
 
+  const vitestShards = partitionVitestTests(vitestTests);
   const steps: Array<Step<never>> = [
     ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
     ...(preResults.length === 0 && present.length > 0
@@ -662,18 +671,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       ? [command("astro check", ["run", "--filter", "@t3tools/marketing", "typecheck"])]
       : []),
     // From the repo root, the root vite.config.ts hands each file to its package's config.
-    ...(vitestTests.length > 0
-      ? [
-          {
-            ...command(`test (${vitestTests.length} files)`, [
-              "test",
-              "run",
-              "--passWithNoTests",
-              ...vitestTests,
-            ]),
-            serial: true,
-          },
-        ]
+    ...(vitestShards.length > 0
+      ? vitestShards.map((shard, index) => ({
+          ...command(`test ${index + 1}/${vitestShards.length} (${shard.length} files)`, [
+            "test",
+            "run",
+            "--passWithNoTests",
+            ...shard,
+          ]),
+          serial: true,
+        }))
       : []),
     ...(nodeTests.length > 0
       ? [

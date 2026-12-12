@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Hashes the small platform seals in memory.
+// oxlint-disable effecttsgo/node-builtin-import -- Hashes the small platform seals in memory.
 import * as NodeCrypto from "node:crypto";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";

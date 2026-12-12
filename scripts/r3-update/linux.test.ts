@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Hashes the fixture AppImage like electron-builder does.
+// oxlint-disable effecttsgo/node-builtin-import -- Hashes the fixture AppImage like electron-builder does.
 import * as NodeCrypto from "node:crypto";
 import { createPackage } from "@electron/asar";
 import * as NodeServices from "@effect/platform-node/NodeServices";

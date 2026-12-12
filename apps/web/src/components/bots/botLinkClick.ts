@@ -1,4 +1,4 @@
-import type { BotId } from "@t3tools/contracts";
+import { BotId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 
@@ -8,6 +8,17 @@ type LinkClick = Pick<
   MouseEvent,
   "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "defaultPrevented"
 >;
+
+/** The bot a `/bots/<id>` link names. The bot tools hand these links to the agent for chat. */
+export function parseBotLinkHref(href: string): BotId | null {
+  const match = /^\/bots\/([^/?#]+)\/?$/u.exec(href);
+  if (match?.[1] === undefined) return null;
+  try {
+    return BotId.make(decodeURIComponent(match[1]));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A modified or middle click on an in-app link asks the browser for a new tab or window. The

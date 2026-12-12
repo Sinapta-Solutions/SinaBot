@@ -11,8 +11,6 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { BotEditorDialog } from "./BotEditorDialog";
 
-vi.mock("./BotModelPicker", () => ({ BotPreferredModelPicker: () => null }));
-
 const at = "2026-01-01T00:00:00.000Z";
 const bot: BotRecord = {
   id: BotId.make("bot:scout"),

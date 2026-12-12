@@ -17,7 +17,7 @@ import * as Result from "effect/Result";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as R3Handlers from "../mcp/toolkits/r3/handlers.ts";
 import { R3Toolkit } from "../mcp/toolkits/r3/tools.ts";
-import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
 import {
   descriptorOf,
   layerLinkingEnvironment,
@@ -71,7 +71,7 @@ const serveBox = (received: Ref.Ref<ReadonlyArray<ThreadTransferV1>>) =>
     box,
     McpHttpServer.toolkitRegistration(R3Toolkit, R3Handlers.layer).pipe(
       Layer.provide(
-        Layer.mock(ThreadMove.ThreadMove)({
+        Layer.succeed(ThreadMove.ThreadMove, {
           receive: (input) =>
             Effect.gen(function* () {
               const decoded = decodeThreadTransfer(input.transfer);
@@ -86,11 +86,11 @@ const serveBox = (received: Ref.Ref<ReadonlyArray<ThreadTransferV1>>) =>
                 worktreePath: null,
               };
             }),
-        }),
+        } as never),
       ),
-      Layer.provide(Layer.mock(ThreadManagementService.ThreadManagementService)({})),
-      Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-      Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+      Layer.provide(ThreadManagementTestkit.make().layer),
+      Layer.provide(Layer.succeed(PeerForwarding.PeerForwarding, {} as never)),
+      Layer.provide(Layer.succeed(ProjectService.ProjectService, {} as never)),
     ),
   );
 

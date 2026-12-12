@@ -273,7 +273,7 @@ it.effect(
               ServerSecretStore.layer.pipe(
                 Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "sinabot-viking-" })),
               ),
-              Layer.mock(ServerEnvironment.ServerEnvironment)({
+              Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
                 getEnvironmentId: Effect.succeed(EnvironmentId.make("fixture-env")),
               }),
               FetchHttpClient.layer,

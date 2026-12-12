@@ -12,6 +12,7 @@ import {
   type ScheduledTask,
 } from "@t3tools/contracts";
 import type { ReactNode } from "react";
+import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -33,32 +34,6 @@ import {
   type BotManagedThread,
   type BotShowMeRecordingState,
 } from "./BotWorkspaceRightPanel";
-
-vi.mock(import("gt-react"), async (importOriginal) => {
-  const actual = await importOriginal();
-  // GT v12: `useGT()` is a template tag resolving in the current locale, `useMessages()` is
-  // the `m` resolver for `msg()` objects. `mFallback` resolves both in the source locale.
-  const mFallback = actual.mFallback as (message: unknown) => string;
-  const msgTag = actual.msg as unknown as (
-    strings: TemplateStringsArray,
-    ...values: readonly unknown[]
-  ) => unknown;
-  // `gt` is both a template tag and an options curry: gt({ context: ... })`Close`.
-  const tTag = (first: unknown, ...holes: readonly unknown[]): unknown => {
-    if (Array.isArray(first) && "raw" in first) {
-      return mFallback(msgTag(first as TemplateStringsArray, ...holes));
-    }
-    return (strings: TemplateStringsArray, ...nested: readonly unknown[]) =>
-      mFallback(msgTag(strings, ...nested));
-  };
-  return {
-    ...actual,
-    T: (({ children }: { readonly children: ReactNode }) => children) as never,
-    useGT: (() => tTag) as never,
-    useLocale: (() => "en-US") as never,
-    useMessages: (() => actual.mFallback) as never,
-  };
-});
 
 const at = "2026-01-01T00:00:00.000Z";
 const projectId = ProjectId.make("project:a");
@@ -176,12 +151,17 @@ function connectedApp(
   };
 }
 
+async function renderGT(node: ReactNode): Promise<string> {
+  await getTranslationsSnapshot("en-US");
+  return renderToStaticMarkup(<GTProvider locale="en-US">{node}</GTProvider>);
+}
+
 function panelMarkup(
   activeTab?: Parameters<typeof BotWorkspaceRightPanel>[0]["activeTab"],
   recording: BotShowMeRecordingState = { status: "idle" },
   schedules: readonly ScheduledTask[] = [schedule],
 ) {
-  return renderToStaticMarkup(
+  return renderGT(
     <BotWorkspaceRightPanel
       activeTab={activeTab}
       bot={bot}
@@ -265,8 +245,8 @@ describe("bot workspace helpers", () => {
     expect(snippet).not.toContain("secret-token");
   });
 
-  it("renders copy and integrations settings setup actions", () => {
-    const html = renderToStaticMarkup(
+  it("renders copy and integrations settings setup actions", async () => {
+    const html = await renderGT(
       <BotConnectedAppSetupActions
         onOpenIntegrationsSettings={vi.fn()}
         setup={connectedAppSetup}
@@ -279,8 +259,8 @@ describe("bot workspace helpers", () => {
 });
 
 describe("BotWorkspaceRightPanel", () => {
-  it("renders the manage tabs and the bot's threads", () => {
-    const html = panelMarkup();
+  it("renders the manage tabs and the bot's threads", async () => {
+    const html = await panelMarkup();
     expect(html).toContain("Manage Ada");
     for (const label of ["Threads", "Memory", "Browser", "Playbooks", "Schedules", "Apps"]) {
       expect(html).toContain(`>${label}<`);
@@ -290,8 +270,8 @@ describe("BotWorkspaceRightPanel", () => {
     expect(html).toContain("Fix flaky tests");
   });
 
-  it("renders identity drift and memory editing state", () => {
-    const html = panelMarkup("memory");
+  it("renders identity drift and memory editing state", async () => {
+    const html = await panelMarkup("memory");
     expect(html).toContain("IDENTITY.md was changed outside SinaBot");
     expect(html).toContain("Use file");
     expect(html).toContain("Restore");
@@ -300,8 +280,8 @@ describe("BotWorkspaceRightPanel", () => {
     expect(html).toContain("Version");
   });
 
-  it("renders browser profile actions and Show Me review steps", () => {
-    const idleHtml = panelMarkup("browser");
+  it("renders browser profile actions and Show Me review steps", async () => {
+    const idleHtml = await panelMarkup("browser");
     expect(idleHtml).toContain("Browser profile");
     // No profile is assigned, so the select says so instead of pre-selecting the first one.
     expect(idleHtml).toContain("None");
@@ -310,7 +290,7 @@ describe("BotWorkspaceRightPanel", () => {
     expect(idleHtml).toContain("Open private tab");
     expect(idleHtml).toContain("Start recording");
 
-    const reviewHtml = panelMarkup("browser", {
+    const reviewHtml = await panelMarkup("browser", {
       status: "review",
       markdown: "# Recorded workflow",
       steps: [
@@ -328,8 +308,8 @@ describe("BotWorkspaceRightPanel", () => {
     expect(reviewHtml).toContain(">Click<");
   });
 
-  it("renders playbook editing, run, and scheduling actions", () => {
-    const html = panelMarkup("playbooks");
+  it("renders playbook editing, run, and scheduling actions", async () => {
+    const html = await panelMarkup("playbooks");
     expect(html).toContain("Saved playbooks");
     expect(html).toContain("Weekly review");
     expect(html).toContain("Steps");
@@ -338,8 +318,8 @@ describe("BotWorkspaceRightPanel", () => {
     expect(html).toContain("New playbook");
   });
 
-  it("renders schedules and the inline schedule creator", () => {
-    const html = panelMarkup("schedules");
+  it("renders schedules and the inline schedule creator", async () => {
+    const html = await panelMarkup("schedules");
     expect(html).toContain("Morning triage");
     expect(html).toContain("Every 60 min");
     expect(html).toContain("Runs in: Full access");
@@ -351,21 +331,21 @@ describe("BotWorkspaceRightPanel", () => {
     expect(html).not.toContain("Paused");
   });
 
-  it("marks a paused schedule as Settings' Scheduled tasks does", () => {
-    const html = panelMarkup("schedules", undefined, [
+  it("marks a paused schedule as Settings' Scheduled tasks does", async () => {
+    const html = await panelMarkup("schedules", undefined, [
       { ...schedule, enabled: false, nextRunAt: at },
     ]);
     expect(html).toContain("<span>Paused</span>");
     expect(html).not.toContain("Next: ");
   });
 
-  it("keeps the runtime mode control out of Apps", () => {
-    const html = panelMarkup("ecosystem");
+  it("keeps the runtime mode control out of Apps", async () => {
+    const html = await panelMarkup("ecosystem");
     expect(html).not.toContain("bot-runtime-mode");
   });
 
-  it("renders connected app grants as off by default", () => {
-    const html = panelMarkup("ecosystem");
+  it("renders connected app grants as off by default", async () => {
+    const html = await panelMarkup("ecosystem");
     expect(html).toContain("Connected apps");
     expect(html).toContain("GitHub");
     expect(html).toContain("Not granted");
@@ -374,7 +354,7 @@ describe("BotWorkspaceRightPanel", () => {
   });
 
   it("renders Quick Connect for a connected app and submits clean payloads", async () => {
-    const html = renderToStaticMarkup(
+    const html = await renderGT(
       <BotConnectedAppQuickConnectForm
         app={connectedApp({
           id: "composio",

@@ -1,6 +1,6 @@
 import * as NodeEvents from "node:events";
 import * as NodeVM from "node:vm";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Playwright download mocks perform real file operations outside the Effect runtime.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Playwright download mocks perform real file operations outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -35,29 +35,6 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerBrowser from "../preview/ServerBrowser.ts";
 import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 
-vi.mock("../preview/ServerBrowserContexts.ts", () => ({
-  presentAsChrome: async () => {},
-  ServerBrowserContexts: class {
-    private readonly onClose: ((context: BrowserContext) => void) | undefined;
-    constructor(options: { onContextClose?: (context: BrowserContext) => void }) {
-      this.onClose = options.onContextClose;
-    }
-    async contextFor(profileId: string, isolationKey?: string) {
-      contextRequests.push({ profileId, isolated: isolationKey !== undefined });
-      contextIsolationKeys.push(isolationKey ?? null);
-      const context = makeContext(this.onClose);
-      contexts.push(context);
-      return context as unknown as BrowserContext;
-    }
-    async clearProfile(profileId: string) {
-      clearedProfiles.push(profileId);
-    }
-    async close() {
-      for (const context of contexts) await context.close();
-    }
-  },
-}));
-
 function makeSession() {
   const events = new NodeEvents.EventEmitter();
   return {
@@ -70,6 +47,16 @@ function makeSession() {
       Promise.all(events.listeners(name).map((listener) => listener(...args))),
     detach: vi.fn(async () => {}),
     send: vi.fn(async (method: string, input?: unknown): Promise<Record<string, unknown>> => {
+      if (method === "Browser.getVersion") {
+        return {
+          protocolVersion: "1.3",
+          product: "Chrome/130.0.0.0",
+          revision: "@0000000000000000000000000000000000000000",
+          userAgent:
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+          jsVersion: "13.0.0.0",
+        };
+      }
       if (method === "Page.getNavigationHistory") return { currentIndex: 0, entries: [{}] };
       if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { pageX: 0, pageY: 0 } };
       if (method === "Page.captureScreenshot") return { data: "ZnJhbWU=" };
@@ -175,6 +162,24 @@ const contextRequests: Array<{ profileId: string; isolated: boolean }> = [];
 const contextIsolationKeys: Array<string | null> = [];
 const clearedProfiles: Array<string> = [];
 
+const makeTestContexts: Parameters<typeof ServerBrowser.layerWithContextFactory>[0] = (
+  options,
+) => ({
+  async contextFor(profileId, isolationKey) {
+    contextRequests.push({ profileId, isolated: isolationKey !== undefined });
+    contextIsolationKeys.push(isolationKey ?? null);
+    const context = makeContext(options.onContextClose);
+    contexts.push(context);
+    return context as unknown as BrowserContext;
+  },
+  async clearProfile(profileId) {
+    clearedProfiles.push(profileId);
+  },
+  async close() {
+    for (const context of contexts) await context.close();
+  },
+});
+
 beforeEach(() => {
   contexts.length = 0;
   contextRequests.length = 0;
@@ -212,7 +217,8 @@ const dependencies = Layer.mergeAll(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "r3-browser-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
-const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
+const browserLayer = () => ServerBrowser.layerWithContextFactory(makeTestContexts);
+const layer = browserLayer().pipe(Layer.provideMerge(dependencies));
 const ready = Effect.gen(function* () {
   const browser = yield* ServerBrowser.ServerBrowser;
   const broker = yield* Broker.PreviewAutomationBroker;
@@ -413,7 +419,7 @@ it.effect("a server-created profile persists across a server restart", () =>
         input: { name: "Restarted" },
       });
       profileId = created.profile.id;
-    }).pipe(Effect.scoped, Effect.provide(Layer.fresh(ServerBrowser.layer)));
+    }).pipe(Effect.scoped, Effect.provide(Layer.fresh(browserLayer())));
 
     yield* Effect.gen(function* () {
       const broker = yield* Broker.PreviewAutomationBroker;
@@ -425,7 +431,7 @@ it.effect("a server-created profile persists across a server restart", () =>
         input: { reuseExistingTab: false, show: false, profileId },
       });
       expect(opened.profiles).toContainEqual({ id: profileId, name: "Restarted" });
-    }).pipe(Effect.scoped, Effect.provide(Layer.fresh(ServerBrowser.layer)));
+    }).pipe(Effect.scoped, Effect.provide(Layer.fresh(browserLayer())));
     expect(contextRequests).toEqual([{ profileId, isolated: false }]);
   }).pipe(Effect.provide(dependencies)),
 );

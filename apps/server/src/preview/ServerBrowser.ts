@@ -784,7 +784,18 @@ const CLIPBOARD_SCRIPT = `(() => {
   };
 })();`;
 
+type BrowserContexts = Pick<ServerBrowserContexts, "contextFor" | "clearProfile" | "close">;
+type BrowserContextsFactory = (
+  options: ConstructorParameters<typeof ServerBrowserContexts>[0],
+) => BrowserContexts;
+
+class BrowserContextsFactoryService extends Context.Service<
+  BrowserContextsFactoryService,
+  BrowserContextsFactory
+>()("ServerBrowserContextsFactory") {}
+
 const make = Effect.gen(function* () {
+  const makeContexts = yield* BrowserContextsFactoryService;
   const config = yield* ServerConfig.ServerConfig;
   const host = { platform: yield* HostProcess.Platform, arch: yield* HostProcess.Architecture };
   const manager = yield* PreviewManager.PreviewManager;
@@ -821,7 +832,7 @@ const make = Effect.gen(function* () {
   let hostConnectionId: string | null = null;
   let viewerResizeOrder = 0;
 
-  const contexts = new ServerBrowserContexts({
+  const contexts = makeContexts({
     profilesDir: NodePath.join(config.stateDir, "server-browser", "profiles"),
     idleBrowserMs: 5 * 60_000,
     executable: () => runPromise(previewBrowser.executable),
@@ -4525,4 +4536,9 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(ServerBrowser, make);
+export const layerWithContextFactory = (factory: BrowserContextsFactory) =>
+  Layer.effect(ServerBrowser, make).pipe(
+    Layer.provide(Layer.succeed(BrowserContextsFactoryService, factory)),
+  );
+
+export const layer = layerWithContextFactory((options) => new ServerBrowserContexts(options));

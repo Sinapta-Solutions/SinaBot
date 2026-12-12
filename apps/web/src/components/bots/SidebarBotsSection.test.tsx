@@ -8,8 +8,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   type BotActivity,
@@ -30,32 +29,6 @@ import {
   sidebarBotDetailKind,
   visibleSidebarBots,
 } from "../sidebar/SidebarBotsSection";
-
-vi.mock(import("gt-react"), async (importOriginal) => {
-  const actual = await importOriginal();
-  // GT v12: `useGT()` is a template tag resolving in the current locale, `useMessages()` is
-  // the `m` resolver for `msg()` objects. `mFallback` resolves both in the source locale.
-  const mFallback = actual.mFallback as (message: unknown) => string;
-  const msgTag = actual.msg as unknown as (
-    strings: TemplateStringsArray,
-    ...values: readonly unknown[]
-  ) => unknown;
-  // `gt` is both a template tag and an options curry: gt({ context: ... })`Close`.
-  const tTag = (first: unknown, ...holes: readonly unknown[]): unknown => {
-    if (Array.isArray(first) && "raw" in first) {
-      return mFallback(msgTag(first as TemplateStringsArray, ...holes));
-    }
-    return (strings: TemplateStringsArray, ...nested: readonly unknown[]) =>
-      mFallback(msgTag(strings, ...nested));
-  };
-  return {
-    ...actual,
-    T: (({ children }: { readonly children: ReactNode }) => children) as never,
-    useGT: (() => tTag) as never,
-    useLocale: (() => "en-US") as never,
-    useMessages: (() => actual.mFallback) as never,
-  };
-});
 
 // Two linked servers, as the ROG and a MacBook: bots and threads live on one of them.
 const rog = "environment-rog" as EnvironmentId;

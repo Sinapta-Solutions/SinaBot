@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - This explicit offline migration owns native SQLite transactions.
+// oxlint-disable effecttsgo/node-builtin-import -- This explicit offline migration owns native SQLite transactions.
 import * as NodeSqlite from "node:sqlite";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";

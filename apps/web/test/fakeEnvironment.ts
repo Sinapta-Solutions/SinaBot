@@ -3,6 +3,7 @@
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
 import {
   AuthStandardClientScopes,
+  type AuthEnvironmentScope,
   EnvironmentId,
   ExecutionEnvironmentDescriptor,
   MessageId,
@@ -31,6 +32,12 @@ import {
   type OrchestrationV2TurnItem,
   type TerminalMetadataStreamEvent,
   type ResolvedKeybindingsConfig,
+  type BotConnectedAppCatalogResult,
+  type BotListResult,
+  type BotMemoryListResult,
+  type BotPlaybookListResult,
+  type BotSettingsResult,
+  type ScheduledTaskListResult,
 } from "@t3tools/contracts";
 import type {
   ConnectionAttemptError,
@@ -111,11 +118,12 @@ const makeServerConfig = (
   supportsIssues = false,
   settings: Record<string, unknown> = {},
   scratchWorkspaceRoot?: string,
+  supportsBots = false,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: { ...descriptor.capabilities, bots: supportsBots, issues: supportsIssues },
     },
     auth,
     cwd: "/workspace/render",
@@ -233,6 +241,8 @@ function run(
 export interface FakeThread {
   /** Makes this a side chat of that thread. */
   readonly sideChatOf?: ThreadId;
+  /** Makes this a user-owned fork that stays in the list beside its parent. */
+  readonly forkOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
@@ -241,6 +251,9 @@ export interface FakeThread {
   readonly woke?: true;
   /** Makes this a thread deleted on the server: the shell leaves it out and its detail says so. */
   readonly deleted?: true;
+  readonly latestUserMessageAt?: string | null;
+  readonly pinnedAt?: string | null;
+  readonly pinOrderKey?: string | null;
   readonly id: ThreadId;
   readonly title: string;
   /** Defaults to GPT-5.4 on Codex. */
@@ -254,6 +267,8 @@ export interface FakeThread {
   readonly delegatedFrom?: OrchestrationV2ThreadShell["delegatedFrom"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+  readonly runtimeStatus?: OrchestrationV2ThreadShell["status"];
+  readonly activeRunId?: RunId | null;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
 }
 
@@ -284,7 +299,18 @@ export function threadWithHistory(
   return { id, title: `Thread ${name}`, modelSelection, runs, items };
 }
 
-const parentOf = (thread: FakeThread) => thread.sideChatOf ?? thread.providerSubagentOf;
+const parentOf = (thread: FakeThread) =>
+  thread.sideChatOf ?? thread.providerSubagentOf ?? thread.forkOf;
+
+const rootOf = (thread: FakeThread): ThreadId => {
+  const parentId =
+    thread.delegatedFrom?.environmentId === ENVIRONMENT_ID
+      ? thread.delegatedFrom.threadId
+      : parentOf(thread);
+  if (!parentId) return thread.id;
+  const parent = threads.find((candidate) => candidate.id === parentId);
+  return parent ? rootOf(parent) : parentId;
+};
 
 function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   const latest = thread.runs.at(-1);
@@ -305,21 +331,26 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     ...(thread.linkOrigin === undefined ? {} : { linkOrigin: thread.linkOrigin }),
     ...(thread.delegatedFrom === undefined ? {} : { delegatedFrom: thread.delegatedFrom }),
     lineage: {
-      rootThreadId: parentOf(thread) ?? thread.id,
+      rootThreadId: rootOf(thread),
       parentThreadId: parentOf(thread) ?? null,
-      relationshipToParent: thread.providerSubagentOf ? "subagent" : null,
+      relationshipToParent: thread.providerSubagentOf ? "subagent" : thread.forkOf ? "fork" : null,
       ...(thread.sideChatOf ? { sideChat: true } : {}),
     },
     forkedFrom: null,
     createdBy: thread.providerSubagentOf ? "agent" : "user",
     creationSource: thread.providerSubagentOf ? "provider" : "web",
     latestRunId: latest?.id ?? null,
-    activeRunId: null,
+    activeRunId: thread.activeRunId ?? null,
     // Idle reads as waiting on the user, which shows a per-second duration in the sidebar.
-    status: latest ? "completed" : "idle",
+    status: thread.runtimeStatus ?? (latest ? "completed" : "idle"),
     pendingRuntimeRequest: null,
     latestVisibleMessage: null,
-    latestUserMessageAt: AT,
+    latestUserMessageAt:
+      thread.latestUserMessageAt === undefined
+        ? AT
+        : thread.latestUserMessageAt === null
+          ? null
+          : DateTime.makeUnsafe(thread.latestUserMessageAt),
     hasActionableProposedPlan: false,
     itemCount: thread.items.length,
     visibleItemCount: thread.items.length,
@@ -328,6 +359,12 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     archivedAt: null,
     settledOverride: thread.olderSettled ? "settled" : null,
     settledAt: thread.olderSettled ? AT : null,
+    ...(thread.pinnedAt === undefined
+      ? {}
+      : {
+          pinnedAt: thread.pinnedAt === null ? null : DateTime.makeUnsafe(thread.pinnedAt),
+        }),
+    ...(thread.pinOrderKey === undefined ? {} : { pinOrderKey: thread.pinOrderKey }),
     lastVisitedAt: AT,
     deletedAt: null,
     ...(thread.woke ? { snoozedAt: AT, snoozedUntil: WOKE_AT } : {}),
@@ -399,6 +436,12 @@ const threadSubscribers = new Map<string, Queue.Queue<OrchestrationV2ThreadStrea
 let terminalMetadataSubscriber: Queue.Queue<TerminalMetadataStreamEvent> | null = null;
 let shellSubscriber: Queue.Queue<OrchestrationV2ShellStreamItem> | null = null;
 let threads: ReadonlyArray<FakeThread> = [];
+export interface FakeRpcCall {
+  readonly method: string;
+  readonly input: unknown;
+}
+const rpcCalls: Array<FakeRpcCall> = [];
+let onRpcCall: ((call: FakeRpcCall) => void) | undefined;
 let dispatched: OrchestrationV2Command[] = [];
 let acceptCommands = false;
 let projects: ReadonlyArray<OrchestrationProjectShell> = [project];
@@ -520,7 +563,6 @@ const handlers: Record<string, (input: never) => unknown> = {
     );
   },
   [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input: { readonly threadId: ThreadId }) => {
-    const rootOf = (thread: FakeThread) => parentOf(thread) ?? thread.id;
     const requested = threads.find((candidate) => candidate.id === input.threadId);
     return Effect.succeed({
       snapshotSequence: sequence,
@@ -541,12 +583,20 @@ const handlers: Record<string, (input: never) => unknown> = {
 
 // Unanswered calls stay pending, like a server that has not replied yet.
 const client = new Proxy(handlers, {
-  get: (target, method: string) =>
-    target[method] ??
-    (() => {
-      const rpc = WsRpcGroup.requests.get(method);
-      return rpc && RpcSchema.isStreamSchema(rpc.successSchema) ? Stream.never : Effect.never;
-    }),
+  get: (target, method: string) => {
+    const handler =
+      target[method] ??
+      (() => {
+        const rpc = WsRpcGroup.requests.get(method);
+        return rpc && RpcSchema.isStreamSchema(rpc.successSchema) ? Stream.never : Effect.never;
+      });
+    return (input: never) => {
+      const call = { method, input };
+      rpcCalls.push(call);
+      onRpcCall?.(call);
+      return handler(input);
+    };
+  },
 });
 
 const session: EnvironmentConnectionLease["session"] = {
@@ -609,10 +659,22 @@ export function installFakeEnvironment(
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
+    readonly authScopes?: ReadonlyArray<AuthEnvironmentScope>;
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
+    readonly bots?: {
+      readonly list?: BotListResult;
+      readonly settings?: BotSettingsResult;
+      readonly memory?: BotMemoryListResult;
+      readonly playbooks?: BotPlaybookListResult;
+      readonly connectedAppsCatalog?: BotConnectedAppCatalogResult;
+    };
+    readonly scheduledTasks?: ScheduledTaskListResult;
+    readonly onRpcCall?: (call: FakeRpcCall) => void;
   },
-): Disposable {
+): Disposable & { readonly rpcCalls: ReadonlyArray<FakeRpcCall> } {
+  rpcCalls.length = 0;
+  onRpcCall = options?.onRpcCall;
   threads = fixtures;
   baseServerConfig = {
     ...makeServerConfig(
@@ -620,6 +682,7 @@ export function installFakeEnvironment(
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       options?.settings,
       options?.scratchWorkspaceRoot,
+      options?.bots !== undefined,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
@@ -635,6 +698,30 @@ export function installFakeEnvironment(
   ];
   publishSnapshots();
   holdCommand = options?.holdCommand ?? (() => false);
+  const rpcAnswers: Array<Disposable> = [];
+  if (options?.bots !== undefined) {
+    const bots = options.bots;
+    rpcAnswers.push(
+      answerRpc(WS_METHODS.botsSubscribe, () => Stream.make(bots.list ?? { bots: [] })),
+      answerRpc(WS_METHODS.botsSettingsGet, () =>
+        Effect.succeed(bots.settings ?? { settings: { defaultModelSelection: null } }),
+      ),
+      answerRpc(WS_METHODS.botsMemoryList, () =>
+        Effect.succeed(bots.memory ?? { files: [], identityDrift: false }),
+      ),
+      answerRpc(WS_METHODS.botsPlaybooksList, () =>
+        Effect.succeed(bots.playbooks ?? { playbooks: [] }),
+      ),
+      answerRpc(WS_METHODS.botsConnectedAppsCatalog, () =>
+        Effect.succeed(bots.connectedAppsCatalog ?? { apps: [] }),
+      ),
+    );
+  }
+  if (options?.scheduledTasks !== undefined) {
+    rpcAnswers.push(
+      answerRpc(WS_METHODS.scheduledTasksSubscribe, () => Stream.make(options.scheduledTasks)),
+    );
+  }
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
     if (url.origin !== window.location.origin) return realFetch(input, init);
@@ -643,7 +730,7 @@ export function installFakeEnvironment(
       return json({
         authenticated: true,
         auth,
-        scopes: AuthStandardClientScopes,
+        scopes: options?.authScopes ?? AuthStandardClientScopes,
         sessionMethod: "browser-session-cookie",
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
@@ -654,7 +741,10 @@ export function installFakeEnvironment(
   };
   releaseFirstDiscovery();
   return {
+    rpcCalls,
     [Symbol.dispose]: () => {
+      for (const answer of rpcAnswers.reverse()) answer[Symbol.dispose]();
+      onRpcCall = undefined;
       globalThis.fetch = realFetch;
       threads = [];
       baseServerConfig = makeServerConfig([CODEX_PROVIDER]);

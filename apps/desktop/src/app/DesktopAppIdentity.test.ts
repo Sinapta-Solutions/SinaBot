@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - packaged flavor metadata tests write a real package.json fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- packaged flavor metadata tests write a real package.json fixture.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

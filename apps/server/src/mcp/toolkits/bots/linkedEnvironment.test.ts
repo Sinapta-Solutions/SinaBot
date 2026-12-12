@@ -29,7 +29,7 @@ import * as ConnectedAppMcpClient from "../../../bots/ConnectedAppMcpClient.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
-import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementServiceTestkit from "../../../orchestration-v2/ThreadManagementService.testkit.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import {
@@ -42,7 +42,7 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
-import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
+import * as ScheduledTaskServiceTestkit from "../../../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -91,23 +91,25 @@ interface Created {
 /** What both machines' bot tools need, beyond the bots each one holds. */
 const quietServices = (prefix: string) =>
   Layer.mergeAll(
-    Layer.mock(BotStore.BotStore)({
+    Layer.succeed(BotStore.BotStore, {
       countFactoryCreations: () => Effect.succeed({ fleet: 0, burst: 0, daily: 0 }),
-    }),
-    Layer.mock(BotMemoryService.BotMemoryService)({}),
-    Layer.mock(ThreadLaunch.ThreadLaunchService)({}),
-    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/p" }),
-    Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-    Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({}),
-    Layer.mock(ConnectedAppMcpClient.ConnectedAppMcpClient)({}),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-    Layer.mock(ServerSettings.ServerSettingsService)({
+    } as never),
+    Layer.succeed(BotMemoryService.BotMemoryService, {} as never),
+    Layer.succeed(ThreadLaunch.ThreadLaunchService, {} as never),
+    Layer.succeed(ManagedProjectFolders.ManagedProjectFolders, {
+      namedProjectsRoot: "/p",
+    } as never),
+    ScheduledTaskServiceTestkit.make().layer,
+    Layer.succeed(BotConnectedAppsService.BotConnectedAppsService, {} as never),
+    Layer.succeed(ConnectedAppMcpClient.ConnectedAppMcpClient, {} as never),
+    Layer.succeed(ProviderRegistry.ProviderRegistry, { getProviders: Effect.succeed([]) } as never),
+    Layer.succeed(ServerSettings.ServerSettingsService, {
       getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
-    }),
-    Layer.mock(ProjectService.ProjectService)({
+    } as never),
+    Layer.succeed(ProjectService.ProjectService, {
       getById: (id) =>
         Effect.succeed(id === boxProject ? Option.some({ id } as never) : Option.none()),
-    }),
+    } as never),
     DocumentText.layer,
     ServerConfig.layerTest(process.cwd(), { prefix }),
   ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
@@ -119,7 +121,7 @@ const serveBox = (created: Ref.Ref<ReadonlyArray<Created>>) => {
     box,
     McpHttpServer.toolkitRegistration(BotsToolkit, BotsHandlers.layer).pipe(
       Layer.provide(
-        Layer.mock(BotService.BotService)({
+        Layer.succeed(BotService.BotService, {
           // bot_create also starts the new bot's main thread, which needs a model there.
           getSettings: Effect.succeed({
             defaultModelSelection: {
@@ -135,14 +137,14 @@ const serveBox = (created: Ref.Ref<ReadonlyArray<Created>>) => {
             Ref.update(created, (seen) => [...seen, { input, caller: factory?.caller }]).pipe(
               Effect.as(boxBot("scout")),
             ),
-        }),
+        } as never),
       ),
-      Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
-      Layer.provide(Layer.mock(ProjectionStore.ProjectionStoreV2)({})),
+      Layer.provide(ThreadManagementServiceTestkit.make().layer),
+      Layer.provide(Layer.succeed(ProjectionStore.ProjectionStoreV2, {} as never)),
       Layer.provide(
-        Layer.mock(ThreadLaunch.ThreadLaunchService)({
+        Layer.succeed(ThreadLaunch.ThreadLaunchService, {
           launch: () => Effect.succeed({ threadId: ThreadId.make("thread:scout-main") } as never),
-        }),
+        } as never),
       ),
       Layer.provide(quietServices("t3-linked-bots-box-")),
     ),
@@ -162,28 +164,30 @@ const makeLaptop = (createdBy: "user" | "agent") =>
         Layer.provide(PeerForwarding.layer),
         Layer.provide(Layer.succeedContext(linking)),
         Layer.provideMerge(
-          Layer.mock(ThreadManagement.ThreadManagementService)({
-            getThreadShell: (id) =>
-              Effect.succeed(
-                id === designer
-                  ? { ...liveThreadShell(id, { activeRunId: runId }), title: "Design", createdBy }
-                  : null,
-              ),
-          }),
+          ThreadManagementServiceTestkit.make({
+            overrides: {
+              getThreadShell: (id) =>
+                Effect.succeed(
+                  id === designer
+                    ? { ...liveThreadShell(id, { activeRunId: runId }), title: "Design", createdBy }
+                    : null,
+                ),
+            },
+          }).layer,
         ),
         Layer.provide(
-          Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          Layer.succeed(ProjectionStore.ProjectionStoreV2, {
             getThreadRecords: () =>
               Effect.succeed({ runs: [{ id: runId, userMessageId: messageId }] } as never),
             getMessagesById: () => Effect.succeed(new Map([[messageId, {}]]) as never),
-          }),
+          } as never),
         ),
         Layer.provide(
-          Layer.mock(BotService.BotService)({
+          Layer.succeed(BotService.BotService, {
             list: () => Effect.succeed([]),
             threadOwner: () => Effect.succeed(null),
             create: () => Effect.die("a linked environment's bot is created there"),
-          }),
+          } as never),
         ),
         Layer.provide(quietServices("t3-linked-bots-laptop-")),
         Layer.fresh,

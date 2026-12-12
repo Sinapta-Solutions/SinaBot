@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - VACUUM INTO and the path rewrites need node:sqlite handles.
+// oxlint-disable effecttsgo/node-builtin-import -- VACUUM INTO and the path rewrites need node:sqlite handles.
 import * as NodeSqlite from "node:sqlite";
 
 import type { R3MoveInSummary } from "@t3tools/contracts";

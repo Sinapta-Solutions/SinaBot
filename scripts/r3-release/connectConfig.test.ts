@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The test reads the repository's real .env.example.
+// oxlint-disable effecttsgo/node-builtin-import -- The test reads the repository's real .env.example.
 import * as NodeFS from "node:fs";
 
 import { describe, expect, it } from "vite-plus/test";

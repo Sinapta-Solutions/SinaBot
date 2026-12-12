@@ -1,3 +1,4 @@
+import * as Electron from "electron";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -420,9 +421,9 @@ const startup = Effect.gen(function* () {
   }
   const r3Env = environment.appFlavor === "r3" ? yield* HostProcess.Environment : undefined;
   const smoke = r3Env?.R3_UPDATE_SMOKE === "1";
-  if (smoke && environment.platform === "darwin") concealSmokeLaunch();
+  if (smoke && environment.platform === "darwin") concealSmokeLaunch(Electron.app);
   else if (r3Env?.R3_BACKGROUND_LAUNCH === "1" && environment.platform === "darwin") {
-    launchInBackground();
+    launchInBackground(Electron.app);
   }
   const userDataPath = smoke
     ? environment.path.join(environment.baseDir, "smoke-electron")

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the R3 source is a plain SQLite file the repair reads raw.
+// oxlint-disable effecttsgo/node-builtin-import -- the R3 source is a plain SQLite file the repair reads raw.
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -27,7 +27,7 @@ import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
-import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { repairMovedInBotThreads } from "./MovedInBotRepair.ts";
 
@@ -138,17 +138,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("repairMovedInBot
           ),
           Layer.provideMerge(SqlitePersistence.layerFromPath(path.join(root, "statev2.sqlite"))),
         );
-        const modes = new Map<string, RuntimeMode>();
-        const dispatched: Array<readonly [string, RuntimeMode]> = [];
-        const threadsLayer = Layer.mock(ThreadManagement.ThreadManagementService)({
-          getThreadShell: (id) =>
-            Effect.succeed({ id, runtimeMode: modes.get(id), deletedAt: null } as never),
-          dispatch: ((command: { threadId: string; runtimeMode: RuntimeMode }) => {
-            dispatched.push([command.threadId, command.runtimeMode]);
-            modes.set(command.threadId, command.runtimeMode);
-            return Effect.succeed({ sequence: dispatched.length });
-          }) as never,
-        });
+        const threadManagement = ThreadManagementTestkit.make();
 
         // Another writer renames run-friction while holding its lock, right before the repair's turn.
         const renameFirst = Layer.effect(
@@ -218,7 +208,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("repairMovedInBot
             appThread("main-local", "auto"),
           ];
           for (const thread of threads) {
-            modes.set(thread.id, thread.runtimeMode);
+            threadManagement.setShell({
+              id: ThreadId.make(thread.id),
+              runtimeMode: thread.runtimeMode,
+              deletedAt: null,
+            });
             yield* sink.write({
               events: [
                 {
@@ -283,7 +277,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("repairMovedInBot
           assert.isNull((yield* lineage("main-hatch"))?.parentThreadId);
           assert.isNull((yield* lineage("user-thread"))?.parentThreadId);
           // Picky's mode was the user's choice in R3, and Local's here; Hatch's was the move-in's.
-          assert.deepStrictEqual(dispatched, [["main-hatch", "full-access"]]);
+          assert.deepStrictEqual(
+            threadManagement.commands
+              .filter((command) => command.type === "thread.runtime-mode.set")
+              .map(({ threadId, runtimeMode }) => [threadId, runtimeMode]),
+            [["main-hatch", "full-access"]],
+          );
 
           // A rename that took the thread's lock just before the repair is kept.
           assert.strictEqual(
@@ -300,14 +299,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("repairMovedInBot
           yield* botSql`DELETE FROM bot_router_cursor WHERE key LIKE 'step:r3:moved-in-bot-repair:%'`;
           yield* repairMovedInBotThreads();
           assert.deepStrictEqual(yield* events(), before);
-          assert.lengthOf(dispatched, 1);
+          assert.lengthOf(
+            threadManagement.commands.filter(
+              (command) => command.type === "thread.runtime-mode.set",
+            ),
+            1,
+          );
         }).pipe(
           Effect.provide(
             Layer.mergeAll(
               stateLayer,
               BotStore.layerTest(path.join(root, "bots.sqlite")),
               renameFirst.pipe(Layer.provide(stateLayer)),
-              threadsLayer,
+              threadManagement.layer,
               configLayer,
             ),
           ),
