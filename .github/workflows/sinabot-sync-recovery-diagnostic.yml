@@ -68,7 +68,7 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
-      - name: Trace pointer sensor lifecycle and run focused drag case
+      - name: Trace shift guard and drag lifecycle on focused case
         env:
           TEST_FILTER: ${{ matrix.test_filter }}
         run: |
@@ -76,8 +76,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
           files=(
+            apps/web/src/components/Sidebar.shiftGuard.ts
             apps/web/src/components/Sidebar.pointer.ts
             apps/web/src/components/Sidebar.tsx
+            apps/web/vite.config.ts
           )
           restore() {
             local exit_code=$?
@@ -104,6 +106,11 @@ jobs:
               file.write_text(source.replace(before, after, 1))
 
           replace_once(
+              "apps/web/src/components/Sidebar.shiftGuard.ts",
+              "    const moved = row === null ? undefined : movedAt.get(row);\n    if (moved !== undefined && now - moved < MOVED_ROW_PRESS_DELAY_MS) {",
+              "    const moved = row === null ? undefined : movedAt.get(row);\n    console.info(\"[shift-guard] pointerdown\", { trusted: event.isTrusted, pointerId: event.pointerId, button: event.button, row: row?.getAttribute(\"data-sidebar-row\") ?? null, moved: moved !== undefined, delta: moved === undefined ? null : now - moved, swallow: moved !== undefined && now - moved < MOVED_ROW_PRESS_DELAY_MS });\n    if (moved !== undefined && now - moved < MOVED_ROW_PRESS_DELAY_MS) {",
+          )
+          replace_once(
               "apps/web/src/components/Sidebar.pointer.ts",
               "      handler: ({ nativeEvent }: ReactPointerEvent) =>\n        nativeEvent.isPrimary && nativeEvent.button === 0,",
               "      handler: ({ nativeEvent }: ReactPointerEvent) => {\n        const accepted = nativeEvent.isPrimary && nativeEvent.button === 0;\n        console.info(\"[drag-lifecycle] pointerdown\", { trusted: nativeEvent.isTrusted, primary: nativeEvent.isPrimary, button: nativeEvent.button, accepted });\n        return accepted;\n      },",
@@ -122,6 +129,11 @@ jobs:
               "apps/web/src/components/Sidebar.pointer.ts",
               "    const aborted = this.phase === \"pending\";",
               "    console.info(\"[drag-lifecycle] sensor-finish\", { phase: this.phase, cancelled });\n    const aborted = this.phase === \"pending\";",
+          )
+          replace_once(
+              "apps/web/vite.config.ts",
+              "          const appFrame = await frame();",
+              "          const appFrame = await frame();\n          page.on(\"console\", (message) => {\n            const text = message.text();\n            if (text.startsWith(\"[drag-lifecycle]\") || text.startsWith(\"[shift-guard]\")) console.info(text);\n          });",
           )
           replace_once(
               "apps/web/src/components/Sidebar.tsx",
