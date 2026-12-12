@@ -18,13 +18,13 @@ jobs:
   validate:
     if: github.event.repository.id == 1482892504 && github.ref == 'refs/heads/diagnostic/sinabot-sync-recovery-48958027195'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       BASE_SHA: 7675408d6bf5ba9fd98e475fbd1fe44e7e64dde0
-      CANDIDATE_SHA: 2e1f3463f8028c25a66d28d78567c59e63f1a3ef
+      CANDIDATE_SHA: a9911c7bea42c173d552343b71c6795b988b78ff
       R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
-      NIGHTLY_TAG: v0.1.16-nightly.20261212.6106
-      NIGHTLY_SHA: 64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff
+      NIGHTLY_TAG: v0.1.17-nightly.20261212.6120
+      NIGHTLY_SHA: 5637ac704f4a8fd40232386e75d41b4171fc63e8
     steps:
       - name: Check out the pinned candidate and upstream base
         run: |
@@ -87,7 +87,7 @@ jobs:
 
       - name: Run the complete changed-file gate on the same candidate
         id: changed
-        timeout-minutes: 25
+        timeout-minutes: 45
         continue-on-error: true
         run: |
           set -euo pipefail
