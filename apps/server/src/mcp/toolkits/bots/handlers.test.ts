@@ -41,6 +41,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as BotConnectedAppsService from "../../../bots/BotConnectedAppsService.ts";
 import * as ConnectedAppMcpClient from "../../../bots/ConnectedAppMcpClient.ts";
+import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ScheduledTaskServiceTestkit from "../../../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -619,7 +620,10 @@ it.effect("Hatch installs both healthchecks once and scheduled runs cannot use t
     const second = yield* callTool<typeof first>(dependencies, "bot_hatch_setup", {});
     assert.isFalse(second.offerCheckup);
     assert.isTrue(second.routines.every(({ created }) => !created));
-    routines.delete(first.routines[0]!.id);
+    yield* Effect.gen(function* () {
+      const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* scheduledTasks.delete({ id: first.routines[0]!.id });
+    }).pipe(Effect.provide(dependencies));
     const third = yield* callTool<typeof first>(dependencies, "bot_hatch_setup", {});
     assert.deepStrictEqual(
       third.routines.map(({ created }) => created),

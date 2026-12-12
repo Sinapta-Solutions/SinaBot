@@ -95,8 +95,7 @@ async function renderSidebar(
   localStorage.setItem(BOT_MODE_KEY, "true");
   localStorage.removeItem(COLLAPSED_KEY);
   const environment = installFakeEnvironment(shells, {
-    acceptCommands: options.acceptCommands,
-    authScopes: options.authScopes,
+    ...options,
     bots: { list: { bots: [owner] } },
   });
   try {
@@ -266,7 +265,7 @@ it("lists a bot's main chat only as the bot's own row, in bot mode and in the re
 it("draws the bot groups right under the Bots header, above Pinned", async () => {
   await using screen = await renderSidebar([
     shell("thread-bot-main", 21, { pinnedAt }),
-    shell("bot-work", 24, { lineage: subagentOf("thread-bot-main") }),
+    shell("bot-work", 24, subagentOf("thread-bot-main")),
     shell("pinned-user-thread", 23, { pinnedAt }),
     shell("user-thread", 22),
   ]);

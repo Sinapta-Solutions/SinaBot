@@ -1523,10 +1523,9 @@ it.effect(
               CheckpointStore.CheckpointStore,
               unusedProductionDependency("checkpoint store"),
             ),
-            Layer.succeed(
-              CloudManagedEndpointRuntime.CloudManagedEndpointRuntime,
-              unusedProductionDependency("cloud endpoint runtime"),
-            ),
+            Layer.succeed(CloudManagedEndpointRuntime.CloudManagedEndpointRuntime, {
+              inspectConnector: Effect.succeed(null),
+            } as never),
             Layer.succeed(
               DeviceService.DeviceService,
               unusedProductionDependency("device service"),

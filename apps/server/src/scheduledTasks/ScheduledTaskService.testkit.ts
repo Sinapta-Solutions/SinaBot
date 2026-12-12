@@ -12,10 +12,12 @@ type Seed = {
   readonly [key: string]: unknown;
 };
 
-export const make = (input: {
-  readonly tasks?: ReadonlyArray<Seed>;
-  readonly onUpsert?: (change: Parameters<Service["upsert"]>[0]) => void;
-} = {}) => {
+export const make = (
+  input: {
+    readonly tasks?: ReadonlyArray<Seed>;
+    readonly onUpsert?: (change: Parameters<Service["upsert"]>[0]) => void;
+  } = {},
+) => {
   const tasks = new Map(input.tasks?.map((task) => [String(task.id), { ...task }]) ?? []);
   const enabled = new Map([...tasks].map(([id, task]) => [id, task.enabled !== false]));
   const modes = new Map([...tasks].map(([id, task]) => [id, task.runtimeMode ?? "auto"]));
@@ -65,7 +67,10 @@ export const make = (input: {
         return { task } as never;
       }),
     delete: (change) =>
-      Effect.sync(() => ({ deleted: tasks.delete(String(change.id)) }) as never),
+      Effect.sync(() => {
+        tasks.delete(String(change.id));
+        return { id: change.id } as never;
+      }),
     deleteForThread: (threadId) =>
       Effect.sync(() => {
         for (const [id, task] of tasks) {
