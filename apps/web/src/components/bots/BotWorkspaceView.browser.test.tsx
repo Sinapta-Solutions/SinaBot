@@ -171,7 +171,7 @@ it("shows the bot as working when its main thread is running", async () => {
   await expect.element(page.getByText("Working")).toBeVisible();
 });
 
-it("does not mount manage-sheet queries while Manage is closed and loads them on demand, but always reads the default model", async () => {
+it("keeps the default model cached while Manage loads its queries on demand", async () => {
   using _environment = installBotEnvironment();
   await using _screen = await renderBotWorkspace();
 
@@ -185,7 +185,8 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
   await expect.element(page.getByRole("tab", { name: "Threads" })).toBeVisible();
   // The Threads tab reads the client's own thread list, so it needs no query.
   expect([...fixture.lastRenderKinds]).toEqual([]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  // Switching tabs keeps the initial default-model read cached instead of fetching it again.
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
   expect(fixture.subscribedKinds.has("memory")).toBe(false);
   expect(fixture.subscribedKinds.has("playbooks")).toBe(false);
   expect(fixture.subscribedKinds.has("scheduled-tasks")).toBe(false);
@@ -196,35 +197,35 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
   await userEvent.click(page.getByRole("tab", { name: "Memory" }));
   await expect.element(page.getByRole("tab", { name: "Memory", selected: true })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["memory"]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   fixture.lastRenderKinds.clear();
   fixture.lastRenderAtoms.clear();
   await userEvent.click(page.getByRole("tab", { name: "Browser" }));
   await expect.element(page.getByRole("tab", { name: "Browser", selected: true })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["playbooks"]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   fixture.lastRenderKinds.clear();
   fixture.lastRenderAtoms.clear();
   await userEvent.click(page.getByRole("tab", { name: "Playbooks" }));
   await expect.element(page.getByRole("tab", { name: "Playbooks", selected: true })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["memory", "playbooks"]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   fixture.lastRenderKinds.clear();
   fixture.lastRenderAtoms.clear();
   await userEvent.click(page.getByRole("tab", { name: "Schedules" }));
   await expect.element(page.getByRole("tab", { name: "Schedules", selected: true })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["scheduled-tasks"]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   fixture.lastRenderKinds.clear();
   fixture.lastRenderAtoms.clear();
   await userEvent.click(page.getByRole("tab", { name: "Apps" }));
   await expect.element(page.getByRole("tab", { name: "Apps", selected: true })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["connected-apps"]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   // Closing Manage tears down all Manage queries.
   fixture.lastRenderKinds.clear();
@@ -234,7 +235,7 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
     .element(page.getByRole("button", { name: "Manage" }))
     .toHaveAttribute("aria-expanded", "false");
   expect([...fixture.lastRenderKinds]).toEqual([]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   // Opening Edit Bot mounts connected-apps without mounting other Manage queries.
   fixture.lastRenderKinds.clear();
@@ -244,7 +245,7 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
   await expect.element(page.getByRole("dialog")).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Bot files" })).toBeVisible();
   expect([...fixture.lastRenderKinds].toSorted()).toEqual(["connected-apps"]);
-  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(true);
+  expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 });
 
 it("re-reads a Manage tab's cached lists when the tab is shown again", async () => {

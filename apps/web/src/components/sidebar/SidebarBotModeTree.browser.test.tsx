@@ -1,6 +1,7 @@
 import appCss from "../../index.css?inline";
 import {
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   BotId,
   ORCHESTRATION_V2_WS_METHODS,
   ThreadId,
@@ -9,9 +10,12 @@ import {
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
+import { readEnvironmentServerConfigLoaded } from "~/state/entities";
+import { environmentSummaries } from "~/state/presentation";
+import { readEnvironmentScope } from "~/state/session";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -174,9 +178,12 @@ it("gives bot rows the list's own thread menu, with Settle and Un-settle", async
   await userEvent.click(screen.getByText("bot-thread-9"), { button: "right" });
   await expect.element(page.getByRole("menuitem", { name: "Settle" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(page.getByRole("menu").query()).toBeNull());
+  await userEvent.unhover(screen.getByText("bot-thread-9"));
 
-  const shelf = screen.container.querySelector<HTMLElement>('[data-sidebar-row="shelf:settled"]')!;
-  if (shelf.getAttribute("aria-expanded") === "false") await userEvent.click(shelf);
+  const shelf = screen.getByTestId("sidebar-settled-shelf-toggle");
+  if (shelf.element().getAttribute("aria-expanded") === "false") await userEvent.click(shelf);
+  await userEvent.unhover(shelf);
   await userEvent.click(screen.getByText("bot-settled"), { button: "right" });
   await expect.element(page.getByRole("menuitem", { name: "Un-settle" })).toBeVisible();
 });
@@ -304,7 +311,7 @@ it("draws the bot groups right under the Bots header, above Pinned", async () =>
 /** Drags one row down past another's middle with the pointer events the sidebar's sensor reads. */
 async function dragRowBelow(container: HTMLElement, from: string, past: string) {
   const row = (id: string) =>
-    container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"] [data-sidebar-row]`)!;
+    container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"]`)!;
   const source = row(from).getBoundingClientRect();
   const target = row(past).getBoundingClientRect();
   const start = { x: source.left + 20, y: source.top + source.height / 2 };
@@ -321,9 +328,11 @@ async function dragRowBelow(container: HTMLElement, from: string, past: string) 
       clientX: point.x,
       clientY: point.y,
     });
-  row(from).dispatchEvent(pointer("pointerdown", start, 1));
+  await act(() => row(from).dispatchEvent(pointer("pointerdown", start, 1)));
   // Past the sensor's activation distance, then wait for the row to lift before moving on.
-  document.dispatchEvent(pointer("pointermove", { x: start.x, y: start.y + 10 }, 1));
+  await act(() =>
+    document.dispatchEvent(pointer("pointermove", { x: start.x, y: start.y + 10 }, 1)),
+  );
   await vi.waitFor(() => expect(row(from).closest("li")?.className).toContain("z-20"));
   const liftedY = () =>
     Number(
@@ -333,10 +342,10 @@ async function dragRowBelow(container: HTMLElement, from: string, past: string) 
   for (let step = 1; step <= 4; step += 1) {
     const y = start.y + ((end.y - start.y) * step) / 4;
     const before = liftedY();
-    document.dispatchEvent(pointer("pointermove", { x: end.x, y }, 1));
+    await act(() => document.dispatchEvent(pointer("pointermove", { x: end.x, y }, 1)));
     await vi.waitFor(() => expect(liftedY()).toBeGreaterThan(before));
   }
-  document.dispatchEvent(pointer("pointerup", end, 0));
+  await act(() => document.dispatchEvent(pointer("pointerup", end, 0)));
 }
 
 it("reorders pinned threads by dragging in bot mode", async () => {
@@ -348,7 +357,7 @@ it("reorders pinned threads by dragging in bot mode", async () => {
     ],
     {
       acceptCommands: true,
-      authScopes: [AuthOrchestrationOperateScope],
+      authScopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
     },
   );
   await expect
@@ -357,6 +366,13 @@ it("reorders pinned threads by dragging in bot mode", async () => {
   await vi.waitFor(() =>
     expect(pinnedRowIds(screen.container)).toEqual(["pinned-first", "pinned-second"]),
   );
+  await vi.waitFor(() => {
+    expect(readEnvironmentScope(ENVIRONMENT_ID, AuthOrchestrationOperateScope)).toBe(true);
+    expect(appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom)).toContain(
+      ENVIRONMENT_ID,
+    );
+    expect(readEnvironmentServerConfigLoaded(ENVIRONMENT_ID)).toBe(true);
+  });
   await expect
     .element(screen.getByRole("button", { name: "Settle thread" }).first())
     .not.toHaveAttribute("aria-disabled", "true");
@@ -378,12 +394,21 @@ it("reorders pinned threads by dragging in bot mode", async () => {
 it("shows a read-only connection's pin and settle actions disabled, with the reason", async () => {
   await using screen = await renderSidebar(
     [shell("pinned-user-thread", 21, { pinnedAt }), shell("user-thread", 22)],
-    { authScopes: [] },
+    { authScopes: [AuthOrchestrationReadScope] },
   );
 
+  await vi.waitFor(() => {
+    expect(readEnvironmentScope(ENVIRONMENT_ID, AuthOrchestrationReadScope)).toBe(true);
+    expect(readEnvironmentScope(ENVIRONMENT_ID, AuthOrchestrationOperateScope)).toBe(false);
+  });
   const settle = screen.getByRole("button", { name: "Settle thread" }).first();
   await expect.element(settle).toHaveAttribute("aria-disabled", "true");
+  await expect
+    .element(screen.getByRole("img", { name: /Read-only connection/ }))
+    .toBeInTheDocument();
+  await userEvent.unhover(settle);
   await userEvent.click(screen.getByText("user-thread"), { button: "right" });
+  await expect.element(page.getByRole("menu")).toBeVisible();
   for (const label of ["Pin", "Settle"]) {
     const item = page.getByRole("menuitem", { name: new RegExp(`^${label}`) });
     await expect.element(item).toHaveAttribute("aria-disabled", "true");

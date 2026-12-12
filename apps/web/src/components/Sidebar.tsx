@@ -432,6 +432,7 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly settledBotDelegatedUnderParent: ReadonlySet<string>;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -484,6 +485,7 @@ function useSidebarThreads(input: {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly settledBotDelegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
@@ -501,6 +503,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     threads,
     delegatedUnderParent,
+    settledBotDelegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
@@ -554,6 +557,7 @@ function useSidebarThreads(input: {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
+    settledBotDelegatedUnderParent,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -707,19 +711,33 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
+    settledBotDelegatedUnderParent,
     serverConfigs,
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend,
   } = input;
   const preciseNow = new Date().toISOString();
+  let filteredDelegatedUnderParent: Set<string> | null = null;
+  for (const thread of threads) {
+    const key = threadShellKey(thread);
+    if (
+      !settledBotDelegatedUnderParent.has(key) ||
+      !delegatedUnderParent.has(key) ||
+      effectiveSnoozed(thread, { now: preciseNow })
+    ) {
+      continue;
+    }
+    filteredDelegatedUnderParent ??= new Set(delegatedUnderParent);
+    filteredDelegatedUnderParent.delete(key);
+  }
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = partitionThreadList({
     threads,
     now: preciseNow,
     scopedProjectKeys,
-    delegatedUnderParent,
+    delegatedUnderParent: filteredDelegatedUnderParent ?? delegatedUnderParent,
     snoozeEnvironmentIds: serverConfigs,
     settlementEnvironmentIds: serverConfigs,
     workingShelfEnabled,
@@ -1360,6 +1378,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const sidebarThreadList = sidebarBots.listThreads(listedThreads);
+  // The partition applies its precise snooze clock to these bot-owned Settled candidates.
+  const settledBotDelegatedUnderParent = new Set<string>();
+  if (sidebarBots.treeShown) {
+    for (const thread of sidebarThreadList) {
+      if (
+        !serverConfigs.has(thread.environmentId) ||
+        thread.settledOverride !== "settled" ||
+        sidebarBots.ownRowKey(scopeThreadRef(thread.environmentId, thread.id)) === null
+      ) {
+        continue;
+      }
+      const key = threadShellKey(thread);
+      if (delegatedUnderParent.has(key)) settledBotDelegatedUnderParent.add(key);
+    }
+  }
+
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -1401,8 +1436,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: sidebarBots.listThreads(listedThreads),
+    threads: sidebarThreadList,
     delegatedUnderParent,
+    settledBotDelegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
