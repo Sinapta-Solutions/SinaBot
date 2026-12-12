@@ -105,13 +105,24 @@ async function renderSidebar(
     ...options,
     bots: { list: { bots: [owner] } },
   });
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  let styles: HTMLStyleElement | null = null;
+  let viewportChanged = false;
   try {
+    await page.viewport(1280, 800);
+    viewportChanged = true;
+    styles = document.createElement("style");
+    styles.textContent = appCss;
+    document.head.append(styles);
+    const container = document.createElement("div");
+    container.style.height = "800px";
     const screen = await render(
       <AppAtomRegistryProvider>
         <SidebarProvider>
           <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
         </SidebarProvider>
       </AppAtomRegistryProvider>,
+      { container },
     );
     return {
       ...screen,
@@ -123,7 +134,12 @@ async function renderSidebar(
           try {
             environment[Symbol.dispose]();
           } finally {
-            connection[Symbol.dispose]();
+            try {
+              connection[Symbol.dispose]();
+            } finally {
+              styles?.remove();
+              if (viewportChanged) await page.viewport(viewport.width, viewport.height);
+            }
           }
         }
       },
@@ -132,7 +148,12 @@ async function renderSidebar(
     try {
       environment[Symbol.dispose]();
     } finally {
-      connection[Symbol.dispose]();
+      try {
+        connection[Symbol.dispose]();
+      } finally {
+        styles?.remove();
+        if (viewportChanged) await page.viewport(viewport.width, viewport.height);
+      }
     }
     throw error;
   }
@@ -175,7 +196,10 @@ it("gives bot rows the list's own thread menu, with Settle and Un-settle", async
   await expect
     .element(screen.getByRole("button", { name: "Settle thread" }).first())
     .not.toHaveAttribute("aria-disabled", "true");
-  await userEvent.click(screen.getByText("bot-thread-9"), { button: "right" });
+  const botThread = screen.getByText("bot-thread-9");
+  await expect.element(botThread).toBeInTheDocument();
+  const botThreadRow = botThread.element().closest<HTMLElement>("[data-sidebar-row]")!;
+  await userEvent.click(botThreadRow, { button: "right" });
   await expect.element(page.getByRole("menuitem", { name: "Settle" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(page.getByRole("menu").query()).toBeNull());
@@ -184,7 +208,10 @@ it("gives bot rows the list's own thread menu, with Settle and Un-settle", async
   const shelf = screen.getByTestId("sidebar-settled-shelf-toggle");
   if (shelf.element().getAttribute("aria-expanded") === "false") await userEvent.click(shelf);
   await userEvent.unhover(shelf);
-  await userEvent.click(screen.getByText("bot-settled"), { button: "right" });
+  const settledTitle = screen.getByText("bot-settled");
+  await expect.element(settledTitle).toBeInTheDocument();
+  const settledRow = settledTitle.element().closest<HTMLElement>("[data-sidebar-row]")!;
+  await userEvent.click(settledRow, { button: "right" });
   await expect.element(page.getByRole("menuitem", { name: "Un-settle" })).toBeVisible();
 });
 
@@ -219,36 +246,29 @@ it("groups the work a bot's main chat delegated under the bot, and leaves forks 
 });
 
 it("never draws the bot count under the header's actions, even with a mouse-focused action", async () => {
-  const style = document.createElement("style");
-  style.textContent = appCss;
-  document.head.append(style);
-  try {
-    await using screen = await renderSidebar();
-    const header = screen.getByTestId("sidebar-bots-toggle");
-    const botMode = screen.getByRole("button", { name: "Bot mode" });
-    // Off, then on again: a mouse click leaves focus on the toggle without :focus-visible.
-    await userEvent.click(botMode);
-    await expect.element(header).toHaveTextContent("Bots1");
-    await userEvent.click(botMode);
-    await userEvent.click(botMode);
-    await userEvent.unhover(header);
-    expect(document.activeElement).toBe(botMode.element());
-    const count = Array.from(header.element().querySelectorAll("span")).find(
-      (span) => span.textContent === "1",
-    )!;
-    const actions = botMode.element().closest<HTMLElement>("[data-bots-header-actions]")!;
-    expect(getComputedStyle(actions).opacity).toBe("1");
-    expect(getComputedStyle(count).visibility).toBe("hidden");
+  await using screen = await renderSidebar();
+  const header = screen.getByTestId("sidebar-bots-toggle");
+  const botMode = screen.getByRole("button", { name: "Bot mode" });
+  // Off, then on again: a mouse click leaves focus on the toggle without :focus-visible.
+  await userEvent.click(botMode);
+  await expect.element(header).toHaveTextContent("Bots1");
+  await userEvent.click(botMode);
+  await userEvent.click(botMode);
+  await userEvent.unhover(header);
+  expect(document.activeElement).toBe(botMode.element());
+  const count = Array.from(header.element().querySelectorAll("span")).find(
+    (span) => span.textContent === "1",
+  )!;
+  const actions = botMode.element().closest<HTMLElement>("[data-bots-header-actions]")!;
+  expect(getComputedStyle(actions).opacity).toBe("1");
+  expect(getComputedStyle(count).visibility).toBe("hidden");
 
-    // Bot mode keeps one header row: no count, the actions shown, the chevron collapsing every bot.
-    await userEvent.click(botMode);
-    await expect.element(header).toHaveAccessibleName("Collapse all bots");
-    expect(header.element().textContent).toBe("Bots");
-    expect(screen.getByText("All threads").query()).toBeNull();
-    expect(getComputedStyle(actions).opacity).toBe("1");
-  } finally {
-    style.remove();
-  }
+  // Bot mode keeps one header row: no count, the actions shown, the chevron collapsing every bot.
+  await userEvent.click(botMode);
+  await expect.element(header).toHaveAccessibleName("Collapse all bots");
+  expect(header.element().textContent).toBe("Bots");
+  expect(screen.getByText("All threads").query()).toBeNull();
+  expect(getComputedStyle(actions).opacity).toBe("1");
 });
 
 const pinnedAt = "2026-04-25T08:00:00.000Z";
@@ -312,10 +332,14 @@ it("draws the bot groups right under the Bots header, above Pinned", async () =>
 async function dragRowBelow(container: HTMLElement, from: string, past: string) {
   const row = (id: string) =>
     container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"]`)!;
-  const source = row(from).getBoundingClientRect();
-  const target = row(past).getBoundingClientRect();
+  const sourceRow = row(from);
+  const targetRow = row(past);
+  const source = sourceRow.getBoundingClientRect();
+  const target = targetRow.getBoundingClientRect();
   const start = { x: source.left + 20, y: source.top + source.height / 2 };
   const end = { x: start.x, y: target.top + target.height * 0.7 };
+  expect(document.elementFromPoint(start.x, start.y)?.closest("li")).toBe(sourceRow);
+  expect(document.elementFromPoint(end.x, end.y)?.closest("li")).toBe(targetRow);
   const pointer = (type: string, point: { x: number; y: number }, buttons: number) =>
     new PointerEvent(type, {
       bubbles: true,
@@ -407,7 +431,10 @@ it("shows a read-only connection's pin and settle actions disabled, with the rea
     .element(screen.getByRole("img", { name: /Read-only connection/ }))
     .toBeInTheDocument();
   await userEvent.unhover(settle);
-  await userEvent.click(screen.getByText("user-thread"), { button: "right" });
+  const userThread = screen.getByText("user-thread", { exact: true });
+  await expect.element(userThread).toBeInTheDocument();
+  const userThreadRow = userThread.element().closest<HTMLElement>("[data-sidebar-row]")!;
+  await userEvent.click(userThreadRow, { button: "right" });
   await expect.element(page.getByRole("menu")).toBeVisible();
   for (const label of ["Pin", "Settle"]) {
     const item = page.getByRole("menuitem", { name: new RegExp(`^${label}`) });

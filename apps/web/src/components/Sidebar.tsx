@@ -49,6 +49,7 @@ import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import {
   filterSearchableThreads,
@@ -720,7 +721,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const preciseNow = new Date().toISOString();
   let filteredDelegatedUnderParent: Set<string> | null = null;
   for (const thread of threads) {
-    const key = threadShellKey(thread);
+    const key = threadKey(scopeThreadRef(thread.environmentId, thread.id));
     if (
       !settledBotDelegatedUnderParent.has(key) ||
       !delegatedUnderParent.has(key) ||
@@ -1390,7 +1391,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ) {
         continue;
       }
-      const key = threadShellKey(thread);
+      const key = threadKey(scopeThreadRef(thread.environmentId, thread.id));
       if (delegatedUnderParent.has(key)) settledBotDelegatedUnderParent.add(key);
     }
   }
@@ -1959,7 +1960,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // R3: the bot tree owns its order too, but its Pinned section reorders as the list's does.
   const isContextDrag =
     projectFolders !== null ||
-    (botTree !== null && dragState?.activeSection !== "pinned") ||
+    (botTree !== null && dragState !== null && dragState.activeSection !== "pinned") ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);

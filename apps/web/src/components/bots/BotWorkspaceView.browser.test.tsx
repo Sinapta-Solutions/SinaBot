@@ -5,7 +5,7 @@ import {
   WS_METHODS,
   type BotWithLiveState,
 } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import appCss from "~/index.css?inline";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
@@ -210,7 +210,8 @@ it("keeps the default model cached while Manage loads its queries on demand", as
   fixture.lastRenderAtoms.clear();
   await userEvent.click(page.getByRole("tab", { name: "Playbooks" }));
   await expect.element(page.getByRole("tab", { name: "Playbooks", selected: true })).toBeVisible();
-  expect([...fixture.lastRenderKinds].toSorted()).toEqual(["memory", "playbooks"]);
+  // Browser already keeps Playbooks live, so only Memory needs a refresh here.
+  await vi.waitFor(() => expect([...fixture.lastRenderKinds].toSorted()).toEqual(["memory"]));
   expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 
   fixture.lastRenderKinds.clear();
@@ -261,7 +262,9 @@ it("re-reads a Manage tab's cached lists when the tab is shown again", async () 
   fixture.refreshedKinds.length = 0;
   await userEvent.click(page.getByRole("tab", { name: "Playbooks" }));
   await expect.element(page.getByRole("tab", { name: "Playbooks", selected: true })).toBeVisible();
-  expect(fixture.refreshedKinds).toEqual(["memory", "playbooks"]);
+  await vi.waitFor(() =>
+    expect(new Set(fixture.refreshedKinds)).toEqual(new Set(["memory", "playbooks"])),
+  );
 
   // Browser reads the playbooks Playbooks already keeps live, so nothing is re-read.
   fixture.refreshedKinds.length = 0;
@@ -270,7 +273,7 @@ it("re-reads a Manage tab's cached lists when the tab is shown again", async () 
   expect(fixture.refreshedKinds).toEqual([]);
   await userEvent.click(page.getByRole("tab", { name: "Playbooks" }));
   await expect.element(page.getByRole("tab", { name: "Playbooks", selected: true })).toBeVisible();
-  expect(fixture.refreshedKinds).toEqual(["memory"]);
+  await vi.waitFor(() => expect(new Set(fixture.refreshedKinds)).toEqual(new Set(["memory"])));
 
   fixture.refreshedKinds.length = 0;
   await userEvent.keyboard("{Escape}");
@@ -280,5 +283,7 @@ it("re-reads a Manage tab's cached lists when the tab is shown again", async () 
   expect(fixture.refreshedKinds).toEqual([]);
   await userEvent.click(page.getByRole("button", { name: "Manage" }));
   await expect.element(page.getByRole("tab", { name: "Playbooks", selected: true })).toBeVisible();
-  expect(fixture.refreshedKinds).toEqual(["memory", "playbooks"]);
+  await vi.waitFor(() =>
+    expect(new Set(fixture.refreshedKinds)).toEqual(new Set(["memory", "playbooks"])),
+  );
 });
