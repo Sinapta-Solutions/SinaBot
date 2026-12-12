@@ -169,6 +169,12 @@ const browserTestProject = {
         resetPointer: async ({ page }) => {
           await page.mouse.move(-1, -1);
         },
+        pointerMove: async ({ page, frame }, x, y) => {
+          const frameElement = await (await frame()).frameElement();
+          const bounds = await frameElement.boundingBox();
+          if (bounds === null) throw new Error("The browser test iframe is not visible.");
+          await page.mouse.move(bounds.x + x, bounds.y + y);
+        },
         // A press held across a render: userEvent only offers whole clicks.
         pointerDown: async ({ page }) => {
           await page.mouse.down();

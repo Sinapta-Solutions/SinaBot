@@ -241,8 +241,11 @@ it("groups the work a bot's main chat delegated under the bot, and leaves forks 
   expect(screen.getByText("user-subagent").query()).toBeNull();
 
   const botMode = screen.getByRole("button", { name: "Bot mode" });
-  await userEvent.click(botMode);
+  botMode.element().focus();
+  expect(document.activeElement).toBe(botMode.element());
+  await userEvent.keyboard(" ");
   await expect.element(botMode).toHaveAttribute("aria-pressed", "false");
+  await vi.waitFor(() => expect(localStorage.getItem(BOT_MODE_KEY)).toBe("false"));
   await vi.waitFor(() => {
     expect(screen.getByText("delegated-from-linked").query()).toBeNull();
     expect(screen.getByText("bot-chat-subagent").query()).toBeNull();
@@ -336,12 +339,34 @@ it("draws the bot groups right under the Bots header, above Pinned", async () =>
 async function dragRowBelow(container: HTMLElement, from: string, past: string) {
   const row = (id: string) =>
     container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"] [data-sidebar-row]`)!;
-  await userEvent.hover(row(from));
+  const source = row(from);
+  const target = row(past);
+  const list = source.closest("ul")!;
+  const pointOnRow = (element: HTMLElement) => {
+    const bounds = element.getBoundingClientRect();
+    const point = {
+      x: Math.min(bounds.left + 24, bounds.right - 1),
+      y: bounds.top + bounds.height / 2,
+    };
+    const hit = document.elementFromPoint(point.x, point.y);
+    expect(list.contains(hit)).toBe(true);
+    expect(element.contains(hit)).toBe(true);
+    expect(hit?.closest("button")).toBeNull();
+    const listBounds = list.getBoundingClientRect();
+    expect(point.x).toBeGreaterThanOrEqual(listBounds.left);
+    expect(point.x).toBeLessThanOrEqual(listBounds.right);
+    expect(point.y).toBeGreaterThanOrEqual(listBounds.top);
+    expect(point.y).toBeLessThanOrEqual(listBounds.bottom);
+    return point;
+  };
+  const sourcePoint = pointOnRow(source);
+  const targetPoint = pointOnRow(target);
+  await commands.pointerMove(sourcePoint.x, sourcePoint.y);
   let pressed = false;
   try {
     await commands.pointerDown();
     pressed = true;
-    await userEvent.hover(row(past));
+    await commands.pointerMove(targetPoint.x, targetPoint.y);
     await vi.waitFor(() => expect(row(from).closest("li")?.className).toContain("z-20"));
   } finally {
     if (pressed) await commands.pointerUp();
