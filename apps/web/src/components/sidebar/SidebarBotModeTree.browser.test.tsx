@@ -124,6 +124,7 @@ async function renderSidebar(
     styles.textContent = appCss;
     document.head.append(styles);
     const container = document.createElement("div");
+    container.id = "sidebar-bot-mode-test";
     container.style.height = "800px";
     const screen = await render(
       <AppAtomRegistryProvider>
@@ -250,8 +251,9 @@ it("groups the work a bot's main chat delegated under the bot, and leaves forks 
   expect(screen.getByText("user-subagent").query()).toBeNull();
 
   const botMode = screen.getByRole("button", { name: "Bot mode" });
-  botMode.element().focus();
-  expect(document.activeElement).toBe(botMode.element());
+  const botModeElement = botMode.element();
+  botModeElement.focus();
+  expect(document.activeElement).toBe(botModeElement);
   await userEvent.keyboard(" ");
   await expect.element(botMode).toHaveAttribute("aria-pressed", "false");
   await vi.waitFor(() => expect(localStorage.getItem(BOT_MODE_KEY)).toBe("false"));
