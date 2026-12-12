@@ -27,6 +27,7 @@ async function renderBanner() {
       stubGlobal("desktopBridge", {
         getAppBranding: () => ({ baseName: "SinaBot" }),
         getSystemLocale: () => "en-US",
+        getLocalEnvironmentEnabled: () => true,
         getLocalEnvironmentBearerToken: async () => "test-bearer",
         getLocalEnvironmentBootstraps: () => [],
       }),

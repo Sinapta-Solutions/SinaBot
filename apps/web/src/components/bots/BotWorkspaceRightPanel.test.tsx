@@ -155,8 +155,12 @@ function connectedApp(
 }
 
 async function renderGT(node: ReactNode): Promise<string> {
-  await getTranslationsSnapshot("en-US");
-  return renderToStaticMarkup(<GTProvider locale="en-US">{node}</GTProvider>);
+  const translations = await getTranslationsSnapshot("en-US");
+  return renderToStaticMarkup(
+    <GTProvider locale="en-US" translations={translations}>
+      {node}
+    </GTProvider>,
+  );
 }
 
 function panelMarkup(

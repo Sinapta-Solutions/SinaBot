@@ -9,9 +9,11 @@ import {
 import { expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 
 import { render } from "../../../test/render";
 import { CODEX_PROVIDER, PROJECT_ID, installFakeEnvironment } from "../../../test/fakeEnvironment";
+import { installFakeConnectionRuntime } from "../../../test/fakeConnectionRuntime";
 import { BotWorkspaceView } from "./BotWorkspaceView";
 
 const botId = BotId.make("bot:a");
@@ -57,42 +59,66 @@ function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
     [WS_METHODS.botsConnectedAppsCatalog, "connected-apps"],
     [WS_METHODS.scheduledTasksSubscribe, "scheduled-tasks"],
   ]);
-  return installFakeEnvironment(
-    [
+  const connection = installFakeConnectionRuntime();
+  try {
+    const environment = installFakeEnvironment(
+      [
+        {
+          id: mainThreadId,
+          title: "Ada main thread",
+          ...(bot.preferredModelSelection == null
+            ? {}
+            : { modelSelection: bot.preferredModelSelection }),
+          runs: [],
+          items: [],
+          runtimeStatus,
+          ...(runtimeStatus === "running" ? { activeRunId: RunId.make("run:ada") } : {}),
+        },
+      ],
       {
-        id: mainThreadId,
-        title: "Ada main thread",
-        ...(bot.preferredModelSelection == null
-          ? {}
-          : { modelSelection: bot.preferredModelSelection }),
-        runs: [],
-        items: [],
-        runtimeStatus,
-        ...(runtimeStatus === "running" ? { activeRunId: RunId.make("run:ada") } : {}),
+        providers: [CODEX_PROVIDER],
+        bots: { list: { bots: [bot] } },
+        scheduledTasks: { tasks: [] },
+        onRpcCall: ({ method }) => {
+          const kind = kinds.get(method);
+          if (kind !== undefined) {
+            fixture.subscribedKinds.add(kind);
+            fixture.lastRenderKinds.add(kind);
+            fixture.refreshedKinds.push(kind);
+          }
+          if (method === WS_METHODS.botsSettingsGet) {
+            fixture.lastRenderAtoms.add("bots-default-model");
+          }
+        },
       },
-    ],
-    {
-      providers: [CODEX_PROVIDER],
-      bots: { list: { bots: [bot] } },
-      scheduledTasks: { tasks: [] },
-      onRpcCall: ({ method }) => {
-        const kind = kinds.get(method);
-        if (kind !== undefined) {
-          fixture.subscribedKinds.add(kind);
-          fixture.lastRenderKinds.add(kind);
-          fixture.refreshedKinds.push(kind);
-        }
-        if (method === WS_METHODS.botsSettingsGet) {
-          fixture.lastRenderAtoms.add("bots-default-model");
+    );
+    return {
+      rpcCalls: environment.rpcCalls,
+      [Symbol.dispose]() {
+        try {
+          environment[Symbol.dispose]();
+        } finally {
+          connection[Symbol.dispose]();
         }
       },
-    },
+    };
+  } catch (error) {
+    connection[Symbol.dispose]();
+    throw error;
+  }
+}
+
+function renderBotWorkspace() {
+  return render(
+    <AppAtomRegistryProvider>
+      <BotWorkspaceView botId={botId} />
+    </AppAtomRegistryProvider>,
   );
 }
 
 it("renders the bot header and leaves Manage closed by default", async () => {
   using _environment = installBotEnvironment();
-  await using _screen = await render(<BotWorkspaceView botId={botId} />);
+  await using _screen = await renderBotWorkspace();
 
   await expect.element(page.getByText("Ada")).toBeVisible();
   await expect.element(page.getByText("@ada")).toBeVisible();
@@ -104,19 +130,19 @@ it("renders the bot header and leaves Manage closed by default", async () => {
 
 it("shows the bot as idle when its main thread is idle", async () => {
   using _environment = installBotEnvironment();
-  await using _screen = await render(<BotWorkspaceView botId={botId} />);
+  await using _screen = await renderBotWorkspace();
   await expect.element(page.getByText("Idle")).toBeVisible();
 });
 
 it("shows the bot as working when its main thread is running", async () => {
   using _environment = installBotEnvironment("running");
-  await using _screen = await render(<BotWorkspaceView botId={botId} />);
+  await using _screen = await renderBotWorkspace();
   await expect.element(page.getByText("Working")).toBeVisible();
 });
 
 it("does not mount manage-sheet queries while Manage is closed and loads them on demand, but always reads the default model", async () => {
   using _environment = installBotEnvironment();
-  await using _screen = await render(<BotWorkspaceView botId={botId} />);
+  await using _screen = await renderBotWorkspace();
 
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
   expect([...fixture.subscribedKinds]).toEqual([]);
@@ -192,7 +218,7 @@ it("does not mount manage-sheet queries while Manage is closed and loads them on
 
 it("re-reads a Manage tab's cached lists when the tab is shown again", async () => {
   using _environment = installBotEnvironment();
-  await using _screen = await render(<BotWorkspaceView botId={botId} />);
+  await using _screen = await renderBotWorkspace();
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
   expect(fixture.refreshedKinds).toEqual([]);
 

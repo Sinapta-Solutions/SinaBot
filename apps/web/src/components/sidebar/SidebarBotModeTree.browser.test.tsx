@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 
 import { render } from "../../../test/render";
 import {
@@ -17,6 +18,7 @@ import {
   installFakeEnvironment,
   type FakeThread,
 } from "../../../test/fakeEnvironment";
+import { installFakeConnectionRuntime } from "../../../test/fakeConnectionRuntime";
 import Sidebar from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
 
@@ -94,28 +96,40 @@ async function renderSidebar(
 ) {
   localStorage.setItem(BOT_MODE_KEY, "true");
   localStorage.removeItem(COLLAPSED_KEY);
+  const connection = installFakeConnectionRuntime();
   const environment = installFakeEnvironment(shells, {
     ...options,
     bots: { list: { bots: [owner] } },
   });
   try {
     const screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
+      <AppAtomRegistryProvider>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </AppAtomRegistryProvider>,
     );
-    return Object.assign(screen, {
+    return {
+      ...screen,
       rpcCalls: environment.rpcCalls,
       async [Symbol.asyncDispose]() {
         try {
           await screen[Symbol.asyncDispose]();
         } finally {
-          environment[Symbol.dispose]();
+          try {
+            environment[Symbol.dispose]();
+          } finally {
+            connection[Symbol.dispose]();
+          }
         }
       },
-    });
+    };
   } catch (error) {
-    environment[Symbol.dispose]();
+    try {
+      environment[Symbol.dispose]();
+    } finally {
+      connection[Symbol.dispose]();
+    }
     throw error;
   }
 }
