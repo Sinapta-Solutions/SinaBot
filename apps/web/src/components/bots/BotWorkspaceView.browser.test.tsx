@@ -62,7 +62,9 @@ function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
       {
         id: mainThreadId,
         title: "Ada main thread",
-        modelSelection: bot.preferredModelSelection ?? undefined,
+        ...(bot.preferredModelSelection == null
+          ? {}
+          : { modelSelection: bot.preferredModelSelection }),
         runs: [],
         items: [],
         runtimeStatus,

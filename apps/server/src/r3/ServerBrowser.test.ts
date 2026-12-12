@@ -23,7 +23,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import type { BrowserContext, Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { beforeEach, expect, vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
@@ -177,6 +177,14 @@ const makeTestContexts: Parameters<typeof ServerBrowser.layerWithContextFactory>
   },
   async close() {
     for (const context of contexts) await context.close();
+  },
+  async scratchPage(): Promise<Page> {
+    const context = contexts[0];
+    if (!context) throw new Error("The workflow recorder needs an open preview tab.");
+    return context.page as unknown as Page;
+  },
+  async connectDesktopPage(_endpoint: string): Promise<{ browser: Browser; page: Page }> {
+    throw new Error("Unexpected desktop browser connection in the server browser tests.");
   },
 });
 

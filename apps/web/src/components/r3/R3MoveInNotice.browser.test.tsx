@@ -2,6 +2,7 @@ import appCss from "../../index.css?inline";
 import type { R3MoveInView } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { AsyncResult } from "effect/reactivity";
 
 import { render } from "../../../test/render";
 
@@ -55,7 +56,7 @@ const view = (patch: Partial<R3MoveInView["record"]> = {}): R3MoveInView => ({
 });
 
 it("tells an R3-only machine everything moved, and stops T3 Code opening by itself by default", async () => {
-  const acknowledged = vi.fn(() => Promise.resolve({ _tag: "Success", value: undefined }));
+  const acknowledged = vi.fn(() => Promise.resolve(AsyncResult.success(undefined)));
   const onClose = vi.fn();
   using _styles = appStyles();
   await using _screen = await render(
@@ -84,7 +85,7 @@ it("tells an R3-only machine everything moved, and stops T3 Code opening by itse
 });
 
 it("tells a machine that had T3 Code what it kept, and leaves T3's startup alone when asked", async () => {
-  const acknowledged = vi.fn(() => Promise.resolve({ _tag: "Success", value: undefined }));
+  const acknowledged = vi.fn(() => Promise.resolve(AsyncResult.success(undefined)));
   const onClose = vi.fn();
   using _styles = appStyles();
   await using _screen = await render(
@@ -134,7 +135,7 @@ it("tells a machine that had T3 Code what it kept, and leaves T3's startup alone
 });
 
 it("reopens from Settings without acknowledging again or offering the switch", async () => {
-  const acknowledged = vi.fn(() => Promise.resolve({ _tag: "Success", value: undefined }));
+  const acknowledged = vi.fn(() => Promise.resolve(AsyncResult.success(undefined)));
   const onClose = vi.fn();
   using _styles = appStyles();
   await using _screen = await render(

@@ -18,11 +18,13 @@ const streamMethods = new Set<PropertyKey>([
   "streamDomainEventsFrom",
 ]);
 
-export const make = (input: {
-  readonly shells?: ReadonlyArray<ShellSeed>;
-  readonly at?: string;
-  readonly overrides?: Partial<Service>;
-} = {}) => {
+export const make = (
+  input: {
+    readonly shells?: ReadonlyArray<ShellSeed>;
+    readonly at?: string;
+    readonly overrides?: Partial<Service>;
+  } = {},
+) => {
   const shells = new Map((input.shells ?? []).map((shell) => [shell.id, { ...shell }]));
   const commands: Array<Command> = [];
   const settled: Array<Parameters<Service["settleThread"]>[0]> = [];
@@ -30,7 +32,8 @@ export const make = (input: {
     getThreadShell: (id) => Effect.succeed((shells.get(id) ?? null) as never),
     dispatch: (command) => {
       commands.push(command);
-      const shell = shells.get(command.threadId);
+      const threadId = "threadId" in command ? command.threadId : undefined;
+      const shell = threadId === undefined ? undefined : shells.get(threadId);
       if (shell !== undefined) {
         const updated =
           command.type === "thread.pin"
@@ -42,7 +45,7 @@ export const make = (input: {
                 : command.type === "thread.metadata.update"
                   ? { ...shell, title: command.title }
                   : shell;
-        shells.set(command.threadId, updated);
+        if (threadId !== undefined) shells.set(threadId, updated);
       }
       return Effect.succeed({ sequence: commands.length, storedEvents: [] });
     },

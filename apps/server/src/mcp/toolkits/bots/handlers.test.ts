@@ -34,6 +34,7 @@ import * as BotStore from "../../../bots/BotStore.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementServiceTestkit from "../../../orchestration-v2/ThreadManagementService.testkit.ts";
+import type * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -108,7 +109,9 @@ const harness = (input?: {
   readonly bots?: ReadonlyArray<BotRecord>;
   readonly launched?: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly mainThreadWrites?: Array<{ readonly id: BotId; readonly threadId: ThreadId | null }>;
-  readonly sent?: Array<ThreadManagement.ThreadManagementSendInput>;
+  readonly sent?: Array<
+    Parameters<ThreadManagementService.ThreadManagementService["Service"]["sendToThread"]>[0]
+  >;
   readonly memoryWrites?: Array<{
     readonly relativePath: string;
     readonly content: string;
@@ -207,7 +210,7 @@ const harness = (input?: {
             archivedAt: update.archived ? at : current.archivedAt,
           };
         }),
-    } as never),
+    } satisfies Partial<BotService.BotService["Service"]> as never),
     Layer.succeed(BotStore.BotStore, {
       getBot: (id) => Effect.succeed(bots.find((record) => record.id === id) ?? null),
       listBots: () => Effect.succeed(bots),
@@ -219,7 +222,7 @@ const harness = (input?: {
           checkupOffered = true;
           return first;
         }),
-    } as never),
+    } satisfies Partial<BotStore.BotStore["Service"]> as never),
     Layer.succeed(BotMemoryService.BotMemoryService, {
       readFile: () => Effect.succeed(null),
       writeFile: (_bot, write) => {
@@ -243,7 +246,7 @@ const harness = (input?: {
           content: playbook.content,
           updatedAt: at,
         } as never),
-    } as never),
+    } satisfies Partial<BotMemoryService.BotMemoryService["Service"]> as never),
     Layer.succeed(ThreadLaunch.ThreadLaunchService, {
       launch: (launch) => {
         input?.launched?.push(launch);
@@ -261,7 +264,7 @@ const harness = (input?: {
           resumed: false,
         } as never);
       },
-    } as never),
+    } satisfies Partial<ThreadLaunch.ThreadLaunchService["Service"]> as never),
     ThreadManagementServiceTestkit.make({
       overrides: {
         getThreadShell: (id) =>
@@ -302,7 +305,7 @@ const harness = (input?: {
     Layer.succeed(ProjectService.ProjectService, {
       getById: (id) =>
         Effect.succeed(id === projectId ? Option.some({ id } as never) : Option.none()),
-    } as never),
+    } satisfies Partial<ProjectService.ProjectService["Service"]> as never),
     ScheduledTaskServiceTestkit.make({
       tasks: [...(input?.routines?.values() ?? [])],
       onUpsert: (schedule) => input?.routines?.set(schedule.id!, schedule),
@@ -323,7 +326,7 @@ const harness = (input?: {
           promptInstructions: "",
         }),
       endpointFor: (id) => Effect.succeed(id === "gmail" ? { url: "https://mail.test/mcp" } : null),
-    } as never),
+    } satisfies Partial<BotConnectedAppsService.BotConnectedAppsService["Service"]> as never),
     Layer.succeed(ConnectedAppMcpClient.ConnectedAppMcpClient, {
       listTools: () =>
         Effect.succeed([{ name: "search", annotations: { readOnlyHint: true } }, { name: "send" }]),
@@ -332,7 +335,7 @@ const harness = (input?: {
           input?.appCalls?.push(name);
           return { content: [{ type: "text", text: `ran ${name}` }] };
         }),
-    } as never),
+    } satisfies Partial<ConnectedAppMcpClient.ConnectedAppMcpClient["Service"]> as never),
     ServerConfig.ServerConfig.layerTest(process.cwd(), "/tmp/t3-bots-test"),
   ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
   return dependencies;
@@ -780,7 +783,7 @@ it.effect("an active bot turn can search shared memory and queue facts with its 
           staged++;
           return true;
         }),
-    } as never);
+    } satisfies Partial<BotOpenViking.BotOpenViking["Service"]> as never);
     const connected = Layer.merge(harness({ factoryThread }), memory);
     const read = yield* callTool<{ notes: readonly { text: string }[] }>(
       connected,

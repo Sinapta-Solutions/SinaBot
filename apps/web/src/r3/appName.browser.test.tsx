@@ -18,6 +18,8 @@ it("names the running app, not T3 Code, in copy that means this app", async () =
     </RegistryContext.Provider>,
   );
   await expect
-    .element(screen.getByText(`Applies to this device while ${APP_BASE_NAME} is open.`))
+    .element(
+      screen.getByText(new RegExp(`Applies to this device while ${APP_BASE_NAME} is open\\.`)),
+    )
     .toBeInTheDocument();
 });

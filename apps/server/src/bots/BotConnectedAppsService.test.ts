@@ -1,7 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -101,17 +106,26 @@ it.effect("lists the built-in app connector catalog with safe default statuses",
 const DISCOVERED_MCP_SETTINGS = {
   ...DEFAULT_SERVER_SETTINGS,
   mcpServers: {
-    gmail: { url: "https://mcp.example.test/gmail?token=secret-token" },
-    "custom-tool": {
-      name: "Custom Tool",
-      command: "custom-mcp",
-      description: "Custom workspace tools.",
+    gmail: {
+      enabled: true,
+      transport: {
+        type: "http",
+        url: "https://mcp.example.test/gmail?token=secret-token",
+        headers: [],
+      },
     },
-    "disabled-tool": { command: "disabled-mcp", enabled: false },
+    "custom-tool": {
+      enabled: true,
+      transport: { type: "stdio", command: "custom-mcp", args: [], env: [] },
+    },
+    "disabled-tool": {
+      enabled: false,
+      transport: { type: "stdio", command: "disabled-mcp", args: [], env: [] },
+    },
   },
   providerInstances: {
-    customProvider: {
-      driver: "custom",
+    [ProviderInstanceId.make("customProvider")]: {
+      driver: ProviderDriverKind.make("custom"),
       config: {
         mcpApps: {
           custom_tool: { command: "other-custom-mcp" },
@@ -120,7 +134,7 @@ const DISCOVERED_MCP_SETTINGS = {
       },
     },
   },
-} as unknown as ServerSettings;
+} satisfies ServerSettings;
 
 it.effect("merges discovered MCP servers without duplicates or endpoint disclosure", () =>
   Effect.gen(function* () {

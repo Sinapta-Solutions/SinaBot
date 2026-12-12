@@ -113,6 +113,10 @@ export const CLAUDE_PROVIDER = {
 };
 
 const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
+const decodeExecutionEnvironmentDescriptor = Schema.decodeUnknownSync(
+  ExecutionEnvironmentDescriptor,
+);
+const encodeExecutionEnvironmentDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor);
 const makeServerConfig = (
   providers: ReadonlyArray<unknown>,
   supportsIssues = false,
@@ -645,10 +649,6 @@ globalThis.fetch = (input, init) =>
   "/.well-known/t3/environment"
     ? firstInstall.then(() => globalThis.fetch(input, init))
     : realFetch(input, init);
-const encodedDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor)(
-  Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor)(descriptor),
-);
-
 /** Serves the environment's HTTP API and these threads until disposed. */
 export function installFakeEnvironment(
   fixtures: ReadonlyArray<FakeThread>,
@@ -673,6 +673,12 @@ export function installFakeEnvironment(
     readonly onRpcCall?: (call: FakeRpcCall) => void;
   },
 ): Disposable & { readonly rpcCalls: ReadonlyArray<FakeRpcCall> } {
+  const encodedDescriptor = encodeExecutionEnvironmentDescriptor(
+    decodeExecutionEnvironmentDescriptor({
+      ...descriptor,
+      capabilities: { ...descriptor.capabilities, bots: options?.bots !== undefined },
+    }),
+  );
   rpcCalls.length = 0;
   onRpcCall = options?.onRpcCall;
   threads = fixtures;

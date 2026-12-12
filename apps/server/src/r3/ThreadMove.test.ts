@@ -86,7 +86,7 @@ const serveBox = (received: Ref.Ref<ReadonlyArray<ThreadTransferV1>>) =>
                 worktreePath: null,
               };
             }),
-        } as never),
+        } satisfies Partial<ThreadMove.ThreadMove["Service"]> as never),
       ),
       Layer.provide(ThreadManagementTestkit.make().layer),
       Layer.provide(Layer.succeed(PeerForwarding.PeerForwarding, {} as never)),

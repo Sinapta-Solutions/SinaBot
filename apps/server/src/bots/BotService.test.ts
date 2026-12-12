@@ -6,6 +6,7 @@ import {
   type ThreadId as ThreadIdType,
   ProjectId,
   ProviderInstanceId,
+  RunId,
   type RuntimeMode,
   ScheduledTaskId,
   ThreadId,
@@ -455,6 +456,7 @@ it.effect("moves R3's bot-tagged work, routines and main chat modes over once", 
       projectId,
       threadId: null,
       threadMode: "new_thread",
+      workspaceStrategy: { type: "root" },
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
       runtimeMode: "approval-required",
       interactionMode: "default",
@@ -830,25 +832,25 @@ it.effect("leaves a main chat's mode alone while a run is going, until a later s
       yield* service.setMainThreadId({ id: busy.id, threadId: threadId("main") });
       const idle = yield* service.create({ name: "Idle", defaultRuntimeMode: "full-access" });
       yield* service.setMainThreadId({ id: idle.id, threadId: threadId("idle") });
-      const main = threads.shells.get(threadId("main"))!;
-      main.activeRunId = "run:live";
+      const main = () => threads.shells.get(threadId("main"))!;
+      threads.updateShell(threadId("main"), { activeRunId: RunId.make("run:live") });
 
       // A mode change ends a turn the provider can't switch in place, so it waits.
       yield* service.update({ id: busy.id, defaultRuntimeMode: "full-access" });
-      assert.equal(main.runtimeMode, "auto");
+      assert.equal(main().runtimeMode, "auto");
 
       // Each start retries until the run is over; other bots' chats move meanwhile.
       yield* service.matchMainChatModesOnce;
-      assert.equal(main.runtimeMode, "auto");
+      assert.equal(main().runtimeMode, "auto");
       assert.equal(threads.shells.get(threadId("idle"))?.runtimeMode, "full-access");
-      main.activeRunId = null;
+      threads.updateShell(threadId("main"), { activeRunId: null });
       yield* service.matchMainChatModesOnce;
-      assert.equal(main.runtimeMode, "full-access");
+      assert.equal(main().runtimeMode, "full-access");
 
       // Done once every chat matched: a mode the user picks later is theirs.
-      main.runtimeMode = "auto";
+      threads.updateShell(threadId("main"), { runtimeMode: "auto" });
       yield* service.matchMainChatModesOnce;
-      assert.equal(main.runtimeMode, "auto");
+      assert.equal(main().runtimeMode, "auto");
     }),
     threads.layer,
   );

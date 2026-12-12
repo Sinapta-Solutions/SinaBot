@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/node-builtin-import -- the R3 source is a plain SQLite file the repair reads raw.
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";

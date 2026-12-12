@@ -109,7 +109,7 @@ const quietServices = (prefix: string) =>
     Layer.succeed(ProjectService.ProjectService, {
       getById: (id) =>
         Effect.succeed(id === boxProject ? Option.some({ id } as never) : Option.none()),
-    } as never),
+    } satisfies Partial<ProjectService.ProjectService["Service"]> as never),
     DocumentText.layer,
     ServerConfig.layerTest(process.cwd(), { prefix }),
   ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
@@ -137,7 +137,7 @@ const serveBox = (created: Ref.Ref<ReadonlyArray<Created>>) => {
             Ref.update(created, (seen) => [...seen, { input, caller: factory?.caller }]).pipe(
               Effect.as(boxBot("scout")),
             ),
-        } as never),
+        } satisfies Partial<BotService.BotService["Service"]> as never),
       ),
       Layer.provide(ThreadManagementServiceTestkit.make().layer),
       Layer.provide(Layer.succeed(ProjectionStore.ProjectionStoreV2, {} as never)),

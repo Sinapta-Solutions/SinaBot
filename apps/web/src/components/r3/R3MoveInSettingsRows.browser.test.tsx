@@ -2,6 +2,7 @@ import appCss from "../../index.css?inline";
 import type { R3MoveInView } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { AsyncResult } from "effect/reactivity";
 
 import { render } from "../../../test/render";
 import { R3MoveInSettingsRow } from "./R3MoveInSettingsRows";
@@ -53,7 +54,7 @@ it("reads T3's startup from the machine, lets it open by itself again, and turns
   const setAutostart = vi.fn(async (enabled: boolean) => {
     state.stoppedByR3 = !enabled;
     if (enabled) state.offByHand = false;
-    return { _tag: "Success" as const, value: undefined };
+    return AsyncResult.success(undefined);
   });
   const row = () => (
     <R3MoveInSettingsRow
@@ -95,7 +96,7 @@ it("keeps T3 Code from opening at login while SinaBot runs on T3 Code's data", a
       machine={null}
       view={view(state)}
       canSwitch
-      onSetAutostart={async () => ({ _tag: "Success", value: undefined })}
+      onSetAutostart={async () => AsyncResult.success(undefined)}
       onReview={() => {}}
     />,
   );

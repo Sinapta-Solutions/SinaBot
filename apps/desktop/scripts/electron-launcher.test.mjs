@@ -1,13 +1,13 @@
-import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeVM from "node:vm";
 
-import { assert, it } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import { ChildProcessSpawner } from "effect/process";
+import { assert, it } from "@effect/vitest";
 
-import { devAppPattern } from "./dev-app-cleanup.ts";
+import * as DevAppCleanup from "./dev-app-cleanup.ts";
 
 import { resolveElectronLauncherFlavor } from "./electron-launcher.mjs";
 
@@ -18,19 +18,16 @@ it("keeps the legacy bots flavor as an R3 alias", () => {
 });
 
 // Supply inert imports so the real startup runs without launching Electron or signalling processes.
-async function runDevElectronStartup({
-  desktopDir = "/repo/apps/desktop",
-  spawnSync,
-  spawn,
-  ...context
-}) {
+async function runDevElectronStartup({ desktopDir = "/repo/apps/desktop", spawn, ...context }) {
   const source = NodeFS.readFileSync(new URL("./dev-electron.mjs", import.meta.url), "utf8");
   await NodeVM.runInNewContext(
     `(async () => { ${source.replace(/^import\s[\s\S]*?;\n/gm, "")} })()`,
     {
       NodeChildProcess: {
         execFileSync: () => undefined,
-        spawnSync: spawnSync ?? (() => undefined),
+        spawnSync: () => {
+          throw new Error("Unexpected direct process cleanup.");
+        },
         spawn: spawn ?? (() => new NodeEvents.EventEmitter()),
       },
       NodeFS: { watch: () => ({ close: () => undefined }) },
@@ -53,17 +50,18 @@ async function runDevElectronStartup({
   );
 }
 
-async function startupCleanupPattern(desktopDir) {
-  let pattern;
-  await runDevElectronStartup({
-    desktopDir,
-    spawnSync: (command, args) => {
-      if (command === "pkill" && args.includes("-f")) pattern = args.at(-1);
+async function startupCleanupRoot(desktopDir) {
+  const cleanedRoots = [];
+  const cleanup = {
+    ...DevAppCleanup,
+    terminateDevApps: (root) => {
+      cleanedRoots.push(root);
+      return Promise.resolve();
     },
-  });
-  assert.isString(pattern);
-  assert.equal(pattern, devAppPattern(desktopDir));
-  return pattern;
+    runDevAppCleanup: (effect) => effect,
+  };
+  await runDevElectronStartup({ desktopDir, DevAppCleanup: cleanup });
+  assert.deepEqual(cleanedRoots, [desktopDir]);
 }
 
 function makeFakeClock() {
@@ -104,59 +102,57 @@ function makeFakeClock() {
     },
   };
 }
-it
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Native pgrep is unavailable on Windows.
-  .skipIf(NodeOS.platform() === "win32")
-  .each([
-    "/tmp/t3-feature.one/apps/desktop",
-    "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
-  ])("dev cleanup matches only the literal root argument: %s", async (desktopDir) => {
-  const pattern = await startupCleanupPattern(desktopDir);
-  const flag = `--t3code-dev-root=${desktopDir}`;
-  const argvCases = [
-    [flag],
-    [flag, "main.cjs"],
-    [flag.replace(".one", "Xone")],
-    [`${flag}-two`],
-    [`prefix${flag}`],
-    [`--t3code-dev-root=/other${desktopDir}`],
-  ];
-  const children = [];
-  try {
-    for (const args of argvCases) {
-      const child = NodeChildProcess.spawn(
-        process.execPath,
-        ["-e", "process.send('ready'); setInterval(() => {}, 1000)", "--", ...args],
-        { stdio: ["ignore", "ignore", "inherit", "ipc"] },
-      );
-      children.push(child);
-      await Promise.race([
-        NodeEvents.once(child, "message"),
-        NodeEvents.once(child, "exit").then(() => {
-          throw new Error("Fixture exited before readiness");
-        }),
-      ]);
-    }
-    // Use the native ERE engine, but never execute the launcher's signal-producing command.
-    const result = NodeChildProcess.spawnSync(
-      "pgrep",
-      ["-P", String(process.pid), "-f", "--", pattern],
-      { encoding: "utf8" },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const matches = result.stdout.trim().split(/\s+/).map(Number);
-    assert.sameMembers(
-      matches,
-      children.slice(0, 2).map((child) => child.pid),
-    );
-  } finally {
-    await Promise.all(
-      children.map(async (child) => {
-        if (child.exitCode !== null || child.signalCode !== null) return;
-        const exited = NodeEvents.once(child, "exit");
-        child.kill("SIGTERM");
-        await exited;
-      }),
-    );
-  }
+it.each([
+  "/tmp/t3-feature.one/apps/desktop",
+  "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
+])("startup delegates cleanup for its checkout: %s", async (desktopDir) => {
+  await startupCleanupRoot(desktopDir);
 });
+
+it.effect.each([
+  "/tmp/t3-feature.one/apps/desktop",
+  "/tmp/t3-feature.one [two](three)+?^${four}|back\\slash*/apps/desktop",
+])("dev cleanup matches only the literal root argument: %s", (desktopDir) =>
+  Effect.gen(function* () {
+    const commands = [];
+    let pgrepCalls = 0;
+    const spawner = {
+      lines: (childProcess) => {
+        const command = childProcess.command;
+        const args = childProcess.args;
+        commands.push({ command, args });
+        assert.equal(command, "pgrep");
+        return Effect.succeed(pgrepCalls++ === 0 ? ["123"] : []);
+      },
+      exitCode: (childProcess) => {
+        const command = childProcess.command;
+        const args = childProcess.args;
+        commands.push({ command, args });
+        assert.equal(command, "pkill");
+        return Effect.succeed(ChildProcessSpawner.ExitCode(0));
+      },
+    };
+    yield* DevAppCleanup.terminateDevApps(desktopDir).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+
+    const pattern = DevAppCleanup.devAppPattern(desktopDir);
+    assert.deepEqual(commands, [
+      { command: "pgrep", args: ["-f", "--", pattern] },
+      { command: "pkill", args: ["-TERM", "-f", "--", pattern] },
+      { command: "pgrep", args: ["-f", "--", pattern] },
+    ]);
+    const flag = `--t3code-dev-root=${desktopDir}`;
+    const argvCases = [
+      [flag, true],
+      [`${flag} main.cjs`, true],
+      [flag.replace(".one", "Xone"), false],
+      [`${flag}-two`, false],
+      [`prefix${flag}`, false],
+      [`--t3code-dev-root=/other${desktopDir}`, false],
+    ];
+    for (const [argv, expected] of argvCases) {
+      assert.equal(new RegExp(pattern).test(argv), expected, argv);
+    }
+  }),
+);

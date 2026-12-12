@@ -7,8 +7,8 @@ import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 
 type Service = ScheduledTaskService.ScheduledTaskService["Service"];
 type Seed = {
-  readonly id: string | ScheduledTaskId;
-  readonly threadId: string | null;
+  readonly id?: string | ScheduledTaskId | undefined;
+  readonly threadId?: string | null | undefined;
   readonly [key: string]: unknown;
 };
 
@@ -18,7 +18,12 @@ export const make = (
     readonly onUpsert?: (change: Parameters<Service["upsert"]>[0]) => void;
   } = {},
 ) => {
-  const tasks = new Map(input.tasks?.map((task) => [String(task.id), { ...task }]) ?? []);
+  const tasks = new Map<string, Seed>(
+    input.tasks?.map((task, index) => {
+      const id = ScheduledTaskId.make(task.id ?? `task:test-seed-${index + 1}`);
+      return [String(id), { ...task, id, threadId: task.threadId ?? null }] as const;
+    }) ?? [],
+  );
   const enabled = new Map([...tasks].map(([id, task]) => [id, task.enabled !== false]));
   const modes = new Map([...tasks].map(([id, task]) => [id, task.runtimeMode ?? "auto"]));
   const upserts: Array<Parameters<Service["upsert"]>[0]> = [];
@@ -30,8 +35,8 @@ export const make = (
       () =>
         ({
           tasks: [...tasks].map(([id, task]) => ({
-            schedule: { type: "daily", time: "09:00" },
             ...task,
+            schedule: task.schedule ?? { type: "daily", time: "09:00" },
             enabled: enabled.get(id) ?? true,
             runtimeMode: modes.get(id) ?? "auto",
             createdBy: "agent",
@@ -59,8 +64,9 @@ export const make = (
       Effect.sync(() => {
         upserts.push(change);
         input.onUpsert?.(change);
-        const id = String(change.id ?? ScheduledTaskId.make(`task:test-${tasks.size + 1}`));
-        const task = { ...tasks.get(id), ...change, id };
+        const taskId = change.id ?? ScheduledTaskId.make(`task:test-${tasks.size + 1}`);
+        const id = String(taskId);
+        const task = { ...tasks.get(id), ...change, id: taskId };
         tasks.set(id, task);
         enabled.set(id, change.enabled);
         modes.set(id, change.runtimeMode);

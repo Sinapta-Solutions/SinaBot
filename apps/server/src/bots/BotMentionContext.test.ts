@@ -90,14 +90,14 @@ it.effect(
             ],
           ]),
         ),
-    } as never);
+    } satisfies Partial<ProjectionStore.ProjectionStoreV2["Service"]> as never);
     const dependencies = Layer.mergeAll(
       projectionLayer,
       Layer.succeed(BotService.BotService, {
         list: () => Effect.succeed([bot]),
         threadOwner: (id) =>
           Effect.succeed(id === threadId ? { ...bot, id: BotId.make("source-bot") } : null),
-      } as never),
+      } satisfies Partial<BotService.BotService["Service"]> as never),
       Layer.succeed(ProjectStore.ProjectStoreV2, {
         getShell: () => Effect.succeedSome({ title: "R3 Code" } as never),
       } as never),

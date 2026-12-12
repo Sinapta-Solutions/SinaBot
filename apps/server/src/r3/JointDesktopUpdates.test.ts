@@ -93,7 +93,7 @@ const makeHarness = (both: boolean, configured = true) => {
               }
             : null,
         ),
-    } as never),
+    } satisfies Partial<BotStore.BotStore["Service"]> as never),
     Layer.succeed(DesktopAppUpdate.DesktopAppUpdate, { available: true } as never),
     DesktopReceiver.layerTest({
       desktopUpdates: Effect.sync(() => ({
@@ -138,7 +138,7 @@ const makeHarness = (both: boolean, configured = true) => {
           calls.push("windows");
           if (advancesLocal) local = targetVersion;
         }).pipe(Effect.andThen(Effect.never)),
-    } as never),
+    } satisfies Partial<SelfUpdate.ServerSelfUpdate["Service"]> as never),
     Layer.succeed(PeerMcpClient.PeerMcpClient, {
       call: ({ arguments: args, success }) =>
         Effect.gen(function* () {
@@ -163,7 +163,7 @@ const makeHarness = (both: boolean, configured = true) => {
                 : { environmentId: linux, os: "linux", currentVersion: remote, targetVersion },
           });
         }).pipe(Effect.catchTags({ SchemaError: (cause) => Effect.die(cause) })),
-    } as never),
+    } satisfies Partial<PeerMcpClient.PeerMcpClient["Service"]> as never),
     ManagedPolicy.layerTest(),
     Layer.succeed(HostProcess.Platform, "win32"),
     FileSystem.layerNoop({

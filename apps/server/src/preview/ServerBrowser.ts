@@ -784,7 +784,10 @@ const CLIPBOARD_SCRIPT = `(() => {
   };
 })();`;
 
-type BrowserContexts = Pick<ServerBrowserContexts, "contextFor" | "clearProfile" | "close">;
+type BrowserContexts = Pick<
+  ServerBrowserContexts,
+  "contextFor" | "clearProfile" | "close" | "connectDesktopPage" | "scratchPage"
+>;
 type BrowserContextsFactory = (
   options: ConstructorParameters<typeof ServerBrowserContexts>[0],
 ) => BrowserContexts;
@@ -792,7 +795,7 @@ type BrowserContextsFactory = (
 class BrowserContextsFactoryService extends Context.Service<
   BrowserContextsFactoryService,
   BrowserContextsFactory
->()("ServerBrowserContextsFactory") {}
+>()("t3/preview/ServerBrowser/BrowserContextsFactoryService") {}
 
 const make = Effect.gen(function* () {
   const makeContexts = yield* BrowserContextsFactoryService;

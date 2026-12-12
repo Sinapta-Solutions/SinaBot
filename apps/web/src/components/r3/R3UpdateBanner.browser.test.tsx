@@ -26,6 +26,7 @@ async function renderBanner() {
     stack.use(
       stubGlobal("desktopBridge", {
         getAppBranding: () => ({ baseName: "SinaBot" }),
+        getSystemLocale: () => "en-US",
         getLocalEnvironmentBearerToken: async () => "test-bearer",
         getLocalEnvironmentBootstraps: () => [],
       }),
