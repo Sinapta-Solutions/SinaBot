@@ -9,7 +9,7 @@ import {
   type BotWithLiveState,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { commands, page, userEvent } from "vite-plus/test/browser";
 import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
 import { readEnvironmentServerConfigLoaded } from "~/state/entities";
 import { environmentSummaries } from "~/state/presentation";
@@ -100,7 +100,7 @@ async function renderSidebar(
 ) {
   localStorage.setItem(BOT_MODE_KEY, "true");
   localStorage.removeItem(COLLAPSED_KEY);
-  const connection = installFakeConnectionRuntime();
+  const connection = await installFakeConnectionRuntime();
   const environment = installFakeEnvironment(shells, {
     ...options,
     bots: { list: { bots: [owner] } },
@@ -240,9 +240,13 @@ it("groups the work a bot's main chat delegated under the bot, and leaves forks 
   // The user's own subagents live in their parent's view, as in the regular list.
   expect(screen.getByText("user-subagent").query()).toBeNull();
 
-  await userEvent.click(screen.getByRole("button", { name: "Bot mode" }));
-  expect(screen.getByText("delegated-from-linked").query()).toBeNull();
-  expect(screen.getByText("bot-chat-subagent").query()).toBeNull();
+  const botMode = screen.getByRole("button", { name: "Bot mode" });
+  await userEvent.click(botMode);
+  await expect.element(botMode).toHaveAttribute("aria-pressed", "false");
+  await vi.waitFor(() => {
+    expect(screen.getByText("delegated-from-linked").query()).toBeNull();
+    expect(screen.getByText("bot-chat-subagent").query()).toBeNull();
+  });
 });
 
 it("never draws the bot count under the header's actions, even with a mouse-focused action", async () => {
@@ -328,48 +332,20 @@ it("draws the bot groups right under the Bots header, above Pinned", async () =>
   expect(above(screen.getByText("user-thread", { exact: true }).element())).toBe(true);
 });
 
-/** Drags one row down past another's middle with the pointer events the sidebar's sensor reads. */
+/** Drags one sidebar row down past another with Playwright's real pointer. */
 async function dragRowBelow(container: HTMLElement, from: string, past: string) {
   const row = (id: string) =>
-    container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"]`)!;
-  const sourceRow = row(from);
-  const targetRow = row(past);
-  const source = sourceRow.getBoundingClientRect();
-  const target = targetRow.getBoundingClientRect();
-  const start = { x: source.left + 20, y: source.top + source.height / 2 };
-  const end = { x: start.x, y: target.top + target.height * 0.7 };
-  expect(document.elementFromPoint(start.x, start.y)?.closest("li")).toBe(sourceRow);
-  expect(document.elementFromPoint(end.x, end.y)?.closest("li")).toBe(targetRow);
-  const pointer = (type: string, point: { x: number; y: number }, buttons: number) =>
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      pointerId: 1,
-      isPrimary: true,
-      button: 0,
-      buttons,
-      clientX: point.x,
-      clientY: point.y,
-    });
-  await act(() => row(from).dispatchEvent(pointer("pointerdown", start, 1)));
-  // Past the sensor's activation distance, then wait for the row to lift before moving on.
-  await act(() =>
-    document.dispatchEvent(pointer("pointermove", { x: start.x, y: start.y + 10 }, 1)),
-  );
-  await vi.waitFor(() => expect(row(from).closest("li")?.className).toContain("z-20"));
-  const liftedY = () =>
-    Number(
-      /translate3d\([^,]+,\s*(-?[\d.]+)px/.exec(row(from).closest("li")!.style.transform)?.[1],
-    );
-  // Step down, letting the lifted row follow each step before the next.
-  for (let step = 1; step <= 4; step += 1) {
-    const y = start.y + ((end.y - start.y) * step) / 4;
-    const before = liftedY();
-    await act(() => document.dispatchEvent(pointer("pointermove", { x: end.x, y }, 1)));
-    await vi.waitFor(() => expect(liftedY()).toBeGreaterThan(before));
+    container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"] [data-sidebar-row]`)!;
+  await userEvent.hover(row(from));
+  let pressed = false;
+  try {
+    await commands.pointerDown();
+    pressed = true;
+    await userEvent.hover(row(past));
+    await vi.waitFor(() => expect(row(from).closest("li")?.className).toContain("z-20"));
+  } finally {
+    if (pressed) await commands.pointerUp();
   }
-  await act(() => document.dispatchEvent(pointer("pointerup", end, 0)));
 }
 
 it("reorders pinned threads by dragging in bot mode", async () => {
@@ -434,7 +410,18 @@ it("shows a read-only connection's pin and settle actions disabled, with the rea
   const userThread = screen.getByText("user-thread", { exact: true });
   await expect.element(userThread).toBeInTheDocument();
   const userThreadRow = userThread.element().closest<HTMLElement>("[data-sidebar-row]")!;
-  await userEvent.click(userThreadRow, { button: "right" });
+  const rowBounds = userThreadRow.getBoundingClientRect();
+  await act(() =>
+    userThreadRow.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: rowBounds.left + 8,
+        clientY: rowBounds.top + 8,
+      }),
+    ),
+  );
   await expect.element(page.getByRole("menu")).toBeVisible();
   for (const label of ["Pin", "Settle"]) {
     const item = page.getByRole("menuitem", { name: new RegExp(`^${label}`) });
@@ -443,6 +430,7 @@ it("shows a read-only connection's pin and settle actions disabled, with the rea
   }
 
   await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(page.getByRole("menu").query()).toBeNull());
   settle.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
   expect(
     screen.rpcCalls.filter(({ method }) => method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand),

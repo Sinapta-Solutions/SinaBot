@@ -1,12 +1,19 @@
 import { ConnectionDriver } from "@t3tools/client-runtime/connection";
+import { Persistence } from "@t3tools/client-runtime/platform";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { connectionAtomRuntime, connectionLayerWithDriver } from "../src/connection/runtime";
+import * as ConnectionStorage from "../src/connection/storage";
 import { appAtomRegistry } from "../src/rpc/atomRegistry";
-import { fakeDriver } from "./fakeEnvironment";
+import { ENVIRONMENT_ID, fakeDriver } from "./fakeEnvironment";
 
-export function installFakeConnectionRuntime(): Disposable {
+export async function installFakeConnectionRuntime(): Promise<Disposable> {
+  await Effect.runPromise(
+    Effect.flatMap(Persistence.EnvironmentCacheStore, (store) => store.clear(ENVIRONMENT_ID)).pipe(
+      Effect.provide(ConnectionStorage.layer),
+    ),
+  );
   appAtomRegistry.reset();
   const driverLayer = Layer.succeed(
     ConnectionDriver,

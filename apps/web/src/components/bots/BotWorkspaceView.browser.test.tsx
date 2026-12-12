@@ -52,7 +52,7 @@ const fixture = {
   refreshedKinds: [] as string[],
 };
 
-function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
+async function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
   fixture.subscribedKinds.clear();
   fixture.lastRenderKinds.clear();
   fixture.lastRenderAtoms.clear();
@@ -63,7 +63,7 @@ function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
     [WS_METHODS.botsConnectedAppsCatalog, "connected-apps"],
     [WS_METHODS.scheduledTasksSubscribe, "scheduled-tasks"],
   ]);
-  const connection = installFakeConnectionRuntime();
+  const connection = await installFakeConnectionRuntime();
   try {
     const completedRun = threadWithHistory(mainThreadId, 1, bot.preferredModelSelection!).runs[0]!;
     const run = { ...completedRun, status: "running" as const, completedAt: null };
@@ -148,7 +148,7 @@ async function renderBotWorkspace() {
 }
 
 it("renders the bot header and leaves Manage closed by default", async () => {
-  using _environment = installBotEnvironment();
+  using _environment = await installBotEnvironment();
   await using _screen = await renderBotWorkspace();
 
   await expect.element(page.getByText("Ada")).toBeVisible();
@@ -160,19 +160,19 @@ it("renders the bot header and leaves Manage closed by default", async () => {
 });
 
 it("shows the bot as idle when its main thread is idle", async () => {
-  using _environment = installBotEnvironment();
+  using _environment = await installBotEnvironment();
   await using _screen = await renderBotWorkspace();
   await expect.element(page.getByText("Idle")).toBeVisible();
 });
 
 it("shows the bot as working when its main thread is running", async () => {
-  using _environment = installBotEnvironment("running");
+  using _environment = await installBotEnvironment("running");
   await using _screen = await renderBotWorkspace();
   await expect.element(page.getByText("Working")).toBeVisible();
 });
 
 it("keeps the default model cached while Manage loads its queries on demand", async () => {
-  using _environment = installBotEnvironment();
+  using _environment = await installBotEnvironment();
   await using _screen = await renderBotWorkspace();
 
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
@@ -237,20 +237,26 @@ it("keeps the default model cached while Manage loads its queries on demand", as
     .toHaveAttribute("aria-expanded", "false");
   expect([...fixture.lastRenderKinds]).toEqual([]);
   expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
+});
 
-  // Opening Edit Bot mounts connected-apps without mounting other Manage queries.
+it("loads connected apps only when Edit Bot opens", async () => {
+  using _environment = await installBotEnvironment();
+  await using _screen = await renderBotWorkspace();
+
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
   fixture.lastRenderKinds.clear();
   fixture.lastRenderAtoms.clear();
   await userEvent.click(page.getByRole("button", { name: "Bot actions" }));
   await userEvent.click(page.getByRole("menuitem", { name: /Edit bot/ }));
   await expect.element(page.getByRole("dialog")).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Bot files" })).toBeVisible();
-  expect([...fixture.lastRenderKinds].toSorted()).toEqual(["connected-apps"]);
+  await vi.waitFor(() => expect(fixture.lastRenderKinds.has("connected-apps")).toBe(true));
+  expect([...fixture.lastRenderKinds]).toEqual(["connected-apps"]);
   expect(fixture.lastRenderAtoms.has("bots-default-model")).toBe(false);
 });
 
 it("re-reads a Manage tab's cached lists when the tab is shown again", async () => {
-  using _environment = installBotEnvironment();
+  using _environment = await installBotEnvironment();
   await using _screen = await renderBotWorkspace();
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
   expect(fixture.refreshedKinds).toEqual([]);
