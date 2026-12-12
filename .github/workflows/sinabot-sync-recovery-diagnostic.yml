@@ -17,11 +17,21 @@ defaults:
 jobs:
   validate:
     if: github.event.repository.id == 1482892504 && github.ref == 'refs/heads/diagnostic/sinabot-sync-recovery-48958027195'
+    name: Focused sidebar (${{ matrix.case }})
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - case: bot-mode-keyboard-toggle
+            test_filter: "groups the work a bot's main chat delegated under the bot, and leaves forks to the user"
+          - case: pinned-thread-pointer-drag
+            test_filter: "reorders pinned threads by dragging in bot mode"
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
       BASE_SHA: 7675408d6bf5ba9fd98e475fbd1fe44e7e64dde0
-      CANDIDATE_SHA: 88f84021163dceebec6f23cfaa599c6de9e8d663
+      CANDIDATE_SHA: bb977e1d89e0de8add8593944e1b41f7129dbaad
       R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
       NIGHTLY_TAG: v0.1.17-nightly.20261212.6120
       NIGHTLY_SHA: 5637ac704f4a8fd40232386e75d41b4171fc63e8
@@ -60,14 +70,14 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
-      - name: Run the four recovery suites
+      - name: Run focused sidebar case
+        env:
+          TEST_FILTER: ${{ matrix.test_filter }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
           pnpm exec vp test run \
-            apps/web/src/components/bots/BotWorkspaceRightPanel.test.tsx \
-            apps/web/src/components/bots/BotWorkspaceView.browser.test.tsx \
             apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx \
-            apps/web/src/components/r3/R3UpdateBanner.browser.test.tsx
+            -t "$TEST_FILTER"
           test -z "$(git status --porcelain)"
