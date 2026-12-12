@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 75
     env:
       BASE_SHA: 7675408d6bf5ba9fd98e475fbd1fe44e7e64dde0
-      CANDIDATE_SHA: 0dc2b64ca0ec87baf6dbad2542443c3f06e1b6ad
+      CANDIDATE_SHA: 89519a68ed045ebd81a412542bdc1cfc8049699c
       R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
       NIGHTLY_TAG: v0.1.17-nightly.20261212.6120
       NIGHTLY_SHA: 5637ac704f4a8fd40232386e75d41b4171fc63e8
@@ -61,7 +61,7 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
-      - name: Focused real-pointer sidebar reorder test
+      - name: Focused 8-test sidebar browser suite
         id: focused
         timeout-minutes: 10
         run: |
@@ -69,8 +69,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
           pnpm exec vp test run \
-            apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx \
-            -t "reorders pinned threads by dragging in bot mode"
+            apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx
 
       - name: Run bots compatibility on the same candidate
         id: compat
