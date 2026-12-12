@@ -17,14 +17,12 @@ defaults:
 jobs:
   validate:
     if: github.event.repository.id == 1482892504 && github.ref == 'refs/heads/diagnostic/sinabot-sync-recovery-48958027195'
-    name: Focused sidebar (${{ matrix.case }})
+    name: Focused sidebar drag trace
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
-          - case: bot-mode-keyboard-toggle
-            test_filter: "groups the work a bot's main chat delegated under the bot, and leaves forks to the user"
           - case: pinned-thread-pointer-drag
             test_filter: "reorders pinned threads by dragging in bot mode"
     runs-on: ubuntu-24.04
@@ -70,14 +68,129 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
-      - name: Run focused sidebar case
+      - name: Trace and run focused drag case
         env:
           TEST_FILTER: ${{ matrix.test_filter }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
+          files=(
+            apps/web/src/components/Sidebar.tsx
+            apps/web/src/components/sidebar/SidebarThreadRow.tsx
+            apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx
+          )
+          restore() {
+            local exit_code=$?
+            trap - EXIT
+            if ! git restore -- "${files[@]}"; then
+              exit 1
+            fi
+            if [[ -n "$(git status --porcelain)" ]]; then
+              echo "::error::Temporary drag trace left a dirty checkout."
+              exit_code=1
+            fi
+            exit "$exit_code"
+          }
+          trap restore EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, before: str, after: str) -> None:
+              file = Path(path)
+              source = file.read_text()
+              count = source.count(before)
+              if count != 1:
+                  raise SystemExit(f"expected one instrumentation point in {path}, found {count}")
+              file.write_text(source.replace(before, after, 1))
+
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "  const finishThreadDrag = (started: boolean) => {\n    dragSensorRef.current = null;",
+              '  const finishThreadDrag = (started: boolean) => {\n    console.info("[drag-trace] finish", { started });\n    dragSensorRef.current = null;',
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "  const attachDragSensor = (sensor: SidebarPointerSensor) => {\n    dragSensorRef.current = sensor;",
+              '  const attachDragSensor = (sensor: SidebarPointerSensor) => {\n    console.info("[drag-trace] sensor-attach", { activeKey: contextDragKeyRef.current });\n    dragSensorRef.current = sensor;',
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "  const cancelThreadDrag = () => {\n    dragSensorRef.current?.cancel();",
+              '  const cancelThreadDrag = () => {\n    console.info("[drag-trace] sensor-cancel", { attached: dragSensorRef.current !== null });\n    dragSensorRef.current?.cancel();',
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "  const handleThreadDragStart = (event: DragStartEvent) => {\n    const activeKey = String(event.active.id);",
+              '  const handleThreadDragStart = (event: DragStartEvent) => {\n    console.info("[drag-trace] dnd-start", { active: String(event.active.id) });\n    const activeKey = String(event.active.id);',
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "  const handleThreadDragEnd = (event: DragEndEvent) => {\n    if (projectFolders !== null) return;",
+              '  const handleThreadDragEnd = (event: DragEndEvent) => {\n    console.info("[drag-trace] dnd-end", { active: String(event.active.id), over: event.over?.id ?? null });\n    if (projectFolders !== null) return;',
+          )
+          replace_once(
+              "apps/web/src/components/sidebar/SidebarThreadRow.tsx",
+              "    animateLayoutChanges: animateSidebarLayoutChanges,\n  });\n  // dnd-kit memoizes each field but not the bag, so the memoized row would",
+              '    animateLayoutChanges: animateSidebarLayoutChanges,\n  });\n  console.info("[drag-trace] sortable-state", { sortableId, isDragging, contextDrag });\n  // dnd-kit memoizes each field but not the bag, so the memoized row would',
+          )
+          replace_once(
+              "apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx",
+              "  const targetPoint = pointOnRow(target);\n  await commands.pointerMove(sourcePoint.x, sourcePoint.y);",
+              '''  const targetPoint = pointOnRow(target);
+            console.info("[drag-trace] geometry", {
+              list: list.getBoundingClientRect().toJSON(),
+              source: source.getBoundingClientRect().toJSON(),
+              target: target.getBoundingClientRect().toJSON(),
+              sourcePoint,
+              targetPoint,
+            });
+            const tracePointer = (event: Event) => {
+              const pointer = event as PointerEvent & { readonly dndKit?: unknown };
+              const targetElement = event.target instanceof Element ? event.target : null;
+              const row = targetElement?.closest<HTMLElement>("[data-sidebar-row]");
+              const details = {
+                type: event.type,
+                row: row?.dataset.sidebarRow ?? null,
+                target: targetElement?.tagName ?? null,
+                defaultPrevented: pointer.defaultPrevented,
+                nativeDndKit: pointer.dndKit ?? null,
+                buttons: pointer.buttons,
+                pointerId: pointer.pointerId,
+                clientX: pointer.clientX,
+                clientY: pointer.clientY,
+              };
+              console.info("[drag-trace] pointer", details);
+              queueMicrotask(() =>
+                console.info("[drag-trace] pointer-after-handlers", {
+                  type: event.type,
+                  defaultPrevented: pointer.defaultPrevented,
+                  nativeDndKit: pointer.dndKit ?? null,
+                }),
+              );
+            };
+            document.addEventListener("pointerdown", tracePointer, true);
+            document.addEventListener("pointermove", tracePointer, true);
+            document.addEventListener("pointerup", tracePointer, true);
+            await commands.pointerMove(sourcePoint.x, sourcePoint.y);''',
+          )
+          replace_once(
+              "apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx",
+              "  } finally {\n    if (pressed) await commands.pointerUp();\n  }\n}\n\nit(\"reorders pinned threads by dragging in bot mode\"",
+              '''  } finally {
+              try {
+                if (pressed) await commands.pointerUp();
+              } finally {
+                document.removeEventListener("pointerdown", tracePointer, true);
+                document.removeEventListener("pointermove", tracePointer, true);
+                document.removeEventListener("pointerup", tracePointer, true);
+              }
+            }
+          }
+
+          it("reorders pinned threads by dragging in bot mode"''',
+          )
+          PY
           pnpm exec vp test run \
             apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx \
             -t "$TEST_FILTER"
-          test -z "$(git status --porcelain)"
