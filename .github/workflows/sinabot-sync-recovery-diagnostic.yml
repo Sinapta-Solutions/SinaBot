@@ -68,13 +68,77 @@ jobs:
           pnpm install --frozen-lockfile
           node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
-      - name: Run focused drag case with live iframe geometry
+      - name: Trace pointer sensor lifecycle and run focused drag case
         env:
           TEST_FILTER: ${{ matrix.test_filter }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
+          files=(
+            apps/web/src/components/Sidebar.pointer.ts
+            apps/web/src/components/Sidebar.tsx
+          )
+          restore() {
+            local exit_code=$?
+            trap - EXIT
+            if ! git restore -- "${files[@]}"; then
+              exit 1
+            fi
+            if [[ -n "$(git status --porcelain)" ]]; then
+              echo "::error::Temporary drag trace left a dirty checkout."
+              exit_code=1
+            fi
+            exit "$exit_code"
+          }
+          trap restore EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path: str, before: str, after: str) -> None:
+              file = Path(path)
+              source = file.read_text()
+              count = source.count(before)
+              if count != 1:
+                  raise SystemExit(f"expected one lifecycle anchor in {path}, found {count}")
+              file.write_text(source.replace(before, after, 1))
+
+          replace_once(
+              "apps/web/src/components/Sidebar.pointer.ts",
+              "      handler: ({ nativeEvent }: ReactPointerEvent) =>\n        nativeEvent.isPrimary && nativeEvent.button === 0,",
+              "      handler: ({ nativeEvent }: ReactPointerEvent) => {\n        const accepted = nativeEvent.isPrimary && nativeEvent.button === 0;\n        console.info(\"[drag-lifecycle] pointerdown\", { trusted: nativeEvent.isTrusted, primary: nativeEvent.isPrimary, button: nativeEvent.button, accepted });\n        return accepted;\n      },",
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.pointer.ts",
+              "    this.pointer = props.event as PointerEvent;\n    this.document = getOwnerDocument(this.pointer.target);",
+              "    this.pointer = props.event as PointerEvent;\n    console.info(\"[drag-lifecycle] sensor-attach\", { trusted: this.pointer.isTrusted, pointerId: this.pointer.pointerId, buttons: this.pointer.buttons });\n    this.document = getOwnerDocument(this.pointer.target);",
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.pointer.ts",
+              "    const coordinates = { x: event.clientX, y: event.clientY };",
+              "    console.info(\"[drag-lifecycle] sensor-move\", { phase: this.phase, pointerId: event.pointerId, buttons: event.buttons, x: event.clientX, y: event.clientY });\n    const coordinates = { x: event.clientX, y: event.clientY };",
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.pointer.ts",
+              "    const aborted = this.phase === \"pending\";",
+              "    console.info(\"[drag-lifecycle] sensor-finish\", { phase: this.phase, cancelled });\n    const aborted = this.phase === \"pending\";",
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "    const activeSection =\n      sectionByThreadKey.get(activeKey) ?? groupOutlines.get(activeKey)?.section;\n    if (activeSection === undefined) return;",
+              "    const activeSection =\n      sectionByThreadKey.get(activeKey) ?? groupOutlines.get(activeKey)?.section;\n    console.info(\"[drag-lifecycle] drag-start\", { trusted: event.activatorEvent.isTrusted, activeKey, activeSection: activeSection ?? null, draggedGroup });\n    if (activeSection === undefined) return;",
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "  const handleThreadDragOver = (event: DragOverEvent) => {\n    const target = event.over",
+              "  const handleThreadDragOver = (event: DragOverEvent) => {\n    console.info(\"[drag-lifecycle] drag-over\", { active: String(event.active.id), over: event.over?.id ?? null, collisions: event.collisions?.map(({ id }) => String(id)) ?? [] });\n    const target = event.over",
+          )
+          replace_once(
+              "apps/web/src/components/Sidebar.tsx",
+              "    const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));\n    if (planned === null) return;",
+              "    const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));\n    console.info(\"[drag-lifecycle] drag-end\", { active: String(event.active.id), over: event.over?.id ?? null, collisions: event.collisions?.map(({ id }) => String(id)) ?? [], plan: planned?.plan.kind ?? null });\n    if (planned === null) return;",
+          )
+          PY
           pnpm exec vp test run \
             apps/web/src/components/sidebar/SidebarBotModeTree.browser.test.tsx \
             -t "$TEST_FILTER"
