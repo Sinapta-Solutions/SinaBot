@@ -84,7 +84,7 @@ function useUpdater() {
   return { view, busy, failedToLaunch, start };
 }
 
-function R3DesktopUpdateBanner() {
+export function R3DesktopUpdateBanner() {
   const gt = useGT();
   const { view, busy, failedToLaunch, start } = useUpdater();
   if (!view?.configured) return null;

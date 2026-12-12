@@ -4,7 +4,9 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render, stubGlobal } from "../../../test/render";
+import { __resetDesktopPrimaryAuthForTests } from "../../environments/primary/desktopAuth";
 import { SidebarProvider } from "../ui/sidebar";
+import { R3DesktopUpdateBanner } from "./R3UpdateBanner";
 
 const release = {
   tag: "v0.1.15",
@@ -32,16 +34,11 @@ async function renderBanner() {
         getLocalEnvironmentBootstraps: () => [],
       }),
     );
-    vi.resetModules();
-    const [{ R3UpdateBanner }, { __resetDesktopPrimaryAuthForTests }] = await Promise.all([
-      import("./R3UpdateBanner"),
-      import("../../environments/primary/desktopAuth"),
-    ]);
     __resetDesktopPrimaryAuthForTests();
     stack.use(
       await render(
         <SidebarProvider>
-          <R3UpdateBanner />
+          <R3DesktopUpdateBanner />
         </SidebarProvider>,
       ),
     );

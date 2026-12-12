@@ -1,18 +1,22 @@
 import {
   BotId,
   ProviderInstanceId,
-  RunId,
   ThreadId,
   WS_METHODS,
   type BotWithLiveState,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import "~/index.css";
+import appCss from "~/index.css?inline";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 
 import { render } from "../../../test/render";
-import { CODEX_PROVIDER, PROJECT_ID, installFakeEnvironment } from "../../../test/fakeEnvironment";
+import {
+  CODEX_PROVIDER,
+  PROJECT_ID,
+  installFakeEnvironment,
+  threadWithHistory,
+} from "../../../test/fakeEnvironment";
 import { installFakeConnectionRuntime } from "../../../test/fakeConnectionRuntime";
 import { BotWorkspaceView } from "./BotWorkspaceView";
 
@@ -61,6 +65,8 @@ function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
   ]);
   const connection = installFakeConnectionRuntime();
   try {
+    const completedRun = threadWithHistory(mainThreadId, 1, bot.preferredModelSelection!).runs[0]!;
+    const run = { ...completedRun, status: "running" as const, completedAt: null };
     const environment = installFakeEnvironment(
       [
         {
@@ -69,10 +75,10 @@ function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
           ...(bot.preferredModelSelection == null
             ? {}
             : { modelSelection: bot.preferredModelSelection }),
-          runs: [],
+          runs: runtimeStatus === "running" ? [run] : [],
           items: [],
           runtimeStatus,
-          ...(runtimeStatus === "running" ? { activeRunId: RunId.make("run:ada") } : {}),
+          ...(runtimeStatus === "running" ? { activeRunId: run.id } : {}),
         },
       ],
       {
@@ -108,12 +114,37 @@ function installBotEnvironment(runtimeStatus: "idle" | "running" = "idle") {
   }
 }
 
-function renderBotWorkspace() {
-  return render(
-    <AppAtomRegistryProvider>
-      <BotWorkspaceView botId={botId} />
-    </AppAtomRegistryProvider>,
-  );
+async function renderBotWorkspace() {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  const styles = document.createElement("style");
+  styles.textContent = appCss;
+  document.head.append(styles);
+  const container = document.createElement("div");
+  container.style.height = "800px";
+  try {
+    const screen = await render(
+      <AppAtomRegistryProvider>
+        <BotWorkspaceView botId={botId} />
+      </AppAtomRegistryProvider>,
+      { container },
+    );
+    return {
+      ...screen,
+      async [Symbol.asyncDispose]() {
+        try {
+          await screen[Symbol.asyncDispose]();
+        } finally {
+          styles.remove();
+          await page.viewport(viewport.width, viewport.height);
+        }
+      },
+    };
+  } catch (error) {
+    styles.remove();
+    await page.viewport(viewport.width, viewport.height);
+    throw error;
+  }
 }
 
 it("renders the bot header and leaves Manage closed by default", async () => {

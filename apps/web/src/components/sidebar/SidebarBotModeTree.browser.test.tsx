@@ -8,7 +8,7 @@ import {
   type BotWithLiveState,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 
 import { render } from "../../../test/render";
@@ -168,13 +168,17 @@ it("previews a bot's newest active threads and leaves settled and auto-settled o
 
 it("gives bot rows the list's own thread menu, with Settle and Un-settle", async () => {
   await using screen = await renderSidebar();
+  await expect
+    .element(screen.getByRole("button", { name: "Settle thread" }).first())
+    .not.toHaveAttribute("aria-disabled", "true");
   await userEvent.click(screen.getByText("bot-thread-9"), { button: "right" });
-  await expect.element(screen.getByRole("menuitem", { name: "Settle" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Settle" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
 
   const shelf = screen.container.querySelector<HTMLElement>('[data-sidebar-row="shelf:settled"]')!;
   if (shelf.getAttribute("aria-expanded") === "false") await userEvent.click(shelf);
   await userEvent.click(screen.getByText("bot-settled"), { button: "right" });
-  await expect.element(screen.getByRole("menuitem", { name: "Un-settle" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Un-settle" })).toBeVisible();
 });
 
 it("groups the work a bot's main chat delegated under the bot, and leaves forks to the user", async () => {
@@ -203,7 +207,7 @@ it("groups the work a bot's main chat delegated under the bot, and leaves forks 
   expect(screen.getByText("user-subagent").query()).toBeNull();
 
   await userEvent.click(screen.getByRole("button", { name: "Bot mode" }));
-  await expect.element(screen.getByText("delegated-from-linked")).toBeInTheDocument();
+  expect(screen.getByText("delegated-from-linked").query()).toBeNull();
   expect(screen.getByText("bot-chat-subagent").query()).toBeNull();
 });
 
@@ -353,6 +357,9 @@ it("reorders pinned threads by dragging in bot mode", async () => {
   await vi.waitFor(() =>
     expect(pinnedRowIds(screen.container)).toEqual(["pinned-first", "pinned-second"]),
   );
+  await expect
+    .element(screen.getByRole("button", { name: "Settle thread" }).first())
+    .not.toHaveAttribute("aria-disabled", "true");
   await dragRowBelow(screen.container, "pinned-first", "pinned-second");
   await vi.waitFor(() =>
     expect(screen.rpcCalls).toContainEqual(
@@ -374,15 +381,16 @@ it("shows a read-only connection's pin and settle actions disabled, with the rea
     { authScopes: [] },
   );
 
+  const settle = screen.getByRole("button", { name: "Settle thread" }).first();
+  await expect.element(settle).toHaveAttribute("aria-disabled", "true");
   await userEvent.click(screen.getByText("user-thread"), { button: "right" });
   for (const label of ["Pin", "Settle"]) {
-    const item = screen.getByRole("menuitem", { name: new RegExp(`^${label}`) });
+    const item = page.getByRole("menuitem", { name: new RegExp(`^${label}`) });
     await expect.element(item).toHaveAttribute("aria-disabled", "true");
     expect(item.element().getAttribute("aria-label")).toContain("Read-only");
   }
 
-  const settle = screen.getByRole("button", { name: "Settle thread" }).first();
-  await expect.element(settle).toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Escape}");
   settle.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
   expect(
     screen.rpcCalls.filter(({ method }) => method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand),

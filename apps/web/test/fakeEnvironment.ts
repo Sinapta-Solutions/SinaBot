@@ -2,6 +2,7 @@
 // session that answers the shell, thread and config subscriptions from fixtures. Other RPCs
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
 import {
+  authScopeResponse,
   AuthStandardClientScopes,
   type AuthEnvironmentScope,
   EnvironmentId,
@@ -249,7 +250,7 @@ export interface FakeThread {
   readonly forkOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
-  /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
+  /** Marks a settled thread; this fake server keeps every settled thread in its shell snapshot. */
   readonly olderSettled?: true;
   /** Makes this a thread whose snooze has ended, which the sidebar marks Woke until it is visited. */
   readonly woke?: true;
@@ -466,7 +467,7 @@ const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
     schemaVersion: 1,
     snapshotSequence: sequence,
     projects,
-    threads: threads.filter((thread) => !thread.olderSettled && !thread.deleted).map(shellOf),
+    threads: threads.filter((thread) => !thread.deleted).map(shellOf),
     archivedThreads: [],
   },
 });
@@ -736,7 +737,7 @@ export function installFakeEnvironment(
       return json({
         authenticated: true,
         auth,
-        scopes: options?.authScopes ?? AuthStandardClientScopes,
+        ...authScopeResponse(options?.authScopes ?? AuthStandardClientScopes),
         sessionMethod: "browser-session-cookie",
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
