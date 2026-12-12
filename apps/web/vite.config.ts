@@ -164,16 +164,81 @@ const browserTestProject = {
       instances: [{ browser: "chromium" }],
       screenshotFailures: false,
       commands: {
+        dragSidebarRows: async ({ page, frame }, sourceKey: string, targetKey: string) => {
+          const appFrame = await frame();
+          const row = (key: string) => appFrame.locator(`[data-sidebar-row="${key}"]`);
+          const source = row(sourceKey);
+          const target = row(targetKey);
+          const frameElement = await appFrame.frameElement();
+          const frameOrigin = () =>
+            frameElement.evaluate((node) => {
+              const iframe = node as HTMLIFrameElement;
+              const bounds = iframe.getBoundingClientRect();
+              return { x: bounds.x + iframe.clientLeft, y: bounds.y + iframe.clientTop };
+            });
+          const inspectHit = async (label: string, point: { x: number; y: number }) => {
+            const origin = await frameOrigin();
+            const hit = await appFrame.evaluate(
+              ({ x, y }) => {
+                const element = document.elementFromPoint(x, y);
+                const row = element?.closest<HTMLElement>("[data-sidebar-row]");
+                return {
+                  target: element?.tagName ?? null,
+                  row: row?.getAttribute("data-sidebar-row") ?? null,
+                  button: Boolean(element?.closest("button")),
+                };
+              },
+              { x: point.x - origin.x, y: point.y - origin.y },
+            );
+            console.info("[sidebar-drag] pointer target", { label, ...hit });
+            return hit;
+          };
+          const boundsOf = async (locator: typeof source) => {
+            const bounds = await locator.boundingBox();
+            if (bounds === null) throw new Error("A sidebar drag row is not visible.");
+            return bounds;
+          };
+
+          await target.scrollIntoViewIfNeeded();
+          await source.scrollIntoViewIfNeeded();
+          const initialSourceBounds = await boundsOf(source);
+          await page.mouse.move(
+            initialSourceBounds.x + Math.min(24, initialSourceBounds.width - 1),
+            initialSourceBounds.y + initialSourceBounds.height / 2,
+          );
+          const sourceBounds = await boundsOf(source);
+          const sourcePoint = {
+            x: sourceBounds.x + Math.min(24, sourceBounds.width - 1),
+            y: sourceBounds.y + sourceBounds.height / 2,
+          };
+          await page.mouse.move(sourcePoint.x, sourcePoint.y);
+          const sourceHit = await inspectHit("source", sourcePoint);
+          if (sourceHit.row !== sourceKey || sourceHit.button) {
+            throw new Error(
+              `Sidebar drag started over the wrong target: ${JSON.stringify(sourceHit)}`,
+            );
+          }
+
+          await page.mouse.down();
+          try {
+            const activationPoint = { x: sourcePoint.x + 8, y: sourcePoint.y };
+            await page.mouse.move(activationPoint.x, activationPoint.y);
+            await inspectHit("activation", activationPoint);
+            const targetBounds = await boundsOf(target);
+            const targetPoint = {
+              x: targetBounds.x + Math.min(24, targetBounds.width - 1),
+              y: targetBounds.y + targetBounds.height * 0.75,
+            };
+            await page.mouse.move(targetPoint.x, targetPoint.y);
+            await inspectHit("drop", targetPoint);
+          } finally {
+            await page.mouse.up();
+          }
+        },
         // Playwright's mouse outlives each test, so whatever mounts under its last
         // position starts hovered. test/browserSetup.ts parks it off the page before each test.
         resetPointer: async ({ page }) => {
           await page.mouse.move(-1, -1);
-        },
-        pointerMove: async ({ page, frame }, x, y) => {
-          const frameElement = await (await frame()).frameElement();
-          const bounds = await frameElement.boundingBox();
-          if (bounds === null) throw new Error("The browser test iframe is not visible.");
-          await page.mouse.move(bounds.x + x, bounds.y + y);
         },
         // A press held across a render: userEvent only offers whole clicks.
         pointerDown: async ({ page }) => {
