@@ -232,7 +232,9 @@ const moveWorkflows = Effect.fn("R3AutoMoveIn.moveWorkflows")(function* (from: s
 
 const newerRefusal = (dbPath: string) => {
   const recorded = recordedMigrations(dbPath);
-  return recorded === null ? null : newerDatabaseRefusal(recorded, migrationManifest);
+  if (recorded === null) return "Could not read the database migration history.";
+  if ("message" in recorded) return recorded.message;
+  return newerDatabaseRefusal(recorded, migrationManifest);
 };
 
 /** Logs the desktop's migration markers, so it waits for the move-in instead of timing out. */
@@ -276,11 +278,12 @@ export const runAutoMoveIn = Effect.fn("R3AutoMoveIn.run")(function* (
   }
   const { mode } = decision;
 
-  // The database guard refuses newer data later; nothing here may write to it first.
+  // The database guard refuses newer or unreadable data; nothing here may write to it first.
   if (mode === "merge" && newerRefusal(config.dbPath) !== null) {
-    return yield* Effect.logWarning("R3 move-in: this home's data is newer; left as it is", {
-      stateDir,
-    });
+    return yield* Effect.logWarning(
+      "R3 move-in: this home's data is newer or unreadable; left as it is",
+      { stateDir },
+    );
   }
   if (mode === "adopt") {
     const refusal = newerRefusal(path.join(sourceDir, "statev2.sqlite"));

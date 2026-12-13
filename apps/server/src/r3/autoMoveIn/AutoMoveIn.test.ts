@@ -838,6 +838,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("automatic move-i
     }),
   );
 
+  it.effect("leaves data alone when its migration history cannot be read", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { home, stateDir, run } = yield* setup();
+      yield* makeR3Source(home);
+      yield* makeT3Target(stateDir);
+      const db = new NodeSqlite.DatabaseSync(path.join(stateDir, "statev2.sqlite"));
+      db.exec(
+        "DROP TABLE effect_sql_migrations; CREATE TABLE effect_sql_migrations (unknown INTEGER)",
+      );
+      db.close();
+      const before = yield* snapshotTree(stateDir);
+
+      yield* run();
+      assert.deepStrictEqual(yield* snapshotTree(stateDir), before);
+    }),
+  );
+
   it.effect("refuses an R3 source a newer build wrote, before writing anything", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

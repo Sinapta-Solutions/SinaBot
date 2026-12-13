@@ -17,7 +17,7 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
     readonly manualResume: boolean;
     readonly supportsReceipts: boolean;
     readonly resolveMessageText: (
-      message: OrchestrationV2ConversationMessage,
+      message: Pick<OrchestrationV2ConversationMessage, "context" | "text">,
     ) => Effect.Effect<string, unknown>;
   }) {
     const { attempt, providerMessage } = input;
