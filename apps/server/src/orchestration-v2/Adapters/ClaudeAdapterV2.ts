@@ -10410,9 +10410,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             liveQuery.checkMcpStartup = statuses.some((status) => status.status === "pending");
             for (const status of statuses) {
               const key = mcpSignInKey(liveQuery.nativeThreadId, status.name);
-              if (status.status === "connected") announcedMcpSignIns.delete(key);
-              if (status.scope === "claudeai" || status.name === CLAUDE_T3_MCP_SERVER) continue;
               if (status.status === "connected") {
+                announcedMcpSignIns.delete(key);
                 yield* mcpSessions.reportStartup(
                   context.input.threadId,
                   adapterOptions.instanceId,
@@ -10421,6 +10420,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 );
                 continue;
               }
+              if (
+                status.scope === "claudeai" ||
+                status.name === CLAUDE_T3_MCP_SERVER ||
+                isClaudePluginMcpServer(status)
+              )
+                continue;
               if (status.status !== "needs-auth" && status.status !== "failed") continue;
               const threadId = context.input.threadId;
               const signIn =
@@ -10432,7 +10437,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   ? { signIn: { threadId, providerThreadId: context.input.providerThread.id } }
                   : {}),
               });
-              if (!signIn || isClaudePluginMcpServer(status)) continue;
+              if (!signIn) continue;
               if (announcedMcpSignIns.has(key)) continue;
               if (yield* ServerSettings.mcpSignInNoticeDismissed(serverSettings, status.name))
                 continue;

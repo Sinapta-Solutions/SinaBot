@@ -6654,7 +6654,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ? [event.turnItem.mcpSignIn.server]
           : [],
       );
-      assert.deepEqual(signIns, []);
+      assert.deepEqual(signIns, ["logs"]);
       const failures = yield* (yield* McpProviderSessions.McpProviderSessions).startupFailures;
       assert.deepEqual(
         failures.map(({ name, signIn }) => [name, signIn !== undefined]),
