@@ -26,7 +26,7 @@ import { readLiveServerRuntimeState } from "../../serverRuntimeState.ts";
 import { newerDatabaseRefusal } from "../LegacyMigrationLedger.ts";
 import { applyStepCount } from "../moveIn/apply.ts";
 import { moveInToTarget } from "../moveIn/pipeline.ts";
-import { readR3Source } from "../moveIn/source.ts";
+import { moveInError, readR3Source } from "../moveIn/source.ts";
 import { adoptR3Data, adoptStepCount, planAdopt } from "./adopt.ts";
 import { mergeIdentityFiles, tidyMergedKeybindings } from "./mergeFiles.ts";
 import {
@@ -230,9 +230,14 @@ const moveWorkflows = Effect.fn("R3AutoMoveIn.moveWorkflows")(function* (from: s
   return skipped;
 });
 
-const newerRefusal = (dbPath: string) => {
+const migrationRefusal = (dbPath: string) => {
   const recorded = recordedMigrations(dbPath);
-  return recorded === null ? null : newerDatabaseRefusal(recorded, migrationManifest);
+  if (recorded === null) {
+    return { kind: "unreadable" as const, message: `Could not read ${dbPath} migration history.` };
+  }
+  if ("message" in recorded) return { kind: "unreadable" as const, message: recorded.message };
+  const refusal = newerDatabaseRefusal(recorded, migrationManifest);
+  return refusal === null ? null : { kind: "newer" as const, message: refusal };
 };
 
 /** Logs the desktop's migration markers, so it waits for the move-in instead of timing out. */
@@ -276,15 +281,24 @@ export const runAutoMoveIn = Effect.fn("R3AutoMoveIn.run")(function* (
   }
   const { mode } = decision;
 
-  // The database guard refuses newer data later; nothing here may write to it first.
-  if (mode === "merge" && newerRefusal(config.dbPath) !== null) {
-    return yield* Effect.logWarning("R3 move-in: this home's data is newer; left as it is", {
-      stateDir,
-    });
+  // Do not mutate a home until its existing migration history has been verified.
+  if (mode === "merge") {
+    const refusal = migrationRefusal(config.dbPath);
+    if (refusal !== null) {
+      return yield* Effect.logWarning(
+        refusal.kind === "newer"
+          ? "R3 move-in: this home's data is newer; left as it is"
+          : "R3 move-in: could not read this home's migration history; left as it is",
+        { stateDir, reason: refusal.message },
+      );
+    }
   }
   if (mode === "adopt") {
-    const refusal = newerRefusal(path.join(sourceDir, "statev2.sqlite"));
-    if (refusal !== null) return yield* new R3MoveInNewerDataError({ sourceDir, refusal });
+    const refusal = migrationRefusal(path.join(sourceDir, "statev2.sqlite"));
+    if (refusal?.kind === "newer") {
+      return yield* new R3MoveInNewerDataError({ sourceDir, refusal: refusal.message });
+    }
+    if (refusal?.kind === "unreadable") return yield* moveInError(refusal.message)();
   }
 
   const live = yield* readLiveServerRuntimeState(path.join(sourceDir, "server-runtime.json"));

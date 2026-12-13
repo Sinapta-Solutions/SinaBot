@@ -134,10 +134,16 @@ describe("R3 on T3 Code's home", () => {
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
     );
 
-    it.effect("leaves official T3 Code's behavior alone", () =>
+    it.effect("preserves T3 Code's refusal of future migrations", () =>
       Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
         yield* recordFuture;
-        assert.deepStrictEqual(yield* runMigrations(), []);
+        const before = yield* ledger(sql);
+        const refused = yield* runMigrations().pipe(Effect.flip);
+        assert.equal(refused._tag, "MigrationError");
+        assert.include(refused.message, `${head + 1}_FutureMigration`);
+        assert.include(refused.message, `${head + 2}_AnotherFutureMigration`);
+        assert.deepStrictEqual(yield* ledger(sql), before);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(withEnv(STOCK), NodeSqliteClient.layer({ filename: ":memory:" })),

@@ -64,6 +64,9 @@ export const readTargetState = Effect.fn("R3MoveIn.readTarget")(function* (input
 
   const hasDb = yield* exists(input.dbPath);
   const recorded = hasDb ? recordedMigrations(input.dbPath) : [];
+  if (recorded !== null && "message" in recorded) {
+    return yield* moveInError(`Could not read ${input.dbPath} migration history.`)(recorded);
+  }
   const projects = hasDb
     ? (yield* read(
         input.dbPath,
