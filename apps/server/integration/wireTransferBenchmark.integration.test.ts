@@ -72,7 +72,6 @@ import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import { KEYBINDINGS_DEFAULTS_DIGEST } from "@t3tools/shared/keybindings";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as RelayClient from "@t3tools/shared/relayClient";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
