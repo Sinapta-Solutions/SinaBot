@@ -131,6 +131,9 @@ const snapshot = Effect.fn("R3MoveIn.snapshot")(function* (from: string, to: str
 /** The copy's schema, refused when it is newer than this build or has migrations it doesn't know. */
 const checkSchema = Effect.fn("R3MoveIn.checkSchema")(function* (dbPath: string) {
   const recorded = recordedMigrations(dbPath);
+  if (recorded !== null && "message" in recorded) {
+    return yield* Effect.fail(moveInError(`Could not read ${dbPath} migration history.`)(recorded));
+  }
   if (recorded === null || recorded.length === 0) {
     return yield* new MoveInError({
       message: `${dbPath} has no migration history this build can read.`,

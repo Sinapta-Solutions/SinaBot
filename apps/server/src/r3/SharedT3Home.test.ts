@@ -134,10 +134,17 @@ describe("R3 on T3 Code's home", () => {
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
     );
 
-    it.effect("leaves official T3 Code's behavior alone", () =>
+    it.effect("uses T3 Code's refusal for newer migrations in stock mode", () =>
       Effect.gen(function* () {
-        yield* recordFuture;
-        assert.deepStrictEqual(yield* runMigrations(), []);
+        const sql = yield* recordFuture;
+        const before = yield* ledger(sql);
+        const failure = yield* Effect.flip(runMigrations());
+        assert.equal(failure._tag, "MigrationError");
+        assert.equal(
+          failure.message,
+          `This T3 Code build does not support database migration ${head + 2}_AnotherFutureMigration. Its latest migration is ${head}. Start the build that wrote the database or update to a release that includes this migration.`,
+        );
+        assert.deepStrictEqual(yield* ledger(sql), before);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(withEnv(STOCK), NodeSqliteClient.layer({ filename: ":memory:" })),
