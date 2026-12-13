@@ -11,11 +11,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as BotMemoryService from "../../bots/BotMemoryService.ts";
 import { vaultBotRoot } from "../../bots/BotStore.ts";
-import { migrationManifest } from "../../persistence/Migrations.ts";
-import {
-  BUILD_MIGRATION_HEAD,
-  recordedMigrations,
-} from "../../persistence/databaseMigrationHead.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest } from "../../persistence/Migrations.ts";
+import { recordedMigrations } from "../../persistence/databaseMigrationHead.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";

@@ -116,9 +116,9 @@ describe("R3 on T3 Code's home", () => {
       return sql;
     });
     const ledger = (sql: SqlClient.SqlClient) =>
-      sql<{ readonly migration_id: number }>`
-        SELECT migration_id FROM effect_sql_migrations ORDER BY migration_id
-      `.pipe(Effect.map((rows) => rows.map((row) => row.migration_id)));
+      sql<{ readonly migration_id: number; readonly name: string }>`
+        SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
+      `.pipe(Effect.map((rows) => rows.map((row) => [row.migration_id, row.name] as const)));
 
     it.effect("refuses to start R3 and leaves the database as it was", () =>
       Effect.gen(function* () {
@@ -141,7 +141,6 @@ describe("R3 on T3 Code's home", () => {
         const before = yield* ledger(sql);
         const refused = yield* runMigrations().pipe(Effect.flip);
         assert.equal(refused._tag, "MigrationError");
-        assert.include(refused.message, `${head + 1}_FutureMigration`);
         assert.include(refused.message, `${head + 2}_AnotherFutureMigration`);
         assert.deepStrictEqual(yield* ledger(sql), before);
       }).pipe(

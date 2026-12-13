@@ -10,7 +10,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import { isProviderCommand } from "./runOutput.ts";
 
 export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSteerPrompt")(
-  function* (input: {
+  function* <E>(input: {
     readonly attempt: OrchestrationV2RunAttempt;
     readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt>;
     readonly providerMessage: OrchestrationV2ConversationMessage;
@@ -18,7 +18,7 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
     readonly supportsReceipts: boolean;
     readonly resolveMessageText: (
       message: Pick<OrchestrationV2ConversationMessage, "text" | "context">,
-    ) => Effect.Effect<string>;
+    ) => Effect.Effect<string, E>;
   }) {
     const { attempt, providerMessage } = input;
     const store = yield* ProjectionStore.ProjectionStoreV2;

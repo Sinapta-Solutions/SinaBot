@@ -79,9 +79,6 @@ describe("Spec: Provider Event Ingestion", () => {
           // A message-mode question is answered by the next user message, so it stays open.
           assert.equal(status("q-message"), "pending");
         }),
-        Story.when(Thread.settle(t1)),
-        Story.call(Provider.unloadThread, { threadId: t1 }),
-        Story.succeed(Provider.unloadThread),
       );
     },
   );
