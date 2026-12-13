@@ -69,31 +69,18 @@ jobs:
           pnpm --dir apps/server exec vp test run src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts \
             -t 'reports MCP startup failures|distinguishes a gateway sign-in from other MCP startup failures|keeps only current MCP startup failures after an idle release reopens a Claude session'
 
-      - name: Run bots compatibility with complete output
+      - name: Run bots compatibility
         id: compat
         run: |
           set -euo pipefail
-          node <<'NODE'
-          const fs = require("node:fs");
-          const file = "scripts/bots-compat.ts";
-          const source = fs.readFileSync(file, "utf8");
-          const needle = "const outputTail = (output: string, maxLength = 5000) =>\n  output.length <= maxLength ? output : `…\n${output.slice(-maxLength)}`;\n";
-          const replacement = "const outputTail = (output: string) => output;\n";
-          if (source.split(needle).length !== 2) {
-            throw new Error("Expected exactly one bots-compat outputTail implementation.");
-          }
-          fs.writeFileSync(file, source.replace(needle, replacement));
-          NODE
           if pnpm run bots:compat; then
             compat_exit=0
           else
             compat_exit=$?
           fi
-          git restore --source="$CANDIDATE_SHA" --worktree -- scripts/bots-compat.ts
-          git diff --quiet "$CANDIDATE_SHA" -- scripts/bots-compat.ts
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$(git status --porcelain)"
           printf 'exit_code=%s\n' "$compat_exit" >> "$GITHUB_OUTPUT"
-
       - name: Run the complete changed-file gate on the same candidate
         id: changed
         timeout-minutes: 45
