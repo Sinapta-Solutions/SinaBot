@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 90
     env:
       BASE_SHA: 1a3308d231ca04260d14bd8cc9b2429eb38088c5
-      CANDIDATE_SHA: 8d7a9e946362bdba272a3cd484c36241b7c6d9b3
+      CANDIDATE_SHA: 4b7d221f6d57ef5c84ab422311f2e54e9b903c58
       R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
       NIGHTLY_TAG: v0.1.17-nightly.20261212.6133
       NIGHTLY_SHA: 12b85feed0ca0ed922b433599cbdb60f08a69703
