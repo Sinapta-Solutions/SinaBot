@@ -146,6 +146,7 @@ function RenameEnvironmentForm({
           <Label htmlFor="environment-label">{localOnly ? <T>Label</T> : <T>Name</T>}</Label>
           <Input
             id="environment-label"
+            dir="auto"
             value={name}
             onChange={(event) =>
               setDraft(event.target.value === initialName ? null : event.target.value)
