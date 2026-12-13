@@ -318,7 +318,7 @@ export const layer: Layer.Layer<
         );
       });
 
-    const dismissNativeUserInputs = Effect.fn("ProviderEventIngestor.dismissNativeUserInputs")(
+    const dismissNativeRequests = Effect.fn("ProviderEventIngestor.dismissNativeRequests")(
       function* (
         input: ProviderEventIngestInput,
         providerTurnId: ProviderTurnId,
@@ -326,7 +326,12 @@ export const layer: Layer.Layer<
         retained: ReadonlyArray<RuntimeRequestId> = [],
         status: string,
       ) {
-        const pending = yield* projections.getPendingNativeUserInputs(threadId, providerTurnId);
+        const pending = yield* projections.getPendingNativeRequests(
+          threadId,
+          providerTurnId,
+          retained,
+        );
+        if (pending.runtimeRequests.length === 0) return [];
         const now = yield* DateTime.now;
         const events: Array<OrchestrationV2DomainEvent> = [];
         const kept = new Set(retained);
@@ -698,7 +703,7 @@ export const layer: Layer.Layer<
               if (yield* repeatsEndedRootTurn(input, input.event)) return [];
               return [
                 ...(isEndedProviderTurn(input.event.providerTurn.status)
-                  ? yield* dismissNativeUserInputs(
+                  ? yield* dismissNativeRequests(
                       input,
                       input.event.providerTurn.id,
                       input.event.threadId,
@@ -833,7 +838,7 @@ export const layer: Layer.Layer<
               return [];
             case "turn.terminal":
               const ended = [
-                ...(yield* dismissNativeUserInputs(
+                ...(yield* dismissNativeRequests(
                   input,
                   input.event.providerTurnId,
                   undefined,
@@ -929,6 +934,11 @@ export const layer: Layer.Layer<
             if (events.length === 0) {
               return [];
             }
+            const guardPendingRequestCancellations =
+              input.event.type === "turn.terminal" ||
+              input.event.type === "provider_turn.updated" ||
+              (input.event.type === "runtime_request.updated" &&
+                input.event.runtimeRequest.kind === "user_input");
             const mapWriteError = (cause: unknown) =>
               new ProviderEventPublishError({
                 providerSessionId: input.providerSessionId,
@@ -938,7 +948,7 @@ export const layer: Layer.Layer<
             if (input.writeIfProviderThreadOwner !== undefined) {
               const ownerResult = yield* eventSink
                 .writeIfProviderThreadOwner({
-                  guardPendingUserInputCancellations: true,
+                  guardPendingRequestCancellations,
                   ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
                   ...input.writeIfProviderThreadOwner,
                   events,
@@ -950,7 +960,7 @@ export const layer: Layer.Layer<
               const update = events[0];
               return yield* eventSink
                 .write({
-                  guardPendingUserInputCancellations: true,
+                  guardPendingRequestCancellations,
                   ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
                   ...(input.event.type === "steer.updated" &&
                   input.event.status === "completed" &&
@@ -965,7 +975,7 @@ export const layer: Layer.Layer<
             }
             const result = yield* eventSink
               .writeIfRunCurrent({
-                guardPendingUserInputCancellations: true,
+                guardPendingRequestCancellations,
                 ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
                 threadId: input.threadId,
                 ...input.writeIfRunCurrent,

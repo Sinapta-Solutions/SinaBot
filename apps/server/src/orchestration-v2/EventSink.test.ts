@@ -319,7 +319,7 @@ it.effect("skips a project command's pre-commit write when a thread command owns
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("drops a turn-end cancellation of a question answered after the terminal read it", () =>
+it.effect("keeps answered questions and approvals when a turn ends", () =>
   Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -343,6 +343,12 @@ it.effect("drops a turn-end cancellation of a question answered after the termin
       createdAt: now,
       resolvedAt: null,
     };
+    const approval: OrchestrationV2RuntimeRequest = {
+      ...request,
+      id: RuntimeRequestId.make("request:approval-race"),
+      nodeId: NodeId.make("node:approval-race"),
+      kind: "command",
+    };
     const node: OrchestrationV2ExecutionNode = {
       id: nodeId,
       threadId,
@@ -359,6 +365,12 @@ it.effect("drops a turn-end cancellation of a question answered after the termin
       checkpointScopeId: null,
       startedAt: now,
       completedAt: null,
+    };
+    const approvalNode: OrchestrationV2ExecutionNode = {
+      ...node,
+      id: approval.nodeId,
+      kind: "approval_request",
+      runtimeRequestId: approval.id,
     };
     const item: OrchestrationV2TurnItem = {
       id: TurnItemId.make("item:question-race"),
@@ -378,6 +390,25 @@ it.effect("drops a turn-end cancellation of a question answered after the termin
       type: "user_input_request",
       requestId: request.id,
       questions: [],
+    };
+    const approvalItem: OrchestrationV2TurnItem = {
+      id: TurnItemId.make("item:approval-race"),
+      threadId,
+      runId: null,
+      nodeId: approval.nodeId,
+      providerThreadId,
+      providerTurnId,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 2,
+      status: "waiting",
+      title: "Approve command",
+      startedAt: now,
+      completedAt: null,
+      updatedAt: now,
+      type: "approval_request",
+      requestId: approval.id,
+      requestKind: "command",
     };
     let eventSeq = 0;
     const events = (
@@ -462,26 +493,82 @@ it.effect("drops a turn-end cancellation of a question answered after the termin
           payload: thread,
         },
         ...question({ request: "pending", node: "waiting", item: "waiting" }),
+        ...events([
+          { type: "runtime-request.updated", payload: approval },
+          { type: "node.updated", payload: approvalNode },
+          { type: "turn-item.updated", payload: approvalItem },
+        ]),
       ],
     });
-    // The turn's terminal read the question as pending, then the user's answer committed first.
+    // The terminal read both requests as pending, then their answers committed first.
     const staleCancellation = question({
       request: "cancelled",
       node: "cancelled",
       item: "cancelled",
     });
-    yield* sink.write({
-      events: question({ request: "resolved", node: "completed", item: "completed" }),
-    });
+    const staleApprovalCancellation = events([
+      {
+        type: "runtime-request.updated",
+        payload: { ...approval, status: "cancelled", resolvedAt: now },
+      },
+      {
+        type: "node.updated",
+        payload: { ...approvalNode, status: "cancelled", completedAt: now },
+      },
+      {
+        type: "turn-item.updated",
+        payload: {
+          ...approvalItem,
+          status: "cancelled",
+          completedAt: now,
+          updatedAt: now,
+        },
+      },
+    ]);
+    const answers = [
+      ...question({ request: "resolved", node: "completed", item: "completed" }),
+      ...events([
+        {
+          type: "runtime-request.updated",
+          payload: { ...approval, status: "resolved", resolvedAt: now },
+        },
+        {
+          type: "node.updated",
+          payload: { ...approvalNode, status: "completed", completedAt: now },
+        },
+        {
+          type: "turn-item.updated",
+          payload: {
+            ...approvalItem,
+            status: "completed",
+            completedAt: now,
+            updatedAt: now,
+          },
+        },
+      ]),
+    ];
+    yield* sink.write({ events: answers });
     const stored = yield* sink.write({
-      guardPendingUserInputCancellations: true,
-      events: staleCancellation,
+      guardPendingRequestCancellations: true,
+      events: [...staleCancellation, ...staleApprovalCancellation],
     });
     assert.deepEqual(stored, []);
     const projection = yield* projections.getThreadProjection(threadId);
     assert.equal(
       projection.runtimeRequests.find((entry) => entry.id === request.id)?.status,
       "resolved",
+    );
+    assert.equal(
+      projection.runtimeRequests.find((entry) => entry.id === approval.id)?.status,
+      "resolved",
+    );
+    assert.equal(
+      projection.nodes.find((entry) => entry.id === approvalNode.id)?.status,
+      "completed",
+    );
+    assert.equal(
+      projection.turnItems.find((entry) => entry.id === approvalItem.id)?.status,
+      "completed",
     );
     assert.equal(projection.nodes.find((entry) => entry.id === nodeId)?.status, "completed");
     assert.equal(projection.turnItems.find((entry) => entry.id === item.id)?.status, "completed");
