@@ -1,7 +1,7 @@
-// @effect-diagnostics nodeBuiltinImport:off - hashes inputs with node:crypto and sizes the budget with node:os.
-// Runs CI's fast checks for this branch's changes: format and lint of the
-// changed files, knip, generated GraphQL operations, i18n catalogs, typecheck of the affected
-// packages and their dependents, the test files beside the changed files, and
+// oxlint-disable effecttsgo/node-builtin-import -- hashes inputs with node:crypto and sizes the budget with node:os.
+// Runs CI's fast checks for this branch's changes: format of the
+// changed files, knip, generated GraphQL operations, i18n catalogs, lint and type check of the
+// affected packages and their dependents, the test files beside the changed files, and
 // the cross-file checks those miss (agent context budget, React Compiler
 // coverage of the changed client files).
 // A dependency change also gets the unused-patch install check below. CI still
@@ -293,7 +293,7 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
 
 // CI's lint and knip also read Astro components' frontmatter.
 const CODE = /\.(?:[cm]?[jt]sx?|astro)$/;
-const TEST = /\.test\.[cm]?[jt]sx?$/;
+const TEST = /\.(?:test|spec|story)\.[cm]?[jt]sx?$/;
 // CI runs the .github/scripts tests with `node --test`; vitest passes a failing node:test file.
 const NODE_TEST = /^\.github[/\\]scripts[/\\]/;
 export const splitTests = (tests: Iterable<string>) => {
@@ -302,6 +302,14 @@ export const splitTests = (tests: Iterable<string>) => {
     vitestTests: all.filter((file) => !NODE_TEST.test(file)),
     nodeTests: all.filter((file) => NODE_TEST.test(file)),
   };
+};
+const VITEST_TEST_SHARD_COUNT = 4;
+export const partitionVitestTests = (tests: ReadonlyArray<string>) => {
+  const shards = Array.from({ length: VITEST_TEST_SHARD_COUNT }, () => [] as Array<string>);
+  for (const [index, test] of tests.entries()) {
+    shards[index % VITEST_TEST_SHARD_COUNT]!.push(test);
+  }
+  return shards.filter((shard) => shard.length > 0);
 };
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -619,54 +627,60 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   const runI18n = ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web"].some((app) =>
     affected.includes(app),
   );
-  const filters = (names: ReadonlyArray<string>) => names.flatMap((name) => ["--filter", name]);
-  const typecheckWorkers = Math.min(concurrency, affected.length);
+  // The affected packages include dependents, so a change is checked against its callers too.
+  // A change that affects every package checks the whole workspace, root files included.
+  const affectedDirs = packages.filter((pkg) => affected.includes(pkg.name)).map((pkg) => pkg.dir);
+  const checkPaths =
+    affectedDirs.length === packages.length
+      ? []
+      : [
+          ...affectedDirs,
+          ...code.filter((file) => !affectedDirs.some((dir) => file.startsWith(`${dir}/`))),
+        ];
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
 
+  const vitestShards = partitionVitestTests(vitestTests);
   const steps: Array<Step<never>> = [
     ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
     ...(preResults.length === 0 && present.length > 0
       ? [command("format", ["fmt", "--check", "--no-error-on-unmatched-pattern", ...present])]
       : []),
-    ...(code.length > 0
-      ? [command("lint", ["lint", "--no-error-on-unmatched-pattern", ...code])]
+    ...(code.length > 0 || affected.length > 0
+      ? [
+          {
+            // Lint rules, type errors and the Effect rules, which only this build of Oxlint has.
+            ...command("check", [
+              "exec",
+              "effect-tsgo",
+              "vp",
+              "check",
+              "--no-fmt",
+              "--no-error-on-unmatched-pattern",
+              ...checkPaths,
+            ]),
+            weight: concurrency,
+          },
+        ]
       : []),
     ...(runKnip ? [command("knip", ["run", "knip:check"])] : []),
     ...graphql.map((dir) =>
       command(`graphql (${dir})`, ["run", "--filter", `./${dir}`, "generate", "--check"]),
     ),
     ...(runI18n ? [command("i18n", ["run", "i18n:check"])] : []),
-    ...(affected.length > 0
-      ? [
-          {
-            // `effect-tsgo tsrs --noEmit` writes nothing another package reads, so dependency order
-            // only made dependents wait: --parallel cut a contracts change from 13 s to 9 s.
-            ...command(`typecheck (${affected.length} packages)`, [
-              "run",
-              "--cache",
-              "--parallel",
-              "--concurrency-limit",
-              String(typecheckWorkers),
-              ...filters(affected),
-              "typecheck",
-            ]),
-            weight: typecheckWorkers,
-          },
-        ]
+    ...(affected.includes("@t3tools/marketing")
+      ? [command("astro check", ["run", "--filter", "@t3tools/marketing", "typecheck"])]
       : []),
     // From the repo root, the root vite.config.ts hands each file to its package's config.
-    ...(vitestTests.length > 0
-      ? [
-          {
-            ...command(`test (${vitestTests.length} files)`, [
-              "test",
-              "run",
-              "--passWithNoTests",
-              ...vitestTests,
-            ]),
-            serial: true,
-          },
-        ]
+    ...(vitestShards.length > 0
+      ? vitestShards.map((shard, index) => ({
+          ...command(`test ${index + 1}/${vitestShards.length} (${shard.length} files)`, [
+            "test",
+            "run",
+            "--passWithNoTests",
+            ...shard,
+          ]),
+          serial: true,
+        }))
       : []),
     ...(nodeTests.length > 0
       ? [

@@ -6,18 +6,9 @@ import { BotIcon } from "lucide-react";
 
 import { botsListAtom } from "~/state/bots";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
-import { useBotLinkClickHandlers } from "./botLinkClick";
+import { parseBotLinkHref, useBotLinkClickHandlers } from "./botLinkClick";
 
-/** The bot a `/bots/<id>` link names. The bot tools hand these links to the agent for chat. */
-export function parseBotLinkHref(href: string): BotId | null {
-  const match = /^\/bots\/([^/?#]+)\/?$/u.exec(href);
-  if (match?.[1] === undefined) return null;
-  try {
-    return BotId.make(decodeURIComponent(match[1]));
-  } catch {
-    return null;
-  }
-}
+export { parseBotLinkHref } from "./botLinkClick";
 
 /** A bot link in chat opens the bot in this window, like a thread link. */
 export function MarkdownBotLink({ botId, written }: { botId: BotId; written: string }) {

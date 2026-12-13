@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -72,14 +73,15 @@ function R3MoveInNoticeProbe({
 }) {
   const result = useAtomValue(r3MoveInViewAtom({ environmentId, input: {} }));
   const canAcknowledge = useAtomValue(r3MoveInAcknowledge.permissionAtom(environmentId));
+  const acknowledge = useAtomCommand(r3MoveInAcknowledge, { reportFailure: false });
   if (result._tag !== "Success" || result.value === null) return null;
   if (!reviewing && !(canAcknowledge && isR3MoveInNoticeDue(result.value))) return null;
   return (
     <R3MoveInDialog
-      environmentId={environmentId}
       machine={machine}
       view={result.value}
       reviewing={reviewing}
+      onAcknowledge={(input) => acknowledge({ environmentId, input })}
       onClose={() => {
         appAtomRegistry.set(r3MoveInReviewAtom, null);
         refreshR3MoveIn(environmentId);
@@ -89,21 +91,22 @@ function R3MoveInNoticeProbe({
 }
 
 export function R3MoveInDialog({
-  environmentId,
   machine,
   view,
   reviewing,
+  onAcknowledge,
   onClose,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly machine: string | null;
   readonly view: R3MoveInView;
   readonly reviewing: boolean;
+  readonly onAcknowledge: (input: {
+    readonly stopT3Autostart: boolean;
+  }) => Promise<AtomCommandResult<unknown, unknown>>;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const switchId = useId();
-  const acknowledge = useAtomCommand(r3MoveInAcknowledge, { reportFailure: false });
   const { record } = view;
   const switchable = switchableT3Autostart(view);
   const manual = view.t3Autostart.entries.filter((entry) => entry.state === "manual");
@@ -117,10 +120,7 @@ export function R3MoveInDialog({
     if (reviewing) return onClose();
     setSubmitting(true);
     setError(null);
-    const result = await acknowledge({
-      environmentId,
-      input: { stopT3Autostart: stopT3 && switchable.length > 0 },
-    });
+    const result = await onAcknowledge({ stopT3Autostart: stopT3 && switchable.length > 0 });
     setSubmitting(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {

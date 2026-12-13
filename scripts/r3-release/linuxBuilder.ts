@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Tags the builder image by its Dockerfile's hash.
+// oxlint-disable effecttsgo/node-builtin-import -- Tags the builder image by its Dockerfile's hash.
 import * as NodeCrypto from "node:crypto";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";

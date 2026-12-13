@@ -26,15 +26,8 @@ import {
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
+import { createEnvironmentSessionAtoms } from "./session.ts";
 import { createBotEnvironmentAtoms } from "./bots.ts";
-
-vi.mock("./session.ts", () => ({
-  createEnvironmentSessionAtoms: () => ({ sessionStateAtom: sessions }),
-}));
-
-const sessions = Atom.family((_id: EnvironmentId) =>
-  Atom.make<AsyncResult.AsyncResult<AuthSessionState, unknown>>(AsyncResult.initial()),
-);
 
 const environment = new PrimaryConnectionTarget({
   environmentId: EnvironmentId.make("bots-test-environment"),
@@ -66,7 +59,10 @@ function connectedState(): SupervisorConnectionState {
   };
 }
 
-const makeHarness = Effect.fn("BotsStateTest.makeHarness")(function* (rpcSession: RpcSession) {
+const makeHarness = Effect.fn("BotsStateTest.makeHarness")(function* (
+  rpcSession: RpcSession,
+  sessionState: AuthSessionState,
+) {
   const supervisorState = yield* SubscriptionRef.make(connectedState());
   const supervisorSession = yield* SubscriptionRef.make(Option.some(rpcSession));
   const streamGeneration = yield* SubscriptionRef.make(0);
@@ -91,9 +87,18 @@ const makeHarness = Effect.fn("BotsStateTest.makeHarness")(function* (rpcSession
     stateChanges: () => SubscriptionRef.changes(supervisorState),
   } as unknown as EnvironmentRegistry["Service"]);
   const runtime = Atom.runtime(Layer.succeed(EnvironmentRegistry, registryService));
+  const sessionStateAtom = createEnvironmentSessionAtoms(runtime).sessionStateAtom;
   return {
     bots: createBotEnvironmentAtoms(runtime),
-    registry: AtomRegistry.make(),
+    registry: AtomRegistry.make({
+      initialValues: [
+        [
+          sessionStateAtom(environment.environmentId),
+          AsyncResult.success(sessionState),
+          { skipInitialRun: true },
+        ],
+      ],
+    }),
   };
 });
 
@@ -128,9 +133,8 @@ describe("createBotEnvironmentAtoms queries", () => {
           [WS_METHODS.botsMemoryList]: memoryList,
         },
       } as unknown as RpcSession;
-      const { bots, registry } = yield* makeHarness(rpcSession);
+      const { bots, registry } = yield* makeHarness(rpcSession, readGrant);
       yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-      registry.set(sessions(environment.environmentId), AsyncResult.success(readGrant));
 
       const atom = bots.memory({ environmentId: environment.environmentId, input: { botId } });
       const unmount = registry.mount(atom);
@@ -156,12 +160,12 @@ describe("createBotEnvironmentAtoms queries", () => {
           [WS_METHODS.botsMemoryList]: memoryList,
         },
       } as unknown as RpcSession;
-      const { bots, registry } = yield* makeHarness(rpcSession);
+      const { bots, registry } = yield* makeHarness(rpcSession, {
+        ...readGrant,
+        scopes: [],
+        permissions: [],
+      });
       yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-      registry.set(
-        sessions(environment.environmentId),
-        AsyncResult.success({ ...readGrant, scopes: [], permissions: [] }),
-      );
 
       const atom = bots.memory({ environmentId: environment.environmentId, input: { botId } });
       const unmount = registry.mount(atom);
@@ -197,16 +201,12 @@ describe("createBotEnvironmentAtoms commands", () => {
           [WS_METHODS.botsPlaybooksSave]: savePlaybook,
         },
       } as unknown as RpcSession;
-      const { bots, registry } = yield* makeHarness(rpcSession);
+      const { bots, registry } = yield* makeHarness(rpcSession, {
+        ...readGrant,
+        scopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
+        permissions: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
+      });
       yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-      registry.set(
-        sessions(environment.environmentId),
-        AsyncResult.success({
-          ...readGrant,
-          scopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
-          permissions: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
-        }),
-      );
       const target = { environmentId: environment.environmentId, input: { botId } };
       const playbooks = bots.playbooks(target);
       const memory = bots.memory(target);

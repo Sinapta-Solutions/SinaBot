@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - tests read the copied databases and file modes directly.
+// oxlint-disable effecttsgo/node-builtin-import -- tests read the copied databases and file modes directly.
 import * as NodeFS from "node:fs";
 import * as NodeSqlite from "node:sqlite";
 

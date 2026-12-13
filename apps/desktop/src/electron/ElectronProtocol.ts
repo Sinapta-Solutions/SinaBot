@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - scheme privileges must resolve packaged flavor metadata synchronously before Electron is ready.
+// oxlint-disable effecttsgo/node-builtin-import -- scheme privileges must resolve packaged flavor metadata synchronously before Electron is ready.
 import * as NodeFS from "node:fs";
 
 import * as Context from "effect/Context";

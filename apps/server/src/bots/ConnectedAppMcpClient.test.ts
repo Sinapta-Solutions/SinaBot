@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The test stands up a real MCP endpoint over node:http.
+// oxlint-disable effecttsgo/node-builtin-import -- The test stands up a real MCP endpoint over node:http.
 import * as NodeHttp from "node:http";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

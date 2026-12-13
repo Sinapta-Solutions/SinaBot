@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - packaged flavor metadata is read synchronously while constructing the environment service.
+// oxlint-disable effecttsgo/node-builtin-import -- packaged flavor metadata is read synchronously while constructing the environment service.
 import * as NodeFS from "node:fs";
 
 import type {

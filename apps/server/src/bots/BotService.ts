@@ -1113,47 +1113,47 @@ const make = Effect.gen(function* () {
               Effect.flatMap((drift) => (drift ? Effect.void : Effect.asVoid(syncIdentity(bot)))),
             )
           : undefined;
-      const updated =
-        memoryRoot === existing.memoryRoot
-          ? yield* store
-              .updateBot(bot, identityUpdate, undefined, image)
-              .pipe(
-                Effect.mapError((error) =>
-                  isMemoryConflict(error.cause)
-                    ? new BotOperationError({ message: error.cause.message, botId: bot.id })
-                    : serviceError("bots.update")(error),
-                ),
-              )
-          : yield* Effect.gen(function* () {
-              const previousFingerprint = yield* store
-                .memorySnapshot(bot.id, memoryRoot)
-                .pipe(Effect.mapError(serviceError("bots.memorySnapshot")));
-              return yield* memory
-                .relocate(
-                  existing,
-                  bot,
-                  previousFingerprint,
-                  editIdentity || rolePrompt !== existing.rolePrompt
-                    ? { expected: expectedIdentity, required: editIdentity }
-                    : undefined,
-                  (fingerprint) =>
-                    store
-                      .updateBot(bot, undefined, { root: existing.memoryRoot, fingerprint }, image)
-                      .pipe(Effect.mapError(serviceError("bots.update"))),
-                )
-                .pipe(
-                  Effect.catchTags({
-                    BotMemoryDestinationError: (error) =>
-                      Effect.fail(
-                        new BotOperationError({
-                          message: error.message,
-                          botId: bot.id,
-                          cause: error,
-                        }),
-                      ),
+      let updated: boolean;
+      if (memoryRoot === existing.memoryRoot) {
+        updated = yield* store
+          .updateBot(bot, identityUpdate, undefined, image)
+          .pipe(
+            Effect.mapError((error) =>
+              isMemoryConflict(error.cause)
+                ? new BotOperationError({ message: error.cause.message, botId: bot.id })
+                : serviceError("bots.update")(error),
+            ),
+          );
+      } else {
+        const previousFingerprint = yield* store
+          .memorySnapshot(bot.id, memoryRoot)
+          .pipe(Effect.mapError(serviceError("bots.memorySnapshot")));
+        updated = yield* memory
+          .relocate(
+            existing,
+            bot,
+            previousFingerprint,
+            editIdentity || rolePrompt !== existing.rolePrompt
+              ? { expected: expectedIdentity, required: editIdentity }
+              : undefined,
+            (fingerprint) =>
+              store
+                .updateBot(bot, undefined, { root: existing.memoryRoot, fingerprint }, image)
+                .pipe(Effect.mapError(serviceError("bots.update"))),
+          )
+          .pipe(
+            Effect.catchTags({
+              BotMemoryDestinationError: (error) =>
+                Effect.fail(
+                  new BotOperationError({
+                    message: error.message,
+                    botId: bot.id,
+                    cause: error,
                   }),
-                );
-            });
+                ),
+            }),
+          );
+      }
       if (!updated) return yield* new BotNotFoundError({ botId: input.id });
       if (bot.name !== existing.name) {
         yield* renameMainThread(existing, bot).pipe(

@@ -1,8 +1,6 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-vi.mock("~/state/bots", () => ({ botsListAtom: null }));
-
-import { parseBotLinkHref } from "./MarkdownBotLink";
+import { parseBotLinkHref } from "./botLinkClick";
 
 describe("parseBotLinkHref", () => {
   it("reads the bot id from the link the bot tools write", () => {

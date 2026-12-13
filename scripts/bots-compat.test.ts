@@ -32,7 +32,7 @@ describe("bots-compat summary formatting", () => {
         id: "typecheck",
         label: "Typecheck",
         status: "fail" as const,
-        detail: "vp run typecheck exited with code 1.",
+        detail: "vp run check --no-lint --no-fmt exited with code 1.",
       },
       {
         id: "persistence",

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Native SQLite owns advisory locks and online backups.
 import * as NodeSqlite from "node:sqlite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";

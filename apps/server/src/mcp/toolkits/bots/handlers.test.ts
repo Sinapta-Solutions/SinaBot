@@ -33,7 +33,8 @@ import * as BotService from "../../../bots/BotService.ts";
 import * as BotStore from "../../../bots/BotStore.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
-import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagementServiceTestkit from "../../../orchestration-v2/ThreadManagementService.testkit.ts";
+import type * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -42,6 +43,7 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as BotConnectedAppsService from "../../../bots/BotConnectedAppsService.ts";
 import * as ConnectedAppMcpClient from "../../../bots/ConnectedAppMcpClient.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
+import * as ScheduledTaskServiceTestkit from "../../../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -107,7 +109,9 @@ const harness = (input?: {
   readonly bots?: ReadonlyArray<BotRecord>;
   readonly launched?: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly mainThreadWrites?: Array<{ readonly id: BotId; readonly threadId: ThreadId | null }>;
-  readonly sent?: Array<ThreadManagement.ThreadManagementSendInput>;
+  readonly sent?: Array<
+    Parameters<ThreadManagementService.ThreadManagementService["Service"]["sendToThread"]>[0]
+  >;
   readonly memoryWrites?: Array<{
     readonly relativePath: string;
     readonly content: string;
@@ -130,7 +134,9 @@ const harness = (input?: {
   const factoryThread = input?.factoryThread;
   let checkupOffered = false;
   const dependencies = Layer.mergeAll(
-    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/p" }),
+    Layer.succeed(ManagedProjectFolders.ManagedProjectFolders, {
+      namedProjectsRoot: "/p",
+    } as never),
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId: EnvironmentId.make("environment"),
       requestNamespace: "client:session-1",
@@ -149,7 +155,7 @@ const harness = (input?: {
       issuedAt: 0,
       capabilities: new Set(["orchestration" as const]),
     }),
-    Layer.mock(BotService.BotService)({
+    Layer.succeed(BotService.BotService, {
       getSettings: Effect.succeed({ defaultModelSelection: null }),
       list: () => Effect.succeed(bots.filter((record) => record.archivedAt === null)),
       get: ({ id }) => Effect.succeed(bots.find((record) => record.id === id) ?? null),
@@ -204,8 +210,8 @@ const harness = (input?: {
             archivedAt: update.archived ? at : current.archivedAt,
           };
         }),
-    }),
-    Layer.mock(BotStore.BotStore)({
+    } satisfies Partial<BotService.BotService["Service"]> as never),
+    Layer.succeed(BotStore.BotStore, {
       getBot: (id) => Effect.succeed(bots.find((record) => record.id === id) ?? null),
       listBots: () => Effect.succeed(bots),
       countFactoryCreations: () =>
@@ -216,8 +222,8 @@ const harness = (input?: {
           checkupOffered = true;
           return first;
         }),
-    }),
-    Layer.mock(BotMemoryService.BotMemoryService)({
+    } satisfies Partial<BotStore.BotStore["Service"]> as never),
+    Layer.succeed(BotMemoryService.BotMemoryService, {
       readFile: () => Effect.succeed(null),
       writeFile: (_bot, write) => {
         input?.memoryWrites?.push(write);
@@ -240,8 +246,8 @@ const harness = (input?: {
           content: playbook.content,
           updatedAt: at,
         } as never),
-    }),
-    Layer.mock(ThreadLaunch.ThreadLaunchService)({
+    } satisfies Partial<BotMemoryService.BotMemoryService["Service"]> as never),
+    Layer.succeed(ThreadLaunch.ThreadLaunchService, {
       launch: (launch) => {
         input?.launched?.push(launch);
         return Effect.succeed({
@@ -258,29 +264,31 @@ const harness = (input?: {
           resumed: false,
         } as never);
       },
-    }),
-    Layer.mock(ThreadManagement.ThreadManagementService)({
-      getThreadShell: (id) =>
-        Effect.succeed(
-          id === factoryThread?.id
-            ? factoryThread
-            : (input?.shells?.find((thread) => thread.id === id) ??
-                (id === sourceThreadId || id === mainThreadId
-                  ? shell(id)
-                  : id === unownedThreadId
-                    ? { ...shell(id), testOwner: null }
-                    : null)),
-        ),
-      sendToThread: (send) => {
-        input?.sent?.push(send);
-        return Effect.succeed({ delivery: "started", message: { attachments: [] } } as never);
+    } satisfies Partial<ThreadLaunch.ThreadLaunchService["Service"]> as never),
+    ThreadManagementServiceTestkit.make({
+      overrides: {
+        getThreadShell: (id) =>
+          Effect.succeed(
+            id === factoryThread?.id
+              ? factoryThread
+              : (input?.shells?.find((thread) => thread.id === id) ??
+                  (id === sourceThreadId || id === mainThreadId
+                    ? shell(id)
+                    : id === unownedThreadId
+                      ? { ...shell(id), testOwner: null }
+                      : null)),
+          ),
+        sendToThread: (send) => {
+          input?.sent?.push(send);
+          return Effect.succeed({ delivery: "started", message: { attachments: [] } } as never);
+        },
+        dispatch: (command) => {
+          input?.dispatched?.push(command);
+          return Effect.succeed({ commandId: command.commandId, storedEvents: [] } as never);
+        },
       },
-      dispatch: (command) => {
-        input?.dispatched?.push(command);
-        return Effect.succeed({ commandId: command.commandId, storedEvents: [] } as never);
-      },
-    }),
-    Layer.mock(ProjectionStore.ProjectionStoreV2)({
+    }).layer,
+    Layer.succeed(ProjectionStore.ProjectionStoreV2, {
       getThreadRecords: () =>
         Effect.succeed({ runs: [{ id: runId, userMessageId: messageId }] } as never),
       getMessagesById: () =>
@@ -293,27 +301,23 @@ const harness = (input?: {
             sequence: 0,
           } as never),
         ),
-    }),
-    Layer.mock(ProjectService.ProjectService)({
+    } as never),
+    Layer.succeed(ProjectService.ProjectService, {
       getById: (id) =>
         Effect.succeed(id === projectId ? Option.some({ id } as never) : Option.none()),
-    }),
-    Layer.mock(ScheduledTaskService.ScheduledTaskService)({
-      list: () => Effect.succeed({ tasks: [...(input?.routines?.values() ?? [])] } as never),
-      upsert: (schedule) =>
-        Effect.sync(() => {
-          input?.routines?.set(schedule.id!, schedule);
-          return { task: schedule } as never;
-        }),
-    }),
-    Layer.mock(ServerSettings.ServerSettingsService)({
+    } satisfies Partial<ProjectService.ProjectService["Service"]> as never),
+    ScheduledTaskServiceTestkit.make({
+      tasks: [...(input?.routines?.values() ?? [])],
+      onUpsert: (schedule) => input?.routines?.set(schedule.id!, schedule),
+    }).layer,
+    Layer.succeed(ServerSettings.ServerSettingsService, {
       getSettings: Effect.succeed({
         ...DEFAULT_SERVER_SETTINGS,
         defaultModelSelection: workspaceModel,
       }),
-    }),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-    Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({
+    } as never),
+    Layer.succeed(ProviderRegistry.ProviderRegistry, { getProviders: Effect.succeed([]) } as never),
+    Layer.succeed(BotConnectedAppsService.BotConnectedAppsService, {
       resolveForBot: (ids) =>
         Effect.succeed({
           apps: ids.map((id) => ({ id, name: "Gmail", scope: "read" }) as never),
@@ -322,8 +326,8 @@ const harness = (input?: {
           promptInstructions: "",
         }),
       endpointFor: (id) => Effect.succeed(id === "gmail" ? { url: "https://mail.test/mcp" } : null),
-    }),
-    Layer.mock(ConnectedAppMcpClient.ConnectedAppMcpClient)({
+    } satisfies Partial<BotConnectedAppsService.BotConnectedAppsService["Service"]> as never),
+    Layer.succeed(ConnectedAppMcpClient.ConnectedAppMcpClient, {
       listTools: () =>
         Effect.succeed([{ name: "search", annotations: { readOnlyHint: true } }, { name: "send" }]),
       callTool: (_endpoint, name) =>
@@ -331,7 +335,7 @@ const harness = (input?: {
           input?.appCalls?.push(name);
           return { content: [{ type: "text", text: `ran ${name}` }] };
         }),
-    }),
+    } satisfies Partial<ConnectedAppMcpClient.ConnectedAppMcpClient["Service"]> as never),
     ServerConfig.ServerConfig.layerTest(process.cwd(), "/tmp/t3-bots-test"),
   ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
   return dependencies;
@@ -619,7 +623,10 @@ it.effect("Hatch installs both healthchecks once and scheduled runs cannot use t
     const second = yield* callTool<typeof first>(dependencies, "bot_hatch_setup", {});
     assert.isFalse(second.offerCheckup);
     assert.isTrue(second.routines.every(({ created }) => !created));
-    routines.delete(first.routines[0]!.id);
+    yield* Effect.gen(function* () {
+      const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* scheduledTasks.delete({ id: first.routines[0]!.id });
+    }).pipe(Effect.provide(dependencies));
     const third = yield* callTool<typeof first>(dependencies, "bot_hatch_setup", {});
     assert.deepStrictEqual(
       third.routines.map(({ created }) => created),
@@ -759,7 +766,7 @@ it.effect("an active bot turn can search shared memory and queue facts with its 
     const factoryThread = liveFactoryThread(botId);
     let staged = 0;
     let searched = 0;
-    const memory = Layer.mock(BotOpenViking.BotOpenViking)({
+    const memory = Layer.succeed(BotOpenViking.BotOpenViking, {
       captureEnabled: () => true,
       recall: (subject, detailed) =>
         Effect.sync(() => {
@@ -776,7 +783,7 @@ it.effect("an active bot turn can search shared memory and queue facts with its 
           staged++;
           return true;
         }),
-    });
+    } satisfies Partial<BotOpenViking.BotOpenViking["Service"]> as never);
     const connected = Layer.merge(harness({ factoryThread }), memory);
     const read = yield* callTool<{ notes: readonly { text: string }[] }>(
       connected,

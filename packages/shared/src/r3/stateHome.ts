@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - packaged manifests are read synchronously during startup.
+// oxlint-disable effecttsgo/node-builtin-import -- packaged manifests are read synchronously during startup.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

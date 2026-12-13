@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Stream release asset hashes without buffering the installers.
+// oxlint-disable effecttsgo/node-builtin-import -- Stream release asset hashes without buffering the installers.
 import * as NodeCrypto from "node:crypto";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Effect from "effect/Effect";

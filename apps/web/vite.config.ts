@@ -164,6 +164,44 @@ const browserTestProject = {
       instances: [{ browser: "chromium" }],
       screenshotFailures: false,
       commands: {
+        dragSidebarRows: async ({ page, frame }, sourceKey: string, targetKey: string) => {
+          const appFrame = await frame();
+          const row = (key: string) => appFrame.locator(`[data-sidebar-row="${key}"]`);
+          const source = row(sourceKey);
+          const target = row(targetKey);
+          const boundsOf = async (locator: typeof source) => {
+            const bounds = await locator.boundingBox();
+            if (bounds === null) throw new Error("A sidebar drag row is not visible.");
+            return bounds;
+          };
+
+          await target.scrollIntoViewIfNeeded();
+          await source.scrollIntoViewIfNeeded();
+          const initialSourceBounds = await boundsOf(source);
+          await page.mouse.move(
+            initialSourceBounds.x + Math.min(24, initialSourceBounds.width - 1),
+            initialSourceBounds.y + initialSourceBounds.height / 2,
+          );
+          const sourceBounds = await boundsOf(source);
+          const sourcePoint = {
+            x: sourceBounds.x + Math.min(24, sourceBounds.width - 1),
+            y: sourceBounds.y + sourceBounds.height / 2,
+          };
+          await page.mouse.move(sourcePoint.x, sourcePoint.y);
+          await page.mouse.down();
+          try {
+            const activationPoint = { x: sourcePoint.x + 8, y: sourcePoint.y };
+            await page.mouse.move(activationPoint.x, activationPoint.y);
+            const targetBounds = await boundsOf(target);
+            const targetPoint = {
+              x: targetBounds.x + Math.min(24, targetBounds.width - 1),
+              y: targetBounds.y + targetBounds.height * 0.75,
+            };
+            await page.mouse.move(targetPoint.x, targetPoint.y);
+          } finally {
+            await page.mouse.up();
+          }
+        },
         // Playwright's mouse outlives each test, so whatever mounts under its last
         // position starts hovered. test/browserSetup.ts parks it off the page before each test.
         resetPointer: async ({ page }) => {
@@ -405,13 +443,7 @@ export default defineConfig(({ command, mode }) => {
       : pkg.version);
   return {
     run: {
-      tasks: {
-        // A local tsbuildinfo is leftover build state, not a typecheck input.
-        typecheck: {
-          command: "effect-tsgo tsrs --noEmit",
-          cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
-        },
-      },
+      tasks: {},
     },
     assetsInclude: ["**/*.wasm"],
     plugins: [

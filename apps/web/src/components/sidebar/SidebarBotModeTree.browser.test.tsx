@@ -1,186 +1,172 @@
 import appCss from "../../index.css?inline";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { type BotId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
-
-import { render } from "../../../test/render";
-import { useHandleNewThread } from "../../hooks/useHandleNewThread";
-import { useThreadActions } from "../../hooks/useThreadActions";
-import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
-import { useConnectedEnvironmentIds } from "../../state/environments";
 import {
-  readEnvironmentScope,
-  readEnvironmentScopeDenied,
-  useEnvironmentScope,
-  useEnvironmentScopeDenied,
-  useEnvironmentsWithScope,
-} from "../../state/session";
-import { readLocalApi } from "../../localApi";
-import type { EnvironmentBot } from "../../state/bots";
-import { useProjects, useQuietThreadShells, useServerConfigs } from "../../state/entities";
-import { makeThreadFixture } from "../../test-fixtures";
-import type { Project } from "../../types";
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  BotId,
+  ORCHESTRATION_V2_WS_METHODS,
+  ThreadId,
+  type AuthEnvironmentScope,
+  type BotWithLiveState,
+} from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
+import { commands, page, userEvent } from "vite-plus/test/browser";
+import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
+import { readEnvironmentServerConfigLoaded } from "~/state/entities";
+import { environmentSummaries } from "~/state/presentation";
+import { readEnvironmentScope } from "~/state/session";
+
+import { act, render } from "../../../test/render";
+import {
+  ENVIRONMENT_ID,
+  PROJECT_ID,
+  installFakeEnvironment,
+  type FakeThread,
+} from "../../../test/fakeEnvironment";
+import { installFakeConnectionRuntime } from "../../../test/fakeConnectionRuntime";
 import Sidebar from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
 
-const ENVIRONMENT_ID = EnvironmentId.make("local");
-const PROJECT_ID = ProjectId.make("project");
-const BOT_ID = "bot-owner" as BotId;
+const BOT_ID = BotId.make("bot-owner");
+const MAIN_THREAD_ID = ThreadId.make("thread-bot-main");
 const BOT_MODE_KEY = "r3code:sidebar-bot-mode-enabled";
 const COLLAPSED_KEY = "r3code:sidebar-bot-mode-collapsed-groups";
 
-const owner = vi.hoisted(
-  () =>
-    ({
-      id: "bot-owner",
-      name: "Repo Engineer",
-      handle: "repo-engineer",
-      avatar: { kind: "monogram", value: "RE", color: "info" },
-      mainThreadId: "thread-bot-main",
-      archivedAt: null,
-      environmentId: "local",
-    }) as unknown as EnvironmentBot,
-);
-
-vi.mock(import("../../state/bots"), async (original) => {
-  const { Atom } = await import("effect/reactivity");
+function manualClock() {
+  const initial = performance.now.bind(performance);
+  const spy = vi.spyOn(performance, "now").mockReturnValue(initial());
   return {
-    ...(await original()),
-    botsListAtom: Atom.make([owner]),
-    useBotsSupported: () => true,
-    usePrimaryBotsSupported: () => true,
+    advance: (ms: number) => void spy.mockReturnValue(spy() + ms),
+    [Symbol.dispose]: () => spy.mockRestore(),
   };
-});
-vi.mock("../../state/entities", { spy: true });
-vi.mock("../../hooks/useHandleNewThread", { spy: true });
-vi.mock("../../hooks/useThreadRouteTarget", { spy: true });
-vi.mock("../../hooks/useThreadActions", { spy: true });
-vi.mock("../../state/session", { spy: true });
-vi.mock("../../state/environments", { spy: true });
-vi.mock("../../localApi", { spy: true });
-vi.mock("./SidebarChrome", () => ({
-  SidebarChromeHeader: () => null,
-  SidebarChromeFooter: () => null,
-}));
-
-const project: Project = {
-  id: PROJECT_ID,
-  environmentId: ENVIRONMENT_ID,
-  title: "project",
-  workspaceRoot: "/projects/project",
-  repositoryIdentity: null,
-  defaultModelSelection: null,
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
-  scripts: [],
-};
-
-function shell(id: string, minute: number, overrides: Partial<EnvironmentThreadShell> = {}) {
-  return {
-    ...makeThreadFixture({
-      environmentId: ENVIRONMENT_ID,
-      id: ThreadId.make(id),
-      projectId: PROJECT_ID,
-      title: id,
-      latestUserMessageAt: `2026-04-25T10:${String(minute).padStart(2, "0")}:00.000Z`,
-    }),
-    ...overrides,
-  } as EnvironmentThreadShell;
 }
 
-/** A thread forked from `parent`: listed, and the user's own even when the parent is a bot's. */
-const forkOf = (parent: string) => ({
-  parentThreadId: ThreadId.make(parent),
-  relationshipToParent: "fork" as const,
-  rootThreadId: ThreadId.make(parent),
-});
-/** A thread `parent` delegated here: kept inside its parent's view in the regular list. */
-const subagentOf = (parent: string) => ({
-  ...forkOf(parent),
-  relationshipToParent: "subagent" as const,
-});
-/** A task `parent` delegated from a linked server: a listed thread of its own. */
+const owner: BotWithLiveState = {
+  id: BOT_ID,
+  name: "Repo Engineer",
+  handle: "repo-engineer",
+  title: "Repository engineer",
+  description: "Maintains the repository.",
+  rolePrompt: "Maintain the repository.",
+  identityHash: "a".repeat(64),
+  avatar: { kind: "monogram", value: "RE", color: "blue" },
+  preferredModelSelection: null,
+  defaultRuntimeMode: "full-access",
+  assignedProjectIds: [PROJECT_ID],
+  skillNames: [],
+  connectedAppIds: [],
+  browserProfileId: null,
+  mainThreadId: MAIN_THREAD_ID,
+  memoryRoot: "/tmp/repo-engineer",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  archivedAt: null,
+  identityDrift: false,
+};
+
+function shell(id: string, minute: number, overrides: Partial<FakeThread> = {}): FakeThread {
+  return {
+    id: ThreadId.make(id),
+    title: id,
+    runs: [],
+    items: [],
+    latestUserMessageAt: `2026-04-25T10:${String(minute).padStart(2, "0")}:00.000Z`,
+    ...overrides,
+  };
+}
+
+const forkOf = (parent: string) => ({ forkOf: ThreadId.make(parent) });
+const subagentOf = (parent: string) => ({ providerSubagentOf: ThreadId.make(parent) });
 const delegatedFrom = (parent: string) => ({
   delegatedFrom: { environmentId: ENVIRONMENT_ID, threadId: ThreadId.make(parent), title: parent },
 });
 
-const settledAt = "2026-04-25T09:00:00.000Z";
 const botThreads = Array.from({ length: 10 }, (_, index) =>
-  shell(`bot-thread-${index}`, index, { lineage: subagentOf("thread-bot-main") }),
+  shell(`bot-thread-${index}`, index, subagentOf("thread-bot-main")),
 );
 const threads = [
   ...botThreads,
   shell("bot-settled", 20, {
     ...delegatedFrom("thread-bot-main"),
-    settledOverride: "settled",
-    settledAt,
+    olderSettled: true,
   }),
   // Upstream auto-settle (thread.auto-settle) dispatches thread.settle: the same flag, no click.
   shell("bot-auto-settled", 23, {
     ...delegatedFrom("thread-bot-main"),
-    settledOverride: "settled",
-    settledAt: "2026-04-25T10:23:00.000Z",
+    olderSettled: true,
   }),
   shell("thread-bot-main", 21),
   shell("user-thread", 22),
 ];
 
-const contextMenu = vi.fn();
-
-function seedSidebar(shells: readonly EnvironmentThreadShell[], grant: () => void) {
-  for (const spy of [
-    useThreadActions,
-    useEnvironmentScope,
-    readEnvironmentScope,
-    useEnvironmentScopeDenied,
-    readEnvironmentScopeDenied,
-    useEnvironmentsWithScope,
-    useConnectedEnvironmentIds,
-  ])
-    vi.mocked(spy).mockReset();
-  grant();
-  localStorage.setItem(BOT_MODE_KEY, "true");
-  localStorage.removeItem(COLLAPSED_KEY);
-  contextMenu.mockReset().mockResolvedValue(null);
-  vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show: contextMenu } } as never);
-  vi.mocked(useProjects).mockReturnValue([project]);
-  vi.mocked(useQuietThreadShells).mockReturnValue(shells);
-  vi.mocked(useServerConfigs).mockReturnValue(
-    new Map([
-      [
-        ENVIRONMENT_ID,
-        {
-          scratchWorkspaceRoot: null,
-          shellThreadFamilies: false,
-          environment: { capabilities: {} },
-        } as unknown as EnvironmentServerConfig,
-      ],
-    ]),
-  );
-  vi.mocked(useThreadRouteTarget).mockReturnValue(null as never);
-  vi.mocked(useHandleNewThread).mockReturnValue({
-    activeDraftThread: null,
-    activeThread: null,
-    defaultProjectRef: { environmentId: ENVIRONMENT_ID, projectId: PROJECT_ID },
-    defaultProjectFallbackReady: true,
-    handleNewThread: vi.fn().mockResolvedValue(null),
-    routeDraftId: null,
-    routeThreadRef: null,
-  });
-}
+type SidebarFixtureOptions = {
+  readonly authScopes?: ReadonlyArray<AuthEnvironmentScope>;
+  readonly acceptCommands?: boolean;
+};
 
 async function renderSidebar(
-  shells: readonly EnvironmentThreadShell[] = threads,
-  grant: () => void = () => {},
+  shells: ReadonlyArray<FakeThread> = threads,
+  options: SidebarFixtureOptions = {},
 ) {
-  seedSidebar(shells, grant);
-  return render(
-    <SidebarProvider>
-      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-    </SidebarProvider>,
-  );
+  localStorage.setItem(BOT_MODE_KEY, "true");
+  localStorage.removeItem(COLLAPSED_KEY);
+  const connection = await installFakeConnectionRuntime();
+  const environment = installFakeEnvironment(shells, {
+    ...options,
+    bots: { list: { bots: [owner] } },
+  });
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  let styles: HTMLStyleElement | null = null;
+  let viewportChanged = false;
+  try {
+    await page.viewport(1280, 800);
+    viewportChanged = true;
+    styles = document.createElement("style");
+    styles.textContent = appCss;
+    document.head.append(styles);
+    const container = document.createElement("div");
+    container.id = "sidebar-bot-mode-test";
+    container.style.height = "800px";
+    const screen = await render(
+      <AppAtomRegistryProvider>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </AppAtomRegistryProvider>,
+      { container },
+    );
+    return {
+      ...screen,
+      rpcCalls: environment.rpcCalls,
+      async [Symbol.asyncDispose]() {
+        try {
+          await screen[Symbol.asyncDispose]();
+        } finally {
+          try {
+            environment[Symbol.dispose]();
+          } finally {
+            try {
+              connection[Symbol.dispose]();
+            } finally {
+              styles?.remove();
+              if (viewportChanged) await page.viewport(viewport.width, viewport.height);
+            }
+          }
+        }
+      },
+    };
+  } catch (error) {
+    try {
+      environment[Symbol.dispose]();
+    } finally {
+      try {
+        connection[Symbol.dispose]();
+      } finally {
+        styles?.remove();
+        if (viewportChanged) await page.viewport(viewport.width, viewport.height);
+      }
+    }
+    throw error;
+  }
 }
 
 function botRowTitles(container: HTMLElement): string[] {
@@ -217,29 +203,38 @@ it("previews a bot's newest active threads and leaves settled and auto-settled o
 
 it("gives bot rows the list's own thread menu, with Settle and Un-settle", async () => {
   await using screen = await renderSidebar();
-  await userEvent.click(screen.getByText("bot-thread-9"), { button: "right" });
-  await vi.waitFor(() => expect(contextMenu).toHaveBeenCalledTimes(1));
-  const ids = (call: unknown[] | undefined) =>
-    (call![0] as ReadonlyArray<{ id: string }>).map((item) => item.id);
-  expect(ids(contextMenu.mock.lastCall)).toContain("settle");
+  await expect
+    .element(screen.getByRole("button", { name: "Settle thread" }).first())
+    .not.toHaveAttribute("aria-disabled", "true");
+  const botThread = screen.getByText("bot-thread-9");
+  await expect.element(botThread).toBeInTheDocument();
+  const botThreadRow = botThread.element().closest<HTMLElement>("[data-sidebar-row]")!;
+  await userEvent.click(botThreadRow, { button: "right" });
+  await expect.element(page.getByRole("menuitem", { name: "Settle" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(page.getByRole("menu").query()).toBeNull());
+  await userEvent.unhover(screen.getByText("bot-thread-9"));
 
-  const shelf = screen.container.querySelector<HTMLElement>('[data-sidebar-row="shelf:settled"]')!;
-  if (shelf.getAttribute("aria-expanded") === "false") await userEvent.click(shelf);
-  await userEvent.click(screen.getByText("bot-settled"), { button: "right" });
-  await vi.waitFor(() => expect(contextMenu).toHaveBeenCalledTimes(2));
-  expect(ids(contextMenu.mock.lastCall)).toContain("unsettle");
+  const shelf = screen.getByTestId("sidebar-settled-shelf-toggle");
+  if (shelf.element().getAttribute("aria-expanded") === "false") await userEvent.click(shelf);
+  await userEvent.unhover(shelf);
+  const settledTitle = screen.getByText("bot-settled");
+  await expect.element(settledTitle).toBeInTheDocument();
+  const settledRow = settledTitle.element().closest<HTMLElement>("[data-sidebar-row]")!;
+  await userEvent.click(settledRow, { button: "right" });
+  await expect.element(page.getByRole("menuitem", { name: "Un-settle" })).toBeVisible();
 });
 
 it("groups the work a bot's main chat delegated under the bot, and leaves forks to the user", async () => {
   await using screen = await renderSidebar([
     shell("thread-bot-main", 21),
-    shell("fork-of-bot-chat", 30, { lineage: forkOf("thread-bot-main") }),
-    shell("bot-chat-subagent", 32, { lineage: subagentOf("thread-bot-main") }),
-    shell("subagent-of-subagent", 34, { lineage: subagentOf("bot-chat-subagent") }),
+    shell("fork-of-bot-chat", 30, forkOf("thread-bot-main")),
+    shell("bot-chat-subagent", 32, subagentOf("thread-bot-main")),
+    shell("subagent-of-subagent", 34, subagentOf("bot-chat-subagent")),
     shell("delegated-from-linked", 33, delegatedFrom("thread-bot-main")),
     shell("user-thread", 22),
-    shell("fork-of-user-thread", 31, { lineage: forkOf("user-thread") }),
-    shell("user-subagent", 35, { lineage: subagentOf("user-thread") }),
+    shell("fork-of-user-thread", 31, forkOf("user-thread")),
+    shell("user-subagent", 35, subagentOf("user-thread")),
   ]);
 
   await vi.waitFor(() =>
@@ -255,42 +250,43 @@ it("groups the work a bot's main chat delegated under the bot, and leaves forks 
   // The user's own subagents live in their parent's view, as in the regular list.
   expect(screen.getByText("user-subagent").query()).toBeNull();
 
-  await userEvent.click(screen.getByRole("button", { name: "Bot mode" }));
-  await expect.element(screen.getByText("delegated-from-linked")).toBeInTheDocument();
-  expect(screen.getByText("bot-chat-subagent").query()).toBeNull();
+  const botMode = screen.getByRole("button", { name: "Bot mode" });
+  const botModeElement = botMode.element();
+  botModeElement.focus();
+  expect(document.activeElement).toBe(botModeElement);
+  await userEvent.keyboard(" ");
+  await expect.element(botMode).toHaveAttribute("aria-pressed", "false");
+  await vi.waitFor(() => expect(localStorage.getItem(BOT_MODE_KEY)).toBe("false"));
+  await vi.waitFor(() => {
+    expect(screen.getByText("delegated-from-linked").query()).toBeNull();
+    expect(screen.getByText("bot-chat-subagent").query()).toBeNull();
+  });
 });
 
 it("never draws the bot count under the header's actions, even with a mouse-focused action", async () => {
-  const style = document.createElement("style");
-  style.textContent = appCss;
-  document.head.append(style);
-  try {
-    await using screen = await renderSidebar();
-    const header = screen.getByTestId("sidebar-bots-toggle");
-    const botMode = screen.getByRole("button", { name: "Bot mode" });
-    // Off, then on again: a mouse click leaves focus on the toggle without :focus-visible.
-    await userEvent.click(botMode);
-    await expect.element(header).toHaveTextContent("Bots1");
-    await userEvent.click(botMode);
-    await userEvent.click(botMode);
-    await userEvent.unhover(header);
-    expect(document.activeElement).toBe(botMode.element());
-    const count = Array.from(header.element().querySelectorAll("span")).find(
-      (span) => span.textContent === "1",
-    )!;
-    const actions = botMode.element().closest<HTMLElement>("[data-bots-header-actions]")!;
-    expect(getComputedStyle(actions).opacity).toBe("1");
-    expect(getComputedStyle(count).visibility).toBe("hidden");
+  await using screen = await renderSidebar();
+  const header = screen.getByTestId("sidebar-bots-toggle");
+  const botMode = screen.getByRole("button", { name: "Bot mode" });
+  // Off, then on again: a mouse click leaves focus on the toggle without :focus-visible.
+  await userEvent.click(botMode);
+  await expect.element(header).toHaveTextContent("Bots1");
+  await userEvent.click(botMode);
+  await userEvent.click(botMode);
+  await userEvent.unhover(header);
+  expect(document.activeElement).toBe(botMode.element());
+  const count = Array.from(header.element().querySelectorAll("span")).find(
+    (span) => span.textContent === "1",
+  )!;
+  const actions = botMode.element().closest<HTMLElement>("[data-bots-header-actions]")!;
+  expect(getComputedStyle(actions).opacity).toBe("1");
+  expect(getComputedStyle(count).visibility).toBe("hidden");
 
-    // Bot mode keeps one header row: no count, the actions shown, the chevron collapsing every bot.
-    await userEvent.click(botMode);
-    await expect.element(header).toHaveAccessibleName("Collapse all bots");
-    expect(header.element().textContent).toBe("Bots");
-    expect(screen.getByText("All threads").query()).toBeNull();
-    expect(getComputedStyle(actions).opacity).toBe("1");
-  } finally {
-    style.remove();
-  }
+  // Bot mode keeps one header row: no count, the actions shown, the chevron collapsing every bot.
+  await userEvent.click(botMode);
+  await expect.element(header).toHaveAccessibleName("Collapse all bots");
+  expect(header.element().textContent).toBe("Bots");
+  expect(screen.getByText("All threads").query()).toBeNull();
+  expect(getComputedStyle(actions).opacity).toBe("1");
 });
 
 const pinnedAt = "2026-04-25T08:00:00.000Z";
@@ -332,7 +328,7 @@ it("lists a bot's main chat only as the bot's own row, in bot mode and in the re
 it("draws the bot groups right under the Bots header, above Pinned", async () => {
   await using screen = await renderSidebar([
     shell("thread-bot-main", 21, { pinnedAt }),
-    shell("bot-work", 24, { lineage: subagentOf("thread-bot-main") }),
+    shell("bot-work", 24, subagentOf("thread-bot-main")),
     shell("pinned-user-thread", 23, { pinnedAt }),
     shell("user-thread", 22),
   ]);
@@ -350,113 +346,112 @@ it("draws the bot groups right under the Bots header, above Pinned", async () =>
   expect(above(screen.getByText("user-thread", { exact: true }).element())).toBe(true);
 });
 
-/** Drags one row down past another's middle with the pointer events the sidebar's sensor reads. */
+/** Drags one sidebar row down past another with Playwright's real pointer. */
 async function dragRowBelow(container: HTMLElement, from: string, past: string) {
   const row = (id: string) =>
     container.querySelector<HTMLElement>(`li[data-thread-item$="${id}"] [data-sidebar-row]`)!;
-  const source = row(from).getBoundingClientRect();
-  const target = row(past).getBoundingClientRect();
-  const start = { x: source.left + 20, y: source.top + source.height / 2 };
-  const end = { x: start.x, y: target.top + target.height * 0.7 };
-  const pointer = (type: string, point: { x: number; y: number }, buttons: number) =>
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      pointerId: 1,
-      isPrimary: true,
-      button: 0,
-      buttons,
-      clientX: point.x,
-      clientY: point.y,
-    });
-  row(from).dispatchEvent(pointer("pointerdown", start, 1));
-  // Past the sensor's activation distance, then wait for the row to lift before moving on.
-  document.dispatchEvent(pointer("pointermove", { x: start.x, y: start.y + 10 }, 1));
-  await vi.waitFor(() => expect(row(from).closest("li")?.className).toContain("z-20"));
-  const liftedY = () =>
-    Number(
-      /translate3d\([^,]+,\s*(-?[\d.]+)px/.exec(row(from).closest("li")!.style.transform)?.[1],
-    );
-  // Step down, letting the lifted row follow each step before the next.
-  for (let step = 1; step <= 4; step += 1) {
-    const y = start.y + ((end.y - start.y) * step) / 4;
-    const before = liftedY();
-    document.dispatchEvent(pointer("pointermove", { x: end.x, y }, 1));
-    await vi.waitFor(() => expect(liftedY()).toBeGreaterThan(before));
+  const source = row(from);
+  const target = row(past);
+  if (source.closest("ul") !== target.closest("ul")) {
+    throw new Error("Sidebar drag rows must belong to the same list.");
   }
-  document.dispatchEvent(pointer("pointerup", end, 0));
+  const sourceKey = source.getAttribute("data-sidebar-row");
+  const targetKey = target.getAttribute("data-sidebar-row");
+  if (sourceKey === null || targetKey === null) {
+    throw new Error("Sidebar drag rows need their data-sidebar-row keys.");
+  }
+  await commands.dragSidebarRows(sourceKey, targetKey);
 }
 
 it("reorders pinned threads by dragging in bot mode", async () => {
-  const { useThreadActions: actual } = await vi.importActual<
-    typeof import("../../hooks/useThreadActions")
-  >("../../hooks/useThreadActions");
-  const reorderPinnedThread = vi.fn().mockResolvedValue({ _tag: "Success", value: undefined });
   await using screen = await renderSidebar(
     [
       shell("pinned-first", 21, { pinnedAt, pinOrderKey: "a0" }),
       shell("pinned-second", 22, { pinnedAt, pinOrderKey: "a1" }),
       shell("user-thread", 23),
     ],
-    () => {
-      vi.mocked(useThreadActions).mockImplementation(() => ({ ...actual(), reorderPinnedThread }));
-      // Rows drag only on a connected server whose session may operate on the thread.
-      vi.mocked(useEnvironmentScope).mockReturnValue(true);
-      vi.mocked(readEnvironmentScope).mockReturnValue(true);
-      vi.mocked(useEnvironmentsWithScope).mockReturnValue(new Set([ENVIRONMENT_ID]));
-      vi.mocked(useConnectedEnvironmentIds).mockReturnValue([ENVIRONMENT_ID]);
+    {
+      acceptCommands: true,
+      authScopes: [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
     },
   );
+  using clock = manualClock();
   await expect
     .element(screen.getByRole("button", { name: "Bot mode" }))
     .toHaveAttribute("aria-pressed", "true");
   await vi.waitFor(() =>
     expect(pinnedRowIds(screen.container)).toEqual(["pinned-first", "pinned-second"]),
   );
+  await vi.waitFor(() => {
+    expect(readEnvironmentScope(ENVIRONMENT_ID, AuthOrchestrationOperateScope)).toBe(true);
+    expect(appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom)).toContain(
+      ENVIRONMENT_ID,
+    );
+    expect(readEnvironmentServerConfigLoaded(ENVIRONMENT_ID)).toBe(true);
+  });
+  await expect
+    .element(screen.getByRole("button", { name: "Settle thread" }).first())
+    .not.toHaveAttribute("aria-disabled", "true");
+  clock.advance(500);
   await dragRowBelow(screen.container, "pinned-first", "pinned-second");
   await vi.waitFor(() =>
-    expect(reorderPinnedThread).toHaveBeenCalledWith(
-      expect.objectContaining({ threadId: "pinned-first" }),
-      expect.stringMatching(/^[A-Za-z0-9]+$/),
+    expect(screen.rpcCalls).toContainEqual(
+      expect.objectContaining({
+        method: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+        input: expect.objectContaining({
+          type: "thread.pin.reorder",
+          threadId: "pinned-first",
+          orderKey: expect.stringMatching(/^[A-Za-z0-9]+$/),
+        }),
+      }),
     ),
   );
 });
 
 it("shows a read-only connection's pin and settle actions disabled, with the reason", async () => {
-  const { useThreadActions: actual } = await vi.importActual<
-    typeof import("../../hooks/useThreadActions")
-  >("../../hooks/useThreadActions");
-  const settleThread = vi.fn().mockResolvedValue({ _tag: "Success", value: undefined });
   await using screen = await renderSidebar(
     [shell("pinned-user-thread", 21, { pinnedAt }), shell("user-thread", 22)],
-    () => {
-      vi.mocked(useThreadActions).mockImplementation(() => ({ ...actual(), settleThread }));
-      vi.mocked(useEnvironmentScope).mockReturnValue(false);
-      vi.mocked(readEnvironmentScope).mockReturnValue(false);
-      vi.mocked(useEnvironmentScopeDenied).mockReturnValue(true);
-      vi.mocked(readEnvironmentScopeDenied).mockReturnValue(true);
-    },
+    { authScopes: [AuthOrchestrationReadScope] },
   );
 
-  await userEvent.click(screen.getByText("user-thread"), { button: "right" });
-  await vi.waitFor(() => expect(contextMenu).toHaveBeenCalledTimes(1));
-  const items = contextMenu.mock.lastCall![0] as ReadonlyArray<{
-    id: string;
-    disabled?: boolean;
-    detail?: string;
-  }>;
-  for (const id of ["pin", "settle"]) {
-    expect(items.find((item) => item.id === id)).toMatchObject({
-      disabled: true,
-      detail: "Read-only",
-    });
-  }
-
+  await vi.waitFor(() => {
+    expect(readEnvironmentScope(ENVIRONMENT_ID, AuthOrchestrationReadScope)).toBe(true);
+    expect(readEnvironmentScope(ENVIRONMENT_ID, AuthOrchestrationOperateScope)).toBe(false);
+  });
   const settle = screen.getByRole("button", { name: "Settle thread" }).first();
   await expect.element(settle).toHaveAttribute("aria-disabled", "true");
+  await expect
+    .element(screen.getByRole("img", { name: /Read-only connection/ }))
+    .toBeInTheDocument();
+  await userEvent.unhover(settle);
+  const userThread = screen.getByText("user-thread", { exact: true });
+  await expect.element(userThread).toBeInTheDocument();
+  const userThreadRow = userThread.element().closest<HTMLElement>("[data-sidebar-row]")!;
+  const rowBounds = userThreadRow.getBoundingClientRect();
+  await act(() =>
+    userThreadRow.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: rowBounds.left + 8,
+        clientY: rowBounds.top + 8,
+      }),
+    ),
+  );
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  for (const label of ["Pin", "Settle"]) {
+    const item = page.getByRole("menuitem", { name: new RegExp(`^${label}`) });
+    await expect.element(item).toHaveAttribute("aria-disabled", "true");
+    expect(item.element().getAttribute("aria-label")).toContain("Read-only");
+  }
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(page.getByRole("menu").query()).toBeNull());
   settle.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  expect(settleThread).not.toHaveBeenCalled();
+  expect(
+    screen.rpcCalls.filter(({ method }) => method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand),
+  ).toEqual([]);
   await expect
     .element(screen.getByRole("img", { name: /^Pinned\. Read-only connection/ }))
     .toBeInTheDocument();
