@@ -66,8 +66,7 @@ jobs:
       - name: Focused Claude MCP sign-in and startup regressions
         run: |
           set -euo pipefail
-          cd apps/server
-          vp test run src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts \
+          pnpm --dir apps/server exec vp test run src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts \
             -t 'reports MCP startup failures|distinguishes a gateway sign-in from other MCP startup failures|keeps only current MCP startup failures after an idle release reopens a Claude session'
 
       - name: Run bots compatibility with complete output
