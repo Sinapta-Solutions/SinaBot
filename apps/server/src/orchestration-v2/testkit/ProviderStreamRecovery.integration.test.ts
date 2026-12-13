@@ -233,6 +233,15 @@ it.effect.each([
         const read = orchestrator.getThreadProjection(threadId);
         yield* TestClock.adjust("3 seconds");
         yield* worker.drain();
+        if (scenario === "restart") {
+          const recoveryEffectId = providerStreamContinuationEffectId(sourceRunId);
+          // The startup daemon and explicit drain may claim the durable intent concurrently.
+          yield* outbox.awaitSettled(recoveryEffectId);
+          assert.equal(
+            Option.getOrUndefined(yield* outbox.get(recoveryEffectId))?.status,
+            "succeeded",
+          );
+        }
         const after = yield* read;
         if (endsWithoutRecovery) {
           assert.lengthOf(after.runs, scenario === "manual" ? 2 : 1);
