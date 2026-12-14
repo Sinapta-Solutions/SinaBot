@@ -130,9 +130,9 @@ describe("R3 startup screens", () => {
     const output =
       "This data was written by a newer T3 Code or R3 Code (migrations: 99_Future). Update R3 Code first.";
     expect(isNewerDataRefusal({ reason: "exited", kind: "generic", output })).toBe(true);
-    expect(
-      isNewerDataRefusal({ reason: "exited", kind: "generic", output: "EADDRINUSE" }),
-    ).toBe(false);
+    expect(isNewerDataRefusal({ reason: "exited", kind: "generic", output: "EADDRINUSE" })).toBe(
+      false,
+    );
     expect(newerDataWrittenBy({ reason: "exited", kind: "generic", output })).toBe("t3");
     const source = `R3 Code's old data was written by a newer R3 Code (/home/me/.r3-code/userdata). ${output}`;
     expect(isNewerDataRefusal({ reason: "exited", kind: "generic", output: source })).toBe(true);

@@ -158,7 +158,10 @@ describe("R3 on T3 Code's home", () => {
           INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${head + 1}, 'Bots')
         `;
         assert.deepStrictEqual(yield* runMigrations(), []);
-        assert.notInclude((yield* ledger(sql)).map(([id]) => id), head + 1);
+        assert.notInclude(
+          (yield* ledger(sql)).map(([id]) => id),
+          head + 1,
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(withEnv(R3), NodeSqliteClient.layer({ filename: ":memory:" })),
