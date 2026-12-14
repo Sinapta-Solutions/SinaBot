@@ -75,6 +75,7 @@ describe("bots-compat summary formatting", () => {
       "packages/client-runtime/src/state/bots.test.ts",
       "apps/server/src/ws/botsRpcHandlers.test.ts",
       "apps/server/src/provider/AgentContextBudget.test.ts",
+      "apps/server/src/orchestration-v2/runtimeLayer.test.ts",
       "apps/server/src/scheduledTasks/ScheduledTaskService.test.ts",
       "apps/server/src/mcp/toolkits/preview/tools.test.ts",
       "apps/server/src/mcp/toolkits/preview/handlers.test.ts",
