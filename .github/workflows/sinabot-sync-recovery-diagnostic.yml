@@ -1,0 +1,98 @@
+name: SinaBot CHORE 29 read-only sync diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic/sinabot-sync-recovery-49166186291-6195-r1
+    paths:
+      - .github/workflows/sinabot-sync-recovery-diagnostic.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate:
+    if: github.event.repository.id == 1482892504 && github.ref == 'refs/heads/diagnostic/sinabot-sync-recovery-49166186291-6195-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BASE_SHA: c3def7c9d979f0e50b9b12dadd07d269482c0ea0
+      CANDIDATE_SHA: 570f8ad6c3fcca9c7c7d3a56f6891a47137d77d6
+      R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
+      NIGHTLY_TAG: v0.1.17-nightly.20261214.6195
+      NIGHTLY_SHA: 939a15fda5bc66202e942b5b9e6638cb445ea568
+    steps:
+      - name: Check out the pinned candidate and verify both upstream refs
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags origin "$CANDIDATE_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git fetch --no-tags origin refs/heads/feat/bots-v1:refs/remotes/origin/feat/bots-v1
+          git fetch --no-tags origin refs/heads/t3/recover-upstream-sync-49166186291:refs/remotes/origin/t3/recover-upstream-sync-49166186291
+          test "$(git rev-parse refs/remotes/origin/feat/bots-v1)" = "$BASE_SHA"
+          test "$(git rev-parse refs/remotes/origin/t3/recover-upstream-sync-49166186291)" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$R3_SHA" "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$NIGHTLY_SHA" "$CANDIDATE_SHA"
+          git fetch --no-tags https://github.com/rohit3a/t3code.git refs/heads/feat/bots-v1:refs/remotes/upstream/r3
+          test "$(git rev-parse refs/remotes/upstream/r3)" = "$R3_SHA"
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git \
+            "refs/tags/$NIGHTLY_TAG:refs/sync-inputs/nightly" \
+            refs/heads/main:refs/remotes/upstream/main
+          test "$(git rev-parse refs/sync-inputs/nightly)" = "$NIGHTLY_SHA"
+          printf 'Read-only diagnostic; no integration, release, or artifact.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Base: `%s`\n- Candidate: `%s`\n- R3 upstream: `%s`\n- T3 Nightly `%s`: `%s`\n- T3 main at check time: `%s`\n' \
+            "$BASE_SHA" "$CANDIDATE_SHA" "$R3_SHA" "$NIGHTLY_TAG" "$NIGHTLY_SHA" \
+            "$(git rev-parse refs/remotes/upstream/main)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Node for the pinned candidate
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install pinned dependencies
+        run: |
+          npm install --global "$(jq -er .packageManager package.json)"
+          pnpm install --frozen-lockfile
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+      - name: Run bots compatibility
+        id: compat
+        run: |
+          set -euo pipefail
+          if pnpm run bots:compat; then
+            compat_exit=0
+          else
+            compat_exit=$?
+          fi
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git status --porcelain)"
+          printf 'exit_code=%s\n' "$compat_exit" >> "$GITHUB_OUTPUT"
+
+      - name: Run the complete changed-file gate on the same candidate
+        id: changed
+        timeout-minutes: 45
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git status --porcelain)"
+          pnpm run check:changed "$BASE_SHA" --concurrency 1
+
+      - name: Require both validation gates
+        if: always()
+        env:
+          COMPAT_EXIT: ${{ steps.compat.outputs.exit_code }}
+          CHANGED_OUTCOME: ${{ steps.changed.outcome }}
+        run: |
+          test "$COMPAT_EXIT" = 0
+          test "$CHANGED_OUTCOME" = success
