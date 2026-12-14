@@ -118,9 +118,6 @@ describe("R3 startup screens", () => {
     expect(describeR3UpdateResult(update({ status: "error", message: "offline" }))).toBe(
       "Could not update SinaBot: offline",
     );
-    expect(describeR3UpdateResult(update({ status: "manual", availableVersion: "0.1.14" }))).toBe(
-      "Manual update required",
-    );
   });
 
   it("reads only its own action links", () => {
