@@ -100,6 +100,7 @@ const schedule: ScheduledTask = {
   schedule: { type: "interval", everyMs: 3_600_000 },
   projectId,
   threadId: null,
+  sendMode: "queue",
   workspaceStrategy: { type: "root" },
   modelSelection: { instanceId: ProviderInstanceId.make("claude"), model: "sonnet" },
   runtimeMode: "full-access",

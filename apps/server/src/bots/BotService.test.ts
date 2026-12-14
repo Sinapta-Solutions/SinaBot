@@ -2,8 +2,6 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
-  CommandId,
-  type ThreadId as ThreadIdType,
   ProjectId,
   ProviderInstanceId,
   RunId,
@@ -11,8 +9,6 @@ import {
   ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Deferred from "effect/Deferred";
 import * as Digest from "effect/crypto/Digest";
@@ -20,48 +16,15 @@ import * as Hex from "effect/encoding/Hex";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
-import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
-import * as DeviceService from "../device/DeviceService.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as GitWorkflowService from "../git/GitWorkflowService.ts";
-import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
-import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
 import * as ThreadManagementServiceTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as PreviewManager from "../preview/Manager.ts";
-import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
-import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
-import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import * as DocumentText from "../provider/DocumentText.ts";
-import * as ModelManifest from "../provider/ModelManifest.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ScheduledTaskServiceTestkit from "../scheduledTasks/ScheduledTaskService.testkit.ts";
-import * as ServerSettings from "../serverSettings.ts";
-import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
-import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
-import * as TerminalManager from "../terminal/Manager.ts";
-import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
-import * as WorkflowForge from "../workflows/WorkflowForge.ts";
-import * as TaskFolders from "../workspace/TaskFolders.ts";
-import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as BotDatabase from "./BotDatabase.ts";
 import type { BotFactoryCaller } from "./BotFactoryPolicy.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
@@ -249,15 +212,6 @@ const factoryCaller: BotFactoryCaller = {
   existingProjectIds: new Set([projectId]),
   runtimeMode: "approval-required",
 };
-
-const unusedProductionDependency = (name: string) =>
-  new Proxy(
-    {},
-    {
-      get: (_target, property) => () =>
-        Effect.die(new Error(`Unexpected ${name}.${String(property)} call in bot deletion`)),
-    },
-  ) as never;
 
 const withService = <A, E, R>(
   use: Effect.Effect<
@@ -1491,170 +1445,4 @@ it.effect("persists the global bot settings in the bots database", () =>
       });
     }),
   ),
-);
-
-it.effect(
-  "deletes linked scheduled tasks in the production runtime layer when deleting a bot",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bot-prod-delete-" });
-      const platformLayer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
-      const configLayer = ServerConfig.ServerConfig.layerTest(
-        process.cwd(),
-        path.join(directory, "home"),
-      ).pipe(Layer.provideMerge(platformLayer));
-      const productionLayer = RuntimeLayer.layerProduction.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            ProjectStore.layer,
-            ServerSettings.layerTest(),
-            ManagedPolicy.layerTest(),
-            ModelManifest.layerTest,
-            McpSessionRegistryTestkit.layer,
-            McpProviderSessions.layer,
-            ServerSecretStore.layer,
-            FetchHttpClient.layer,
-            // Unused by bot deletion; only satisfy layerProduction's type requirements.
-            Layer.succeed(
-              AnalyticsService.AnalyticsService,
-              unusedProductionDependency("analytics"),
-            ),
-            Layer.succeed(
-              CheckpointStore.CheckpointStore,
-              unusedProductionDependency("checkpoint store"),
-            ),
-            Layer.succeed(CloudManagedEndpointRuntime.CloudManagedEndpointRuntime, {
-              inspectConnector: Effect.succeed(null),
-            } as never),
-            Layer.succeed(
-              DeviceService.DeviceService,
-              unusedProductionDependency("device service"),
-            ),
-            Layer.succeed(DocumentText.DocumentText, unusedProductionDependency("document text")),
-            Layer.succeed(GitVcsDriver.GitVcsDriver, unusedProductionDependency("git vcs driver")),
-            Layer.succeed(
-              GitWorkflowService.GitWorkflowService,
-              unusedProductionDependency("git workflow"),
-            ),
-            Layer.succeed(
-              PreviewManager.PreviewManager,
-              unusedProductionDependency("preview manager"),
-            ),
-            Layer.succeed(
-              ProjectCloneTracker.ProjectCloneTracker,
-              unusedProductionDependency("project clone tracker"),
-            ),
-            Layer.succeed(
-              ProjectEnrichmentService.ProjectEnrichmentService,
-              unusedProductionDependency("project enrichment"),
-            ),
-            Layer.succeed(
-              ProjectSetupScriptRunner.ProjectSetupScriptRunner,
-              unusedProductionDependency("project setup"),
-            ),
-            Layer.succeed(
-              ProviderInstanceRegistry.ProviderInstanceRegistry,
-              unusedProductionDependency("provider instance registry"),
-            ),
-            Layer.succeed(
-              ProviderRegistry.ProviderRegistry,
-              unusedProductionDependency("provider registry"),
-            ),
-            Layer.succeed(
-              SecretResolver.SecretResolver,
-              unusedProductionDependency("secret resolver"),
-            ),
-            Layer.succeed(
-              ServerEnvironment.ServerEnvironment,
-              unusedProductionDependency("server environment"),
-            ),
-            Layer.succeed(
-              SourceControlProviderRegistry.SourceControlProviderRegistry,
-              unusedProductionDependency("source control provider registry"),
-            ),
-            Layer.succeed(TaskFolders.TaskFolders, unusedProductionDependency("task folders")),
-            Layer.succeed(
-              TerminalManager.TerminalManager,
-              unusedProductionDependency("terminal manager"),
-            ),
-            Layer.succeed(
-              TextGeneration.TextGeneration,
-              unusedProductionDependency("text generation"),
-            ),
-            Layer.succeed(VcsStatusBroadcaster.VcsStatusBroadcaster, {
-              streamBranchChanges: Stream.empty,
-            } as never),
-            Layer.succeed(WorkflowForge.WorkflowForge, WorkflowForge.unavailable),
-            Layer.succeed(
-              WorkspacePaths.WorkspacePaths,
-              unusedProductionDependency("workspace paths"),
-            ),
-            Layer.succeed(
-              WorktreeSetupTracker.WorktreeSetupTracker,
-              unusedProductionDependency("worktree setup tracker"),
-            ),
-          ),
-        ),
-        Layer.provide(SqlitePersistence.layerMemory),
-        Layer.provide(configLayer),
-      );
-      yield* Effect.gen(function* () {
-        const bots = yield* BotService.BotService;
-        const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
-        const orchestrator = yield* Orchestrator.OrchestratorV2;
-        for (const id of ["alpha-main", "beta-main"]) {
-          yield* orchestrator.dispatch({
-            type: "thread.create",
-            commandId: CommandId.make(`create:${id}`),
-            threadId: threadId(id),
-            projectId,
-            title: id,
-            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            branch: null,
-            worktreePath: null,
-            createdBy: "user",
-            creationSource: "web",
-          });
-        }
-        const alpha = yield* bots.create({ name: "Alpha" });
-        const beta = yield* bots.create({ name: "Beta" });
-        // A bot's routines are the tasks that post into its main chat.
-        yield* bots.setMainThreadId({ id: alpha.id, threadId: threadId("alpha-main") });
-        yield* bots.setMainThreadId({ id: beta.id, threadId: threadId("beta-main") });
-        const routine = (id: string, title: string, mainThreadId: ThreadIdType) => ({
-          id: ScheduledTaskId.make(id),
-          title,
-          prompt: `Run ${title}`,
-          enabled: true,
-          schedule: { type: "interval" as const, everyMs: 60_000 },
-          projectId,
-          threadId: mainThreadId,
-          threadMode: "fresh_session" as const,
-          workspaceStrategy: { type: "root" as const },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-          runtimeMode: "full-access" as const,
-          interactionMode: "default" as const,
-        });
-        const { task: alphaTask } = yield* scheduledTasks.upsert(
-          routine("task:prod-alpha", "Alpha routine", threadId("alpha-main")),
-        );
-        const { task: betaTask } = yield* scheduledTasks.upsert(
-          routine("task:prod-beta", "Beta routine", threadId("beta-main")),
-        );
-
-        assert.deepStrictEqual(
-          (yield* scheduledTasks.list()).tasks.map((task) => task.id),
-          [alphaTask.id, betaTask.id],
-        );
-        assert.isTrue(yield* bots.delete({ id: alpha.id }));
-        assert.deepStrictEqual(
-          (yield* scheduledTasks.list()).tasks.map((task) => task.id),
-          [betaTask.id],
-        );
-      }).pipe(Effect.provide(productionLayer));
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)), Effect.scoped),
 );

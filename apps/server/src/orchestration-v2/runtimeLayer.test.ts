@@ -5,6 +5,8 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
+import * as BotService from "../bots/BotService.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
@@ -15,6 +17,9 @@ import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts
 import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHost.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
+import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
+import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
 import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
 import { WorkflowForge, unavailable as unavailableForge } from "../workflows/WorkflowForge.ts";
@@ -92,11 +97,11 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as EventStore from "./EventStore.ts";
-import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
+import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
@@ -525,6 +530,11 @@ const layerScheduledTasksForCleanup = RuntimeLayer.layerScheduledTask.pipe(
   ),
 );
 
+const layerDeviceServiceTest = Layer.effect(
+  DeviceService.DeviceService,
+  DeviceService.makeWithHosts(new Map([[bootedSimulatorHost.id, bootedSimulatorHost]])),
+);
+
 const layerProjectDeletionTest = Layer.mergeAll(
   layerBaseRuntime,
   layerScheduledTasksForCleanup,
@@ -536,12 +546,7 @@ const layerProjectDeletionTest = Layer.mergeAll(
       Layer.provide(layerTerminalManagerTest),
     ),
   ),
-  Layer.provideMerge(
-    Layer.effect(
-      DeviceService.DeviceService,
-      DeviceService.makeWithHosts(new Map([[bootedSimulatorHost.id, bootedSimulatorHost]])),
-    ),
-  ),
+  Layer.provideMerge(layerDeviceServiceTest),
   Layer.provideMerge(layerProjectServiceTest),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(McpSessionRegistryTestkit.layer),
@@ -553,6 +558,170 @@ const layerProjectDeletionTest = Layer.mergeAll(
   Layer.provide(ServerSettings.layerTest()),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provideMerge(layerPlatformTest),
+);
+
+const layerBotDeletionAnalytics = Layer.succeed(
+  AnalyticsService.AnalyticsService,
+  AnalyticsService.AnalyticsService.of({
+    record: () => Effect.die("Unexpected analytics record in bot deletion test"),
+    flush: Effect.die("Unexpected analytics flush in bot deletion test"),
+    recordOwners: () => Effect.die("Unexpected analytics owner record in bot deletion test"),
+  }),
+);
+
+const unexpectedCloudStream = Stream.fromEffect(
+  Effect.die("Unexpected cloud connector event in bot deletion test"),
+);
+const layerBotDeletionCloudRuntime = Layer.succeed(
+  CloudManagedEndpointRuntime.CloudManagedEndpointRuntime,
+  CloudManagedEndpointRuntime.CloudManagedEndpointRuntime.of({
+    applyConfig: () => Effect.die("Unexpected cloud connector configuration in bot deletion test"),
+    inspectConnector: Effect.succeed(null),
+    readinessChanged: unexpectedCloudStream,
+    recoveryRequests: unexpectedCloudStream,
+    requestRecovery: () => Effect.die("Unexpected cloud connector recovery in bot deletion test"),
+    restartConnector: () => Effect.die("Unexpected cloud connector restart in bot deletion test"),
+    tunnelConnected: unexpectedCloudStream,
+    withLinkStateLock: (effect) => effect,
+  }),
+);
+
+const unexpectedVcsStatusOperation = () =>
+  Effect.die("Unexpected VcsStatusBroadcaster call in bot deletion test");
+const unexpectedVcsStatusStream = Stream.fromEffect(
+  Effect.die("Unexpected VcsStatusBroadcaster stream in bot deletion test"),
+);
+const layerBotDeletionVcsStatus = Layer.succeed(
+  VcsStatusBroadcaster.VcsStatusBroadcaster,
+  VcsStatusBroadcaster.VcsStatusBroadcaster.of({
+    streamBranchStatus: () => unexpectedVcsStatusStream,
+    refreshBranchStatus: unexpectedVcsStatusOperation,
+    streamBranchChanges: Stream.empty,
+    getStatus: unexpectedVcsStatusOperation,
+    refreshLocalStatus: unexpectedVcsStatusOperation,
+    refreshAfterCheckout: unexpectedVcsStatusOperation,
+    refreshStatus: unexpectedVcsStatusOperation,
+    refreshPullRequestStatus: unexpectedVcsStatusOperation,
+    streamStatus: () => unexpectedVcsStatusStream,
+  }),
+);
+
+const layerBotDeletionTextGeneration = TextGeneration.layer.pipe(
+  Layer.provideMerge(layerTestProviderInstanceRegistry),
+  Layer.provideMerge(layerSourceControlProviderRegistryTest),
+  Layer.provide(ServerSettings.layerTest()),
+  Layer.provide(ProviderInstallationGate.layer),
+  Layer.provide(FetchHttpClient.layer),
+);
+
+const layerBotDeletionSecretResolver = SecretResolver.layer.pipe(
+  Layer.provide(ServerSettings.layerTest()),
+);
+
+it.effect(
+  "deletes linked scheduled tasks in the production runtime layer when deleting a bot",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bot-prod-delete-" });
+      const platformLayer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+      const configLayer = ServerConfig.ServerConfig.layerTest(
+        process.cwd(),
+        path.join(directory, "home"),
+      ).pipe(Layer.provideMerge(platformLayer));
+      const productionLayer = RuntimeLayer.layerProduction.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            ProjectStore.layer,
+            ManagedPolicy.layerTest(),
+            McpSessionRegistryTestkit.layer,
+            McpProviderSessions.layer,
+            ServerSecretStore.layer,
+            FetchHttpClient.layer,
+            layerBotDeletionAnalytics,
+            layerCheckpointStoreTest,
+            layerBotDeletionCloudRuntime,
+            layerDeviceServiceTest,
+            DocumentText.layer,
+            layerGitVcsDriverTest,
+            layerGitWorkflowTest,
+            PreviewManager.layer,
+            layerTestProviderInstanceRegistry,
+            ProviderRegistry.layerEmpty,
+            layerBotDeletionSecretResolver,
+            layerServerEnvironmentTest,
+            layerTerminalManagerTest,
+            layerBotDeletionTextGeneration,
+            layerBotDeletionVcsStatus,
+            Layer.succeed(WorkflowForge, unavailableForge),
+          ).pipe(
+            Layer.provideMerge(ServerSettings.layerTest()),
+            Layer.provideMerge(layerPlatformTest),
+          ),
+        ),
+        Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provide(configLayer),
+      );
+      yield* Effect.gen(function* () {
+        const bots = yield* BotService.BotService;
+        const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const projectId = ProjectId.make("project:one");
+        const threadId = (value: string) => ThreadId.make(`thread:${value}`);
+        for (const id of ["alpha-main", "beta-main"]) {
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make(`create:${id}`),
+            threadId: threadId(id),
+            projectId,
+            title: id,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            createdBy: "user",
+            creationSource: "web",
+          });
+        }
+        const alpha = yield* bots.create({ name: "Alpha" });
+        const beta = yield* bots.create({ name: "Beta" });
+        // A bot's routines are the tasks that post into its main chat.
+        yield* bots.setMainThreadId({ id: alpha.id, threadId: threadId("alpha-main") });
+        yield* bots.setMainThreadId({ id: beta.id, threadId: threadId("beta-main") });
+        const routine = (id: string, title: string, mainThreadId: ThreadId) => ({
+          id: ScheduledTaskId.make(id),
+          title,
+          prompt: `Run ${title}`,
+          enabled: true,
+          schedule: { type: "interval" as const, everyMs: 60_000 },
+          projectId,
+          threadId: mainThreadId,
+          threadMode: "fresh_session" as const,
+          workspaceStrategy: { type: "root" as const },
+          modelSelection,
+          runtimeMode: "full-access" as const,
+          interactionMode: "default" as const,
+        });
+        const { task: alphaTask } = yield* scheduledTasks.upsert(
+          routine("task:prod-alpha", "Alpha routine", threadId("alpha-main")),
+        );
+        const { task: betaTask } = yield* scheduledTasks.upsert(
+          routine("task:prod-beta", "Beta routine", threadId("beta-main")),
+        );
+
+        assert.deepStrictEqual(
+          (yield* scheduledTasks.list()).tasks.map((task) => task.id),
+          [alphaTask.id, betaTask.id],
+        );
+        assert.isTrue(yield* bots.delete({ id: alpha.id }));
+        assert.deepStrictEqual(
+          (yield* scheduledTasks.list()).tasks.map((task) => task.id),
+          [betaTask.id],
+        );
+      }).pipe(Effect.provide(productionLayer));
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)), Effect.scoped),
 );
 
 it.layer(layerProjectDeletionTest)("project deletion during thread commands", (it) => {
