@@ -16,12 +16,16 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import * as Base64 from "effect/encoding/Base64";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { createElement, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { lucideIconByName } from "~/lib/lucideIconByName";
 import { environmentServerConfigsAtom } from "~/state/server";
-import { BOT_AVATAR_COLORS, BotAvatarBadge, resolveBotAvatarColor } from "./BotAvatarBadge";
+import {
+  BOT_AVATAR_COLORS,
+  BotAvatarBadge,
+  BotAvatarIcon,
+  resolveBotAvatarColor,
+} from "./BotAvatarBadge";
 import { BotPreferredModelPicker } from "./BotModelPicker";
 import { BotStorageSettings } from "./BotStorageSettings";
 import { BOT_RUNTIME_MODE_LABELS, BOT_RUNTIME_MODES } from "./botRuntimeModes";
@@ -595,7 +599,6 @@ function BotEditorBody({
               {avatarKind === "icon" ? (
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label={gt`Avatar icon`}>
                   {AVATAR_ICONS.map((iconName) => {
-                    const icon = lucideIconByName(iconName);
                     return (
                       <button
                         key={iconName}
@@ -611,9 +614,7 @@ function BotEditorBody({
                           setAvatarValue(iconName);
                         }}
                       >
-                        {icon
-                          ? createElement(icon, { className: "size-4", "aria-hidden": true })
-                          : null}
+                        <BotAvatarIcon name={iconName} className="size-4" />
                       </button>
                     );
                   })}

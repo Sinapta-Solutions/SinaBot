@@ -604,16 +604,39 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("automatic move-i
     }),
   );
 
+  it.effect("refuses before adopt when the source migration history is unreadable", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { home, stateDir, run } = yield* setup();
+      const source = yield* makeR3Source(home);
+      const sourceDb = path.join(source, "statev2.sqlite");
+      yield* fs.writeFileString(sourceDb, "not a database");
+      yield* fs.remove(path.join(source, "statev2.sqlite-wal"), { force: true });
+
+      const exit = yield* run().pipe(Effect.exit);
+      assert.isTrue(Exit.isFailure(exit));
+      assert.include(String(exit), "R3MoveInError");
+      assert.notInclude(String(exit), "R3AdoptError");
+      assert.isFalse(yield* fs.exists(path.join(stateDir, "r3-move-in.json")));
+      assert.strictEqual(yield* fs.readFileString(sourceDb), "not a database");
+      assert.isFalse(yield* fs.exists(path.join(stateDir, "statev2.sqlite")));
+    }),
+  );
+
   it.effect("refuses to start when adopt fails, rather than make a new identity", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const { home, stateDir, run } = yield* setup();
       const source = yield* makeR3Source(home);
-      yield* fs.writeFileString(path.join(source, "statev2.sqlite"), "not a database");
-      yield* fs.remove(path.join(source, "statev2.sqlite-wal"), { force: true });
 
-      const exit = yield* run().pipe(Effect.exit);
+      const exit = yield* run({
+        onStep: (label) =>
+          label === "environment-id"
+            ? fs.remove(path.join(source, "environment-id"), { force: true }).pipe(Effect.orDie)
+            : Effect.void,
+      }).pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(exit));
       assert.include(String(exit), "R3AdoptError");
       const record = yield* readRecord(stateDir);

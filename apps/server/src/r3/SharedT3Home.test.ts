@@ -116,9 +116,9 @@ describe("R3 on T3 Code's home", () => {
       return sql;
     });
     const ledger = (sql: SqlClient.SqlClient) =>
-      sql<{ readonly migration_id: number }>`
-        SELECT migration_id FROM effect_sql_migrations ORDER BY migration_id
-      `.pipe(Effect.map((rows) => rows.map((row) => row.migration_id)));
+      sql<{ readonly migration_id: number; readonly name: string }>`
+        SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
+      `.pipe(Effect.map((rows) => rows.map((row) => [row.migration_id, row.name] as const)));
 
     it.effect("refuses to start R3 and leaves the database as it was", () =>
       Effect.gen(function* () {
@@ -134,10 +134,15 @@ describe("R3 on T3 Code's home", () => {
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
     );
 
-    it.effect("leaves official T3 Code's behavior alone", () =>
+    it.effect("preserves T3 Code's refusal of future migrations", () =>
       Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
         yield* recordFuture;
-        assert.deepStrictEqual(yield* runMigrations(), []);
+        const before = yield* ledger(sql);
+        const refused = yield* runMigrations().pipe(Effect.flip);
+        assert.equal(refused._tag, "MigrationError");
+        assert.include(refused.message, `${head + 2}_AnotherFutureMigration`);
+        assert.deepStrictEqual(yield* ledger(sql), before);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(withEnv(STOCK), NodeSqliteClient.layer({ filename: ":memory:" })),
@@ -153,7 +158,10 @@ describe("R3 on T3 Code's home", () => {
           INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${head + 1}, 'Bots')
         `;
         assert.deepStrictEqual(yield* runMigrations(), []);
-        assert.notInclude(yield* ledger(sql), head + 1);
+        assert.notInclude(
+          (yield* ledger(sql)).map(([id]) => id),
+          head + 1,
+        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(withEnv(R3), NodeSqliteClient.layer({ filename: ":memory:" })),

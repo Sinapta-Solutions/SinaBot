@@ -71,6 +71,8 @@ export function describeR3UpdateResult(update: DesktopUpdateState): string {
       );
     case "up-to-date":
       return m(msg`This is the newest SinaBot. A newer one isn't out yet, so try again later.`);
+    case "manual":
+      return m(msg("Manual update required"));
     case "disabled":
       return update.message ?? m(msg`SinaBot can't update itself on this computer.`);
     case "error":

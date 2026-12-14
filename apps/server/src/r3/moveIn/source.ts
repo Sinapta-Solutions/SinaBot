@@ -11,11 +11,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as BotMemoryService from "../../bots/BotMemoryService.ts";
 import { vaultBotRoot } from "../../bots/BotStore.ts";
-import { migrationManifest } from "../../persistence/Migrations.ts";
-import {
-  BUILD_MIGRATION_HEAD,
-  recordedMigrations,
-} from "../../persistence/databaseMigrationHead.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest } from "../../persistence/Migrations.ts";
+import { recordedMigrations } from "../../persistence/databaseMigrationHead.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
@@ -128,9 +125,12 @@ const snapshot = Effect.fn("R3MoveIn.snapshot")(function* (from: string, to: str
   );
 });
 
-/** The copy's schema, refused when it is newer than this build or has migrations it doesn't know. */
+/** The copy's schema, refused when its history is unreadable, newer, or unknown to this build. */
 const checkSchema = Effect.fn("R3MoveIn.checkSchema")(function* (dbPath: string) {
   const recorded = recordedMigrations(dbPath);
+  if (recorded !== null && "message" in recorded) {
+    return yield* moveInError(`Could not read ${dbPath} migration history.`)(recorded);
+  }
   if (recorded === null || recorded.length === 0) {
     return yield* new MoveInError({
       message: `${dbPath} has no migration history this build can read.`,

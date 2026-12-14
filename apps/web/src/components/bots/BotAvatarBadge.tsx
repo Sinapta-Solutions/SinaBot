@@ -1,12 +1,35 @@
 import type { BotAvatar, BotId, EnvironmentId } from "@t3tools/contracts";
 import { msg, type Msg } from "gt-react";
 import { BotIcon } from "lucide-react";
-import { createElement } from "react";
+import { createElement, lazy, Suspense } from "react";
 import { botAvatarAtom } from "~/state/bots";
 import { useEnvironmentQueryData } from "~/state/query";
 
-import { lucideIconByName } from "~/lib/lucideIconByName";
 import { cn } from "~/lib/utils";
+
+type BotAvatarIconProps = {
+  readonly name: string;
+  readonly className: string;
+};
+
+const LazyBotAvatarIcon = lazy(() =>
+  import("~/lib/lucideIconByName").then(({ lucideIconByName }) => ({
+    default: function LazyBotAvatarIcon({ name, className }: BotAvatarIconProps) {
+      return createElement(lucideIconByName(name) ?? BotIcon, {
+        "aria-hidden": true,
+        className,
+      });
+    },
+  })),
+);
+
+export function BotAvatarIcon({ name, className }: BotAvatarIconProps) {
+  return (
+    <Suspense fallback={<BotIcon aria-hidden className={className} />}>
+      <LazyBotAvatarIcon name={name} className={className} />
+    </Suspense>
+  );
+}
 
 export type BotAvatarSemanticColor =
   | "neutral"
@@ -132,7 +155,6 @@ export function BotAvatarBadge({
   readonly className?: string;
 }) {
   const color = resolveBotAvatarColor(avatar.color);
-  const icon = avatar.kind === "icon" ? lucideIconByName(avatar.value) : undefined;
   const stored = useEnvironmentQueryData(
     imageData === undefined && imageOwner !== undefined && avatar.imageHash !== undefined
       ? botAvatarAtom({
@@ -168,10 +190,8 @@ export function BotAvatarBadge({
           <span aria-hidden className="max-w-full truncate uppercase">
             {avatar.value.slice(0, 2)}
           </span>
-        ) : icon ? (
-          createElement(icon, { "aria-hidden": true, className: ICON_SIZE_CLASS_NAMES[size] })
         ) : (
-          <BotIcon aria-hidden className={ICON_SIZE_CLASS_NAMES[size]} />
+          <BotAvatarIcon name={avatar.value} className={ICON_SIZE_CLASS_NAMES[size]} />
         )}
       </span>
     </span>
