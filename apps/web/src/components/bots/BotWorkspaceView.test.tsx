@@ -59,6 +59,7 @@ function schedule(id: string, boundTo: ThreadId | null): ScheduledTask {
     schedule: { type: "interval", everyMs: 3_600_000 },
     projectId,
     threadId: boundTo,
+    sendMode: "queue",
     workspaceStrategy: { type: "root" },
     modelSelection: { instanceId: ProviderInstanceId.make("claude"), model: "sonnet" },
     runtimeMode: "full-access",
