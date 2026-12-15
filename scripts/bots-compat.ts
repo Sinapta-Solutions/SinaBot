@@ -380,7 +380,11 @@ const vpCheck = Effect.fn("botsCompat.vpCheck")(function* (input: {
   readonly args: ReadonlyArray<string>;
   readonly passDetail: string;
 }) {
+  yield* Console.log(`bots:compat: starting ${input.label}`);
   const result = yield* runVp(input.root, input.args);
+  yield* Console.log(
+    `bots:compat: finished ${input.label} (${result.exitCode === 0 ? "pass" : "fail"})`,
+  );
   const output = combineOutput(result);
   return makeCheck({
     id: input.id,
@@ -436,7 +440,13 @@ const compatibilityTestsCheck = Effect.fn("botsCompat.compatibilityTestsCheck")(
   root: string,
 ) {
   const files = yield* compatibilityTestFiles(root);
+  yield* Console.log(
+    `bots:compat: starting compatibility tests (${files.length} files; includes apps/server/src/provider/AgentContextBudget.test.ts)`,
+  );
   const result = yield* runVp(root, ["test", "run", ...files]);
+  yield* Console.log(
+    `bots:compat: finished compatibility tests (${result.exitCode === 0 ? "pass" : "fail"})`,
+  );
   const output = combineOutput(result);
   return makeCheck({
     id: "compatibility-tests",
