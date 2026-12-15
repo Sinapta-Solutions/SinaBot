@@ -27,9 +27,6 @@ import { botMemoryTopicPath } from "./BotMemoryTab";
 import { botPlaybookFreeSlug, botPlaybookSlugFromTitle } from "./BotPlaybooksTab";
 import { botScheduleLabel, formatTimeOfDay } from "./BotSchedulesTab";
 import { formatBotThreadTime } from "./BotThreadsTab";
-import { initializeI18n } from "../../i18n/initializeI18n";
-
-initializeI18n();
 import {
   BotWorkspaceRightPanel,
   botWorkspaceTabForKey,

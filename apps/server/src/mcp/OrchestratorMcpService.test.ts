@@ -24,6 +24,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadShellSnapshot,
+  type OrchestrationV2ServerCommand,
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
   ScheduledTaskId,
@@ -36,7 +37,6 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
-  type OrchestrationV2ServerCommand,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
   type ServerProvider,
@@ -501,6 +501,12 @@ const layerIsolatedMcpEnvironment = (options: {
   readonly wrapThreads?: (
     real: ThreadManagementService.ThreadManagementService["Service"],
   ) => ThreadManagementService.ThreadManagementService["Service"];
+  readonly wrapThreadLaunch?: (
+    real: ThreadLaunchService.ThreadLaunchService["Service"],
+  ) => ThreadLaunchService.ThreadLaunchService["Service"];
+  readonly wrapGit?: (
+    real: GitVcsDriver.GitVcsDriver["Service"],
+  ) => GitVcsDriver.GitVcsDriver["Service"];
   readonly wrapRemoteDelegation?: (
     real: RemoteDelegation.RemoteDelegation["Service"],
     orchestrator: Orchestrator.OrchestratorV2["Service"],
@@ -580,10 +586,26 @@ const layerIsolatedMcpEnvironment = (options: {
             return options.wrapRemoteDelegation!(real, orchestrator);
           }),
         );
+  const layerThreadLaunch =
+    options.wrapThreadLaunch === undefined
+      ? Layer.empty
+      : Layer.effect(
+          ThreadLaunchService.ThreadLaunchService,
+          Effect.map(ThreadLaunchService.ThreadLaunchService, options.wrapThreadLaunch),
+        );
+  const layerGit =
+    options.wrapGit === undefined
+      ? Layer.empty
+      : Layer.effect(
+          GitVcsDriver.GitVcsDriver,
+          Effect.map(GitVcsDriver.GitVcsDriver, options.wrapGit),
+        );
   return OrchestratorMcpService.layer.pipe(
     Layer.provide(layerProviders),
     Layer.provide(layerAdapters),
     Layer.provide(layerThreads),
+    Layer.provide(layerThreadLaunch),
+    Layer.provide(layerGit),
     Layer.provide(layerRemote),
     Layer.provideMerge(layerSupport),
     Layer.fresh,
@@ -2586,97 +2608,117 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
 
   it.effect("delegates a worktree child into another project from that project's checkout", () =>
     Effect.gen(function* () {
-      const otherProjectId = ProjectId.make("project:other");
-      const archivedProjectId = ProjectId.make("project:archived");
-      const commands: Array<unknown> = [];
+      const crossProjectParentId = ThreadId.make("thread:mcp-cross-project-parent");
+      const parentProjectId = ProjectId.make("project:mcp-cross-project-parent");
+      const otherProjectId = ProjectId.make("project:mcp-cross-project-other");
+      const archivedProjectId = ProjectId.make("project:mcp-cross-project-archived");
+      const commands: Array<OrchestrationV2ServerCommand> = [];
       const resolvedIn: Array<string> = [];
-      const task = {
-        id: taskId,
-        threadId: parentThreadId,
-        origin: "app_owned",
-        childThreadId,
-        providerInstanceId: codexInstanceId,
-        model: "gpt-5.4",
-        status: "running",
-        result: null,
-      };
-      const projects = {
-        [projectId]: { id: projectId, title: "parent", workspaceRoot: "/work/parent" },
-        [otherProjectId]: { id: otherProjectId, title: "other", workspaceRoot: "/work/other" },
-        [archivedProjectId]: {
-          id: archivedProjectId,
-          title: "old",
-          workspaceRoot: "/work/old",
-          archivedAt: "2026-12-01T00:00:00.000Z",
-        },
-      } as Record<string, unknown>;
-      const dependencies = Layer.mergeAll(
-        NodeServices.layer,
-        NodeCrypto.layer,
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          hasReceipt: () => Effect.succeed(false),
-          getThreadRecords: (threadId) =>
-            Effect.succeed(
-              threadId === parentThreadId
-                ? (() => {
-                    const parent = parentProjection(commands.length > 0 ? [task] : []);
-                    return {
-                      ...parent,
-                      thread: {
-                        ...parent.thread,
-                        worktreePath: "/work/parent-worktree",
-                        branch: "feature/parent",
-                      },
-                    } as OrchestrationV2ThreadProjection;
-                  })()
-                : childProjection,
-            ),
-          dispatch: (command) =>
-            Effect.sync(() => {
-              commands.push(command);
-              return {
-                sequence: 1,
-                storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
-              } as never;
-            }),
-        }),
-        ServerSettings.layerTest(),
-        providerRegistryLayer([
+      const layerTest = layerIsolatedMcpEnvironment({
+        name: "mcp-cross-project-worktree",
+        adapters: [makeStubAdapter(codexInstanceId)],
+        providers: [
           providerSnapshot({
             instanceId: codexInstanceId,
             driver: ProviderDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
-        ]),
-        adapterRegistryLayer([codexInstanceId]),
-        Layer.mock(ProjectService.ProjectService)({
-          getById: (id) => Effect.succeed(Option.fromNullishOr(projects[id] as never)),
-        }),
-        Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-      );
-      const layerService = OrchestratorMcpService.layer.pipe(
-        Layer.provide(
-          Layer.mock(ThreadLaunchService.ThreadLaunchService)({
-            isNonGitProject: () => Effect.succeed(false),
+        ],
+        settings: {
+          providerInstances: {
+            [codexInstanceId]: { driver: "codex", enabled: true },
+          },
+        },
+        wrapThreads: (real) =>
+          ThreadManagementService.ThreadManagementService.of({
+            ...real,
+            dispatch: (command) => {
+              if (command.type === "delegated_task.request") commands.push(command);
+              return real.dispatch(command);
+            },
           }),
-        ),
-        Layer.provide(
-          Layer.mock(GitVcsDriver.GitVcsDriver)({
+        wrapThreadLaunch: (real) =>
+          ThreadLaunchService.ThreadLaunchService.of({
+            ...real,
+            isNonGitProject: () => Effect.succeed(false),
+            prepareRun: () => Effect.void,
+          }),
+        wrapGit: (real) =>
+          GitVcsDriver.GitVcsDriver.of({
+            ...real,
             resolveCommit: ({ cwd }) =>
               Effect.sync(() => {
                 resolvedIn.push(cwd);
-                return { commitSha: "other-head" } as never;
+                return { commitSha: "other-head" };
               }),
           }),
-        ),
-        Layer.provide(dependencies),
-      );
+      });
       yield* Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const parentRoot = yield* fs.makeTempDirectoryScoped({ prefix: "mcp-parent-project-" });
+        const otherRoot = yield* fs.makeTempDirectoryScoped({ prefix: "mcp-other-project-" });
+        const archivedRoot = yield* fs.makeTempDirectoryScoped({ prefix: "mcp-archived-project-" });
+        const projects = yield* ProjectService.ProjectService;
+        yield* projects.create({
+          commandId: CommandId.make("create:cross-project-parent"),
+          projectId: parentProjectId,
+          title: "parent",
+          workspaceRoot: parentRoot,
+        });
+        yield* projects.create({
+          commandId: CommandId.make("create:cross-project-other"),
+          projectId: otherProjectId,
+          title: "other",
+          workspaceRoot: otherRoot,
+        });
+        yield* projects.create({
+          commandId: CommandId.make("create:cross-project-archived"),
+          projectId: archivedProjectId,
+          title: "old",
+          workspaceRoot: archivedRoot,
+        });
+        yield* projects.update({
+          commandId: CommandId.make("archive:cross-project"),
+          projectId: archivedProjectId,
+          archived: true,
+        });
+        const parentScope: McpInvocationScope = {
+          ...scope,
+          requestNamespace: "provider-session:mcp-cross-project-worktree",
+          thread: {
+            ...scope.thread!,
+            threadId: crossProjectParentId,
+          },
+        };
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("create:cross-project-parent-thread"),
+          threadId: crossProjectParentId,
+          projectId: parentProjectId,
+          title: "MCP parent",
+          modelSelection: { instanceId: codexInstanceId, model: "gpt-5.4" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("start:cross-project-parent"),
+          threadId: crossProjectParentId,
+          messageId: MessageId.make("message:cross-project-parent"),
+          text: "Delegate a task.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
         const result = yield* service
-          .delegateTask(scope, {
+          .delegateTask(parentScope, {
             task: "Fix the build in the other project.",
             target: { projectId: otherProjectId },
             isolation: "worktree",
@@ -2688,14 +2730,17 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           Result.isSuccess(result),
           `another project was refused: ${Result.isFailure(result) ? result.failure.message : ""}`,
         );
-        assert.deepInclude(commands[0] as object, {
+        const delegation = commands.find((command) => command.type === "delegated_task.request");
+        assert.isDefined(delegation);
+        if (delegation === undefined) throw new Error("Delegation command was not recorded.");
+        assert.deepInclude(delegation, {
           projectId: otherProjectId,
           workspaceStrategy: { type: "worktree", baseRef: "other-head", startFromOrigin: false },
         });
-        assert.deepEqual(resolvedIn, ["/work/other"]);
+        assert.deepEqual(resolvedIn, [otherRoot]);
 
         const archived = yield* service
-          .delegateTask(scope, {
+          .delegateTask(parentScope, {
             task: "Fix the build in the old project.",
             target: { projectId: archivedProjectId },
             mode: "async",
@@ -2705,16 +2750,16 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         assert.equal(archived.code, "invalid_request");
         assert.include(archived.message, "archived");
         const missing = yield* service
-          .delegateTask(scope, {
+          .delegateTask(parentScope, {
             task: "Fix the build in a missing project.",
-            target: { projectId: ProjectId.make("project:missing") },
+            target: { projectId: ProjectId.make("project:mcp-cross-project-missing") },
             mode: "async",
             clientRequestId: "cross-project-missing",
           })
           .pipe(Effect.flip);
         assert.include(missing.message, "was not found");
         assert.lengthOf(commands, 1);
-      }).pipe(Effect.provide(layerService));
+      }).pipe(Effect.provide(layerTest));
     }),
   );
 

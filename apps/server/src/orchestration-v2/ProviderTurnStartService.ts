@@ -1799,7 +1799,7 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      let resumedGoalContinuation: ProviderAdapter.ProviderAdapterV2TurnInput | undefined;
+      let resumedGoalContinuation: ProviderAdapter.ProviderAdapterTurnInput | undefined;
       const slashCommand = isSlashCommandMessage(providerMessage);
       const goalDriver =
         session.driver === "codex" ||
@@ -3551,7 +3551,7 @@ export const layer: Layer.Layer<
           : {
               ...botContextSession,
               // Codex already started this run's autonomous Goal during thread/resume.
-              startTurn: (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+              startTurn: (turnInput: ProviderAdapter.ProviderAdapterTurnInput) =>
                 turnInput.runId === adoptedGoalContinuation.runId &&
                 turnInput.attemptId === adoptedGoalContinuation.attemptId &&
                 turnInput.providerThread.nativeThreadRef?.nativeId ===

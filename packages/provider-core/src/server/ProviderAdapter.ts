@@ -860,9 +860,9 @@ export interface ProviderAdapterSessionRuntime {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly threadId?: ThreadId;
     readonly modelSelection?: ModelSelection;
-    readonly runtimePolicy?: ProviderAdapterV2RuntimePolicy;
+    readonly runtimePolicy?: ProviderAdapterRuntimePolicy;
     readonly goalContinuation?: {
-      readonly turnInput: ProviderAdapterV2TurnInput;
+      readonly turnInput: ProviderAdapterTurnInput;
       readonly shouldStart: Effect.Effect<boolean>;
       readonly adopted: Deferred.Deferred<boolean>;
     };

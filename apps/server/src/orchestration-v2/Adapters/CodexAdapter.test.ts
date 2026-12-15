@@ -6467,7 +6467,7 @@ describe("CodexAdapter native goals", () => {
   ): {
     readonly nativeThreadId: string;
     readonly providerThread: OrchestrationV2ProviderThread;
-    readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+    readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
   } => {
     const currentProviderThread = thread.currentProviderThread();
     const nativeThreadId = currentProviderThread.nativeThreadRef?.nativeId;
@@ -6490,7 +6490,7 @@ describe("CodexAdapter native goals", () => {
       modelSelection: CODEX_TEST_MODEL_SELECTION,
       runtimePolicy,
       restartContinuationOfRunId: RunId.make(`${scenario}-source`),
-    } satisfies ProviderAdapter.ProviderAdapterV2TurnInput;
+    } satisfies ProviderAdapter.ProviderAdapterTurnInput;
     return { nativeThreadId, providerThread, turnInput };
   };
 
@@ -6499,7 +6499,7 @@ describe("CodexAdapter native goals", () => {
     thread: AdapterHarness.ThreadHandle,
     input: {
       readonly providerThread: OrchestrationV2ProviderThread;
-      readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+      readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
       readonly adopted: Deferred.Deferred<boolean>;
       readonly shouldStart?: Effect.Effect<boolean>;
     },

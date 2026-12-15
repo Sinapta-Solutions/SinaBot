@@ -17,11 +17,6 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as BotService from "../bots/BotService.ts";
-import * as BotMemoryService from "../bots/BotMemoryService.ts";
-import * as ConnectedAppMcpClient from "../bots/ConnectedAppMcpClient.ts";
-import * as BotConnectedAppsService from "../bots/BotConnectedAppsService.ts";
-import * as BotStore from "../bots/BotStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
@@ -305,21 +300,12 @@ const layerPeersAndHandoff = Layer.mergeAll(
   ThreadHandoff.layer,
   HandoffImport.layer,
   ThreadIssueService.layer,
+  ThreadMove.layer,
 ).pipe(Layer.provideMerge(layerPeerForwarding));
-
-const layerForkToolHandlers = Layer.mergeAll(
-  Layer.mock(BotService.BotService)({}),
-  Layer.mock(BotMemoryService.BotMemoryService)({}),
-  Layer.mock(ConnectedAppMcpClient.ConnectedAppMcpClient)({}),
-  Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({}),
-  Layer.mock(BotStore.BotStore)({}),
-  Layer.mock(ThreadMove.ThreadMove)({}),
-);
 
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(layerPeersAndHandoff),
-  Layer.provide(layerForkToolHandlers),
 );
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");

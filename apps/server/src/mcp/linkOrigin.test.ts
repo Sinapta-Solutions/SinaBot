@@ -116,6 +116,7 @@ const makeTestLayer = () => {
     Layer.provideMerge(layerPeers),
     Layer.provideMerge(layerOrchestration),
     Layer.provideMerge(layerSecrets),
+    Layer.provideMerge(BotStore.layerTest()),
     Layer.provideMerge(layerEnvironment),
     Layer.provideMerge(layerSettings),
     Layer.provideMerge(layerConfig),
@@ -474,14 +475,11 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       const ownBot = botRecord("own-bot", { kind: "user", createdAt }, ownMain);
       yield* userThread(linkMain);
       const others = yield* userThread(ownMain);
-      const layerBots = Layer.mock(BotStore.BotStore)({
-        getBot: (id) => Effect.succeed([linkBot, ownBot].find((bot) => bot.id === id) ?? null),
-        listBots: () => Effect.succeed([linkBot, ownBot]),
-      });
+      const bots = yield* BotStore.BotStore;
+      yield* bots.createBot(linkBot);
+      yield* bots.createBot(ownBot);
       const rename = (scope: McpInvocationContext.McpInvocationScope, threadId: ThreadId) =>
-        call(scope, "t3_thread_update", { threadId, action: "rename", title: "Steered" }).pipe(
-          Effect.provide(layerBots),
-        );
+        call(scope, "t3_thread_update", { threadId, action: "rename", title: "Steered" });
 
       // The link messages and steers its bot's main chat.
       assert.equal((yield* rename(laptop, linkMain)).isError, false);

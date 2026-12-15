@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   AuthSessionId,
   BotId,
@@ -15,18 +16,22 @@ import {
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
+  type DesktopUpdateState,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as NetService from "@t3tools/shared/Net";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as Context from "effect/Context";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
@@ -37,6 +42,9 @@ import * as NetAddress from "effect/net/NetAddress";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
+import * as BotStore from "../bots/BotStore.ts";
+import * as ServerSelfUpdate from "../cloud/selfUpdate.ts";
+import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -56,6 +64,8 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
+import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
+import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
@@ -278,62 +288,147 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const botId = BotId.make("bot:desktop-maintenance");
-      const scope = {
-        ...invocation,
-        capabilities: new Set(["bots", "orchestration"] as const),
+      const peerSessionId = AuthSessionId.make("approved-link");
+      const policy = {
+        schemaVersion: 1 as const,
+        organization: "Test",
+        limits: {
+          updates: {
+            mode: "auto" as const,
+            botMaintenance: {
+              bots: [{ botId, threadId, environmentIds: [environmentId] }],
+              incomingPeerSessions: [peerSessionId],
+            },
+          },
+        },
       };
-      const maintenance = Layer.mock(JointDesktopUpdates.JointDesktopUpdates)({
-        botMaintenance: {
-          bots: [{ botId, threadId, environmentIds: [environmentId] }],
-          incomingPeerSessions: [AuthSessionId.make("approved-link")],
+      const updateState = {
+        enabled: true,
+        status: "up-to-date",
+        channel: "nightly",
+        currentVersion: "1.2.3",
+        hostArch: "x64",
+        appArch: "x64",
+        runningUnderArm64Translation: false,
+        availableVersion: null,
+        downloadedVersion: null,
+        releaseNotes: [],
+        omittedReleaseCount: 0,
+        downloadPercent: null,
+        checkedAt: null,
+        message: null,
+        errorContext: null,
+        canRetry: false,
+      } satisfies DesktopUpdateState;
+      const desktopTelemetry = DesktopTelemetryReceiver.layerTest({
+        desktopUpdates: Effect.succeed({
+          latest: Option.some({ version: 1, type: "desktopUpdateStatus", state: updateState }),
+          changes: Stream.empty,
+        }),
+      });
+      const desktopConfig = Layer.effect(
+        ServerConfig.ServerConfig,
+        Effect.map(ServerConfig.ServerConfig, (config) =>
+          ServerConfig.ServerConfig.of({
+            ...config,
+            mode: "desktop",
+            desktopTelemetryControlFd: 1,
+          }),
+        ),
+      );
+      const desktopAppUpdate = DesktopAppUpdate.layer.pipe(
+        Layer.provideMerge(desktopTelemetry),
+        Layer.provide(desktopConfig),
+        Layer.provide(NodeCrypto.layer),
+      );
+      const serverSelfUpdate = ServerSelfUpdate.layer.pipe(
+        Layer.provideMerge(desktopAppUpdate),
+        Layer.provide(ServiceLauncherClient.layer),
+        Layer.provide(FetchHttpClient.layer),
+      );
+      const maintenance = JointDesktopUpdates.layer.pipe(
+        Layer.provideMerge(BotStore.layerTest().pipe(Layer.provide(NodeServices.layer))),
+        Layer.provideMerge(serverSelfUpdate),
+        Layer.provide(
+          Layer.mergeAll(
+            ManagedPolicy.layerTest(policy),
+            Layer.succeed(HostProcess.Platform, "darwin"),
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_APP_FLAVOR: "r3" } })),
+          ),
+        ),
+      );
+      const maintenanceWithBot = Layer.effectDiscard(
+        Effect.gen(function* () {
+          const bots = yield* BotStore.BotStore;
+          yield* bots.createBot({
+            id: botId,
+            name: "Maintenance",
+            handle: "maintenance",
+            rolePrompt: "Maintain the isolated test host.",
+            identityHash: "0".repeat(64),
+            avatar: { kind: "monogram", value: "M", color: "blue" },
+            preferredModelSelection: null,
+            defaultRuntimeMode: "full-access",
+            assignedProjectIds: [],
+            skillNames: [],
+            connectedAppIds: [],
+            browserProfileId: null,
+            mainThreadId: threadId,
+            memoryRoot: "/fixture/maintenance",
+            createdAt: "2026-12-15T00:00:00.000Z",
+            updatedAt: "2026-12-15T00:00:00.000Z",
+            archivedAt: null,
+          });
+        }),
+      ).pipe(Layer.provideMerge(maintenance));
+      const registryContext = yield* Layer.build(layerSessionRegistry);
+      const registry = Context.get(
+        registryContext,
+        McpSessionRegistry.McpSessionRegistry,
+      );
+      const issueBotToken = (actorThreadId: ThreadId, subagent = false) =>
+        registry
+          .issue({
+            threadId: actorThreadId,
+            providerInstanceId: ProviderInstanceId.make("codex"),
+            capabilities: new Set(["bots", "orchestration"] as const),
+            subagent,
+          })
+          .pipe(Effect.map(({ config }) => config.authorizationHeader.slice("Bearer ".length)));
+      const maintainerToken = yield* issueBotToken(threadId);
+      const otherBotToken = yield* issueBotToken(ThreadId.make("other-bot-thread"));
+      const childToken = yield* issueBotToken(threadId, true);
+      const clientAuthenticator = Layer.succeed(McpHttpServer.McpClientAuthenticator, {
+        authenticate: (request) => {
+          const token = request.headers.authorization?.slice("Bearer ".length);
+          if (token === undefined) return Effect.undefined;
+          return Effect.succeed({
+            ...invocation,
+            thread: undefined,
+            client: {
+              sessionId: AuthSessionId.make(token === "unlinked" ? "approved-link" : token),
+              label: "Maintenance fixture",
+              access: "full-access",
+              linked: token !== "unlinked",
+            },
+          });
         },
-        offers: (actor) => {
-          expect(actor).toEqual({ botId, threadId });
-          return Effect.succeed([{ environmentId, currentVersion: "1.2.3", target: null }]);
-        },
+      });
+      const support = McpToolkitSupport.makeMcpTestBaseLayer({
+        prefix: "t3-mcp-maintenance-http-",
+        name: "MCP maintenance HTTP test",
+        environmentDescriptor,
       });
       const server = McpHttpServer.layerMcpTransport(
         McpHttpServer.layerDesktopUpdatesToolkit.pipe(
           Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
         ),
       ).pipe(
-        Layer.provide(maintenance),
+        Layer.provide(maintenanceWithBot),
         Layer.provide(ServerSettings.layerTest()),
-        Layer.provide(
-          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
-            resolve: (token) => {
-              if (token === "maintainer") return Effect.succeed(scope);
-              if (token === "other-bot" || token === "child") {
-                return Effect.succeed({
-                  ...scope,
-                  thread:
-                    token === "child"
-                      ? { ...scope.thread, subagent: true }
-                      : { ...scope.thread, threadId: ThreadId.make("other-bot-thread") },
-                });
-              }
-              return Effect.undefined;
-            },
-          }),
-        ),
-        Layer.provide(
-          Layer.succeed(McpHttpServer.McpClientAuthenticator, {
-            authenticate: (request) => {
-              const token = request.headers.authorization?.slice("Bearer ".length);
-              if (token === undefined) return Effect.undefined;
-              return Effect.succeed({
-                ...scope,
-                thread: undefined,
-                client: {
-                  sessionId: token === "unlinked" ? "approved-link" : token,
-                  label: "Maintenance fixture",
-                  access: "full-access",
-                  linked: token !== "unlinked",
-                },
-              });
-            },
-          }),
-        ),
+        Layer.provide(Layer.succeedContext(registryContext)),
+        Layer.provide(clientAuthenticator),
+        Layer.provide(support),
       );
       yield* HttpRouter.serve(server, { disableListenLog: true, disableLogger: true }).pipe(
         Layer.build,
@@ -364,20 +459,20 @@ it.effect(
             }),
           })
           .pipe(Effect.flatMap((response) => response.json));
-      expect(yield* request("maintainer", "tools/list")).toMatchObject({
+      expect(yield* request(maintainerToken, "tools/list")).toMatchObject({
         result: { tools: [expect.objectContaining({ name: "bot_desktop_update" })] },
       });
       expect(yield* request("approved-link", "tools/list")).toMatchObject({
         result: { tools: [expect.objectContaining({ name: "bot_desktop_update_peer" })] },
       });
-      for (const token of ["other-bot", "child", "unknown-link", "unlinked"]) {
+      for (const token of [otherBotToken, childToken, "unknown-link", "unlinked"]) {
         expect(yield* request(token, "tools/list")).toMatchObject({ result: { tools: [] } });
       }
       const call = { name: "bot_desktop_update", arguments: { action: "offer" } };
-      expect(yield* request("other-bot", "tools/call", call)).toMatchObject({
+      expect(yield* request(otherBotToken, "tools/call", call)).toMatchObject({
         error: { message: expect.stringContaining("not found") },
       });
-      expect(yield* request("maintainer", "tools/call", call)).toMatchObject({
+      expect(yield* request(maintainerToken, "tools/call", call)).toMatchObject({
         result: {
           structuredContent: { offers: [{ environmentId, currentVersion: "1.2.3", target: null }] },
         },

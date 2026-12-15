@@ -12,7 +12,7 @@ import {
   type OrchestrationV2Run,
   ProjectId,
   ProviderInstanceId,
-  type R3ThreadCopyInput,
+  R3ThreadCopyResult,
   ProviderTurnId,
   RunId,
   type SourceControlCloneRepositoryInput,
@@ -31,6 +31,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { McpSchema, McpServer, Tool } from "effect/ai";
 
+import * as BotDatabase from "../bots/BotDatabase.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -43,6 +44,7 @@ import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.test
 import * as R3Handlers from "../mcp/toolkits/r3/handlers.ts";
 import { R3Toolkit } from "../mcp/toolkits/r3/tools.ts";
 import * as ThreadMove from "../r3/ThreadMove.ts";
+import * as ThreadTransfer from "../r3/ThreadTransfer.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
@@ -60,8 +62,6 @@ import * as SourceControlRepositoryService from "../sourceControl/SourceControlR
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
-import * as PeerForwarding from "./PeerForwarding.ts";
-import * as PeerLinks from "./PeerLinks.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
@@ -618,8 +618,10 @@ const seedLaptopThreads = Layer.effectDiscard(
  */
 const makeLaptop = Effect.gen(function* () {
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
-  const copied = yield* Ref.make<R3ThreadCopyInput | null>(null);
   const layerLaptopCore = layerOrchestrationCore("peer-forwarding-laptop").pipe(
+    Layer.provideMerge(
+      BotDatabase.layer({ filename: ":memory:" }).pipe(Layer.provide(NodeServices.layer)),
+    ),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
   const layerHere = Layer.mergeAll(
@@ -627,17 +629,7 @@ const makeLaptop = Effect.gen(function* () {
     McpHttpServer.layerProjectRegistration,
     McpHttpServer.layerThreadToolkit,
     McpHttpServer.toolkitRegistration(R3Toolkit, R3Handlers.layer).pipe(
-      Layer.provide(
-        Layer.mock(ThreadMove.ThreadMove)({
-          copy: (input) =>
-            Ref.getAndSet(copied, input).pipe(
-              Effect.map((previous) => ({
-                threadId: ThreadId.make("imported-here"),
-                created: previous === null,
-              })),
-            ),
-        }),
-      ),
+      Layer.provideMerge(ThreadMove.layer),
     ),
   ).pipe(
     Layer.provide(DocumentText.layer),
@@ -647,7 +639,7 @@ const makeLaptop = Effect.gen(function* () {
     Layer.provide(seedLaptopThreads),
     Layer.provide(FetchHttpClient.layer),
     Layer.provide(Layer.succeedContext(linking)),
-    Layer.provide(layerLaptopCore),
+    Layer.provideMerge(layerLaptopCore),
     Layer.provide(
       ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-forwarding-laptop-" }).pipe(
         Layer.provide(NodeServices.layer),
@@ -658,6 +650,7 @@ const makeLaptop = Effect.gen(function* () {
   );
   const here = yield* Layer.build(layerHere);
   const server = Context.get(here, McpServer.McpServer);
+  const threads = Context.get(here, ThreadManagement.ThreadManagementService);
   const scopeOf = (
     caller: string,
     capabilities: ReadonlySet<McpInvocationContext.McpCapability> = new Set(["orchestration"]),
@@ -698,7 +691,7 @@ const makeLaptop = Effect.gen(function* () {
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
-  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient, copied };
+  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient, threads };
 });
 
 const setupLinked = (access: AuthMcpClientAccess = "auto") =>
@@ -782,20 +775,24 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
         code: "invalid_request",
         message: expect.stringContaining("idle"),
       });
-      expect(yield* Ref.get(a.copied)).toBeNull();
       const copied = yield* callAsBot("t3_thread_copy", args);
-      expect(copied.structuredContent).toMatchObject({
-        threadId: "imported-here",
-        created: true,
-        attachmentsCopied: false,
-      });
-      expect(yield* Ref.get(a.copied)).toMatchObject({
-        source: { environmentId: box.environmentId, threadId: importThread },
-        projectId: args.targetProjectId,
-        messages: [{ role: "assistant", text: sourceText }],
-      });
+      expect(copied.structuredContent).toMatchObject({ attachmentsCopied: false });
+      const copyResult = yield* Schema.decodeUnknownEffect(R3ThreadCopyResult)(
+        copied.structuredContent,
+      );
+      const expectedThreadId = yield* ThreadTransfer.movedThreadId(
+        { environmentId: box.environmentId, threadId: importThread },
+        "copied",
+      ).pipe(Effect.provide(NodeCrypto.layer));
+      expect(copyResult.created).toBe(true);
+      expect(copyResult.threadId).toBe(expectedThreadId);
+      const importedThread = yield* a.threads.getThreadProjection(copyResult.threadId);
+      expect(importedThread.thread.projectId).toBe(projectId);
+      expect(importedThread.messages.map(({ role, text }) => ({ role, text }))).toEqual([
+        { role: "assistant", text: sourceText },
+      ]);
       expect((yield* callAsBot("t3_thread_copy", args)).structuredContent).toMatchObject({
-        threadId: "imported-here",
+        threadId: copyResult.threadId,
         created: false,
       });
       expect((yield* Ref.get(seen)).sends).toEqual([]);

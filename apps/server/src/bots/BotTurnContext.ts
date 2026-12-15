@@ -38,9 +38,9 @@ export const makeBotTurnContext = Effect.gen(function* () {
   });
 
   const mergeAppContext = (
-    appContext: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"],
-    additions: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"],
-  ): ProviderAdapter.ProviderAdapterV2TurnInput["appContext"] => {
+    appContext: ProviderAdapter.ProviderAdapterTurnInput["appContext"],
+    additions: ProviderAdapter.ProviderAdapterTurnInput["appContext"],
+  ): ProviderAdapter.ProviderAdapterTurnInput["appContext"] => {
     const merged = [...(appContext ?? []), ...(additions ?? [])];
     return merged.length === 0 ? undefined : merged;
   };
@@ -135,12 +135,12 @@ export const makeBotTurnContext = Effect.gen(function* () {
 
   const withBotPromptContext = <
     Input extends {
-      readonly appContext?: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"];
+      readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
     },
   >(
     thread: OrchestrationV2ThreadProjection["thread"],
     input: Input,
-    start: (input: Input) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error>,
+    start: (input: Input) => Effect.Effect<void, ProviderAdapter.ProviderAdapterError>,
     lookup?: MemoryLookup,
   ) =>
     botPromptContext(thread, lookup).pipe(
@@ -152,10 +152,10 @@ export const makeBotTurnContext = Effect.gen(function* () {
     );
 
   const makeBotContextSession = (
-    session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+    session: ProviderAdapter.ProviderAdapterSessionRuntime,
     thread: OrchestrationV2ThreadProjection["thread"],
     memorySubject: string,
-  ): ProviderAdapter.ProviderAdapterV2SessionRuntime => ({
+  ): ProviderAdapter.ProviderAdapterSessionRuntime => ({
     ...session,
     startTurn: (input) =>
       withBotPromptContext(thread, input, session.startTurn, {
@@ -165,7 +165,7 @@ export const makeBotTurnContext = Effect.gen(function* () {
     ...(session.resumeTurn === undefined
       ? {}
       : {
-          resumeTurn: (input: ProviderAdapter.ProviderAdapterV2ResumeTurnInput) =>
+          resumeTurn: (input: ProviderAdapter.ProviderAdapterResumeTurnInput) =>
             withBotPromptContext(thread, input, session.resumeTurn!),
         }),
     ...(session.compactThread === undefined

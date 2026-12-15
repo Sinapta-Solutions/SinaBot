@@ -2703,7 +2703,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           ).hasSubagents = true;
         };
         type PendingRootTurn = {
-          readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+          readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
           readonly goalContinuation?: {
             readonly shouldStart: Effect.Effect<boolean>;
             readonly adopted: Deferred.Deferred<boolean>;

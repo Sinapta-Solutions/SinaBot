@@ -25,13 +25,10 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 
@@ -50,11 +47,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as BotStore from "../bots/BotStore.ts";
-import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
-import * as SecretRequests from "../secrets/SecretRequests.ts";
-import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 
 const isScheduledTaskError = Schema.is(ScheduledTaskError);
 
@@ -553,44 +546,33 @@ it.effect(
 
 it.effect("a routine in an archived bot's main chat holds until the bot is unarchived", () =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-scheduled-bot-archive-" });
-    const botStoreLayer = BotStore.layerTest(path.join(directory, "bots.sqlite"));
     const sends = yield* Ref.make(0);
-    const dueWork: { run?: Effect.Effect<void> } = {};
+    const dueWork = yield* Ref.make<Effect.Effect<void> | null>(null);
     const mainThreadId = ThreadId.make("thread:bot-main");
-    const layer = ScheduledTaskService.layer.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          ManagedPolicy.layerTest(),
-          botStoreLayer,
-          Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
-          Layer.mock(ThreadManagementService.ThreadManagementService)({
-            getThreadShell: () => Effect.succeed(threadShell(ProjectId.make("project:test"))),
-            sendToThread: () =>
-              Ref.update(sends, (count) => count + 1).pipe(
-                Effect.andThen(Effect.die("sent; the rest of the run is not under test")),
-              ),
-          }),
-          Layer.mock(SecretRequests.SecretRequests)({}),
-          Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-            namedProjectsRoot: "/projects",
-            isScratchProject: () => Effect.succeed(false),
-          }),
-          NodeCrypto.layer,
-          // Captures the due-work loop so the test fires it instead of waiting on a timer.
-          Layer.succeed(Scheduler.Scheduler, {
-            register: (name, runDueWork) =>
-              Effect.map(Effect.context(), (context) => {
-                if (name === "scheduled-tasks")
-                  dueWork.run = Effect.orDie(Effect.provideContext(runDueWork, context as never));
-              }),
-          }),
-        ),
-      ),
+    const projectId = ProjectId.make("project:test");
+    const layer = makeScheduledTaskServiceLayer({
+      scheduler: {
+        register: <E, R>(name: string, runDueWork: Effect.Effect<void, E, R>) =>
+          name === "scheduled-tasks"
+            ? Effect.context<R>().pipe(
+                Effect.flatMap((context) =>
+                  Ref.set(dueWork, runDueWork.pipe(Effect.orDie, Effect.provideContext(context))),
+                ),
+              )
+            : Effect.void,
+      },
+      decorateThreadManagement: (real) => ({
+        ...real,
+        sendToThread: () =>
+          Ref.update(sends, (count) => count + 1).pipe(
+            Effect.andThen(Effect.die("sent; the rest of the run is not under test")),
+          ),
+      }),
+    }).pipe(
+      Layer.provideMerge(BotStore.layerTest().pipe(Layer.provide(NodeServices.layer))),
     );
     yield* Effect.gen(function* () {
+      yield* seedThread(mainThreadId, projectId);
       const service = yield* ScheduledTaskService.ScheduledTaskService;
       const botStore = yield* BotStore.BotStore;
       const at = "2026-01-01T00:00:00.000Z";
@@ -620,7 +602,7 @@ it.effect("a routine in an archived bot's main chat holds until the bot is unarc
         prompt: "Run the routine",
         enabled: true,
         schedule: { type: "interval", everyMs: 60_000 },
-        projectId: ProjectId.make("project:test"),
+        projectId,
         threadId: mainThreadId,
         threadMode: "fresh_session",
         workspaceStrategy: { type: "root" },
@@ -645,7 +627,9 @@ it.effect("a routine in an archived bot's main chat holds until the bot is unarc
         Effect.forkChild,
       );
       yield* TestClock.adjust("2 minutes");
-      yield* dueWork.run ?? Effect.die("the service registered no due work");
+      yield* Ref.get(dueWork).pipe(
+        Effect.flatMap((run) => run ?? Effect.die("the service registered no due work")),
+      );
       yield* Deferred.await(rescheduled);
       const held = (yield* service.list()).tasks.find((candidate) => candidate.id === task.id);
       assert.equal(yield* Ref.get(sends), 0);
@@ -656,8 +640,8 @@ it.effect("a routine in an archived bot's main chat holds until the bot is unarc
       yield* botStore.updateBot({ ...archived, archivedAt: null });
       yield* service.runNow({ id: task.id }).pipe(Effect.exit);
       assert.equal(yield* Ref.get(sends), 1);
-    }).pipe(Effect.provide(Layer.mergeAll(layer, botStoreLayer)));
-  }).pipe(Effect.provide(Layer.mergeAll(SqlitePersistence.layerMemory, NodeServices.layer))),
+    }).pipe(Effect.provide(layer));
+  }),
 );
 
 it.effect("a restart keeps tomorrow's slot when a task was rescheduled during a run", () =>
