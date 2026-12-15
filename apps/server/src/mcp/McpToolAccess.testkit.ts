@@ -10,8 +10,9 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-
-import * as ThreadManagementServiceTestkit from "../orchestration-v2/ThreadManagementService.testkit.ts";
+import * as Layer from "effect/Layer";
+import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 
 const EPOCH = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
 
@@ -58,9 +59,17 @@ export const liveThreadShell = (
   };
 };
 
-export const liveThreadsLayer = ThreadManagementServiceTestkit.make({
-  overrides: { getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)) },
-}).layer;
+export const liveThreadsLayer = Layer.effect(
+  ThreadManagement.ThreadManagementService,
+  Effect.map(ThreadManagement.ThreadManagementService, (real) =>
+    ThreadManagement.ThreadManagementService.of({
+      ...real,
+      getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
+    }),
+  ),
+).pipe(
+  Layer.provide(McpToolkitSupport.makeMcpTestBaseLayer({ name: "mcp-tool-access-live-threads" })),
+);
 
 export const idleThreadProjection = (
   shell: OrchestrationV2ThreadShell,

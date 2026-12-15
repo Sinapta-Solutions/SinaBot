@@ -139,7 +139,10 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
         (options && "channel" in options) ||
         (options &&
           "exactVersion" in options &&
-          report.state.currentVersion === options.exactVersion)
+          report.state.currentVersion === options.exactVersion) ||
+        (options &&
+          "targetVersion" in options &&
+          report.state.currentVersion === options.targetVersion)
       ) {
         yield* Ref.set(inFlight, false);
         return { targetVersion: report.state.currentVersion, method: "desktop-app" as const };

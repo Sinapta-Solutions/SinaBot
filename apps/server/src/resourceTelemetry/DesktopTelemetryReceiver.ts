@@ -156,13 +156,15 @@ export interface DesktopTelemetryReceiverHealth {
   readonly lastError: Option.Option<string>;
 }
 
-/** Moves the desktop app to `channel` and installs only `targetVersion`. */
-export interface DesktopTrackSwitch {
-  readonly channel: DesktopUpdateChannel;
+/** Only an explicit track switch changes the desktop's saved channel. */
+export interface DesktopUpdateTarget {
+  readonly channel?: DesktopUpdateChannel;
   readonly targetVersion: string;
 }
 
-export type DesktopUpdateRequestOptions = DesktopTrackSwitch | { readonly exactVersion: string };
+export type DesktopUpdateRequestOptions =
+  | DesktopUpdateTarget
+  | { readonly exactVersion: string };
 
 export class DesktopTelemetryReceiver extends Context.Service<
   DesktopTelemetryReceiver,

@@ -56,6 +56,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly appFlavor: DesktopAppFlavor;
     readonly appProtocol: string;
     readonly baseDir: string;
+    readonly configuredT3Home: Option.Option<string>;
     readonly stateDir: string;
     readonly desktopSettingsPath: string;
     readonly clientSettingsPath: string;
@@ -280,6 +281,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
           ? "t3code-dev"
           : flavorIdentity.protocol,
     baseDir,
+    configuredT3Home: config.t3Home,
     stateDir,
     desktopSettingsPath: path.join(stateDir, "desktop-settings.json"),
     clientSettingsPath: path.join(stateDir, "client-settings.json"),
