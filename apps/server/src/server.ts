@@ -1136,6 +1136,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(ProviderMaintenanceRunner.layer),
   Layer.provide(layerCommandReadiness),
   Layer.provide(ServerHttp.layerBrowserApiCors),
+).pipe(
   Layer.provide(ServerHttp.layerHttpCompression),
 );
 

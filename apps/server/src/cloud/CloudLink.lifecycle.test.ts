@@ -257,62 +257,59 @@ describe("releaseManagedTunnelOnShutdown", () => {
 
       return Effect.gen(function* () {
         yield* TestClock.setTime((relayNow + skewSeconds) * 1_000);
-        yield* Effect.gen(function* () {
-          const relayIssuer = "https://relay.example.test";
-          const relayKeys = yield* EnvironmentKeys.getOrCreateEnvironmentKeyPairFromSecretStore(
-            makeMemorySecretStore().store,
-          );
-          const challenge = yield* signRelayJwt({
-            privateKey: relayKeys.privateKey,
-            typ: "t3-link-challenge+jwt",
-            payload: {
-              kind: "environment_link_challenge",
-              iss: relayIssuer,
-              aud: relayIssuer,
-              sub: "user-123",
-              jti: "challenge-jti",
-              iat: relayNow,
-              exp: relayNow + 300,
-              notificationsEnabled: true,
-              liveActivitiesEnabled: false,
-              managedTunnelsEnabled: false,
-            },
-          });
-          const link = yield* CloudLink.CloudLink;
-          const proof = yield* link.linkProof({
-            challenge,
-            relayIssuer,
-            endpoint: {
-              httpBaseUrl: "http://127.0.0.1:3773",
-              wsBaseUrl: "ws://127.0.0.1:3773",
-              providerKind: "manual",
-            },
-            origin: { localHttpHost: "127.0.0.1", localHttpPort: 3773 },
-          });
-          const environmentKeys =
-            yield* EnvironmentKeys.getOrCreateEnvironmentKeyPairFromSecretStore(store);
-          yield* TestClock.setTime(relayNow * 1_000);
-          const verified = yield* verifyRelayJwt(RelayEnvironmentLinkProofPayload, {
-            publicKey: environmentKeys.publicKey,
-            token: proof,
-            typ: RELAY_LINK_PROOF_TYP,
-            issuer: "t3-env:env_123",
-            audience: relayIssuer,
-          });
-
-          expect(verified).toMatchObject({
+        const relayIssuer = "https://relay.example.test";
+        const relayKeys = yield* EnvironmentKeys.getOrCreateEnvironmentKeyPairFromSecretStore(
+          makeMemorySecretStore().store,
+        );
+        const challenge = yield* signRelayJwt({
+          privateKey: relayKeys.privateKey,
+          typ: "t3-link-challenge+jwt",
+          payload: {
+            kind: "environment_link_challenge",
+            iss: relayIssuer,
+            aud: relayIssuer,
+            sub: "user-123",
+            jti: "challenge-jti",
             iat: relayNow,
             exp: relayNow + 300,
             notificationsEnabled: true,
             liveActivitiesEnabled: false,
             managedTunnelsEnabled: false,
-            challenge,
-            environmentId: "env_123",
-            scopes: ["agent_activity_notifications"],
           },
         });
-        yield* TestClock.setTime((relayNow + skewSeconds) * 1_000);
         const link = yield* CloudLink.CloudLink;
+        const loopbackProof = yield* link.linkProof({
+          challenge,
+          relayIssuer,
+          endpoint: {
+            httpBaseUrl: "http://127.0.0.1:3773",
+            wsBaseUrl: "ws://127.0.0.1:3773",
+            providerKind: "manual",
+          },
+          origin: { localHttpHost: "127.0.0.1", localHttpPort: 3773 },
+        });
+        const environmentKeys =
+          yield* EnvironmentKeys.getOrCreateEnvironmentKeyPairFromSecretStore(store);
+        yield* TestClock.setTime(relayNow * 1_000);
+        const loopbackVerified = yield* verifyRelayJwt(RelayEnvironmentLinkProofPayload, {
+          publicKey: environmentKeys.publicKey,
+          token: loopbackProof,
+          typ: RELAY_LINK_PROOF_TYP,
+          issuer: "t3-env:env_123",
+          audience: relayIssuer,
+        });
+
+        expect(loopbackVerified).toMatchObject({
+          iat: relayNow,
+          exp: relayNow + 300,
+          notificationsEnabled: true,
+          liveActivitiesEnabled: false,
+          managedTunnelsEnabled: false,
+          challenge,
+          environmentId: "env_123",
+          scopes: ["agent_activity_notifications"],
+        });
+        yield* TestClock.setTime((relayNow + skewSeconds) * 1_000);
         const request = {
           challenge,
           relayIssuer,
@@ -323,7 +320,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
           },
           origin: { localHttpHost: "192.0.2.10", localHttpPort: 3774 },
         };
-        const proof = yield* link.linkProof(request);
+        const nonLoopbackProof = yield* link.linkProof(request);
         const managedError = yield* link
           .linkProof({
             ...request,
@@ -334,12 +331,10 @@ describe("releaseManagedTunnelOnShutdown", () => {
           _tag: "CloudLinkOriginInvalidError",
           origin: "managed",
         });
-        const environmentKeys =
-          yield* EnvironmentKeys.getOrCreateEnvironmentKeyPairFromSecretStore(store);
         yield* TestClock.setTime(relayNow * 1_000);
         const verified = yield* verifyRelayJwt(RelayEnvironmentLinkProofPayload, {
           publicKey: environmentKeys.publicKey,
-          token: proof,
+          token: nonLoopbackProof,
           typ: RELAY_LINK_PROOF_TYP,
           issuer: "t3-env:env_123",
           audience: relayIssuer,

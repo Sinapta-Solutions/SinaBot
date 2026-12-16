@@ -713,6 +713,7 @@ const failureOf = (result: McpSchema.CallToolResult) => {
 const decodeImportedProject = Schema.decodeUnknownEffect(
   R3Toolkit.tools.t3_project_import.successSchema,
 );
+const decodeCopiedThread = Schema.decodeUnknownEffect(R3ThreadCopyResult);
 
 it.effect("bots can find both native import tools by their English names", () =>
   Effect.gen(function* () {
@@ -777,9 +778,7 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
       });
       const copied = yield* callAsBot("t3_thread_copy", args);
       expect(copied.structuredContent).toMatchObject({ attachmentsCopied: false });
-      const copyResult = yield* Schema.decodeUnknownEffect(R3ThreadCopyResult)(
-        copied.structuredContent,
-      );
+      const copyResult = yield* decodeCopiedThread(copied.structuredContent);
       const expectedThreadId = yield* ThreadTransfer.movedThreadId(
         { environmentId: box.environmentId, threadId: importThread },
         "copied",

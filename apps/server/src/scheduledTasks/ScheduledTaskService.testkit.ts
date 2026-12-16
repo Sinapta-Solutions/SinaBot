@@ -92,19 +92,8 @@ export const make = (
         }
       }),
   };
-  // shortcut: unlisted scheduler calls fail; add an in-memory handler when a test reaches them.
-  const service = new Proxy(methods, {
-    get(target, property, receiver) {
-      if (Reflect.has(target, property)) return Reflect.get(target, property, receiver);
-      const name = String(property);
-      return property === "subscribeList"
-        ? () => Stream.die(new Error(`Unimplemented ScheduledTaskService.${name}`))
-        : () => Effect.die(new Error(`Unimplemented ScheduledTaskService.${name}`));
-    },
-  }) as Service;
-
   return {
-    layer: Layer.succeed(ScheduledTaskService.ScheduledTaskService, service),
+    layer: Layer.succeed(ScheduledTaskService.ScheduledTaskService, methods as Service),
     tasks,
     enabled,
     modes,

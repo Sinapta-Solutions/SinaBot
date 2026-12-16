@@ -5,13 +5,12 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, R3MoveInView } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { Switch } from "~/components/ui/switch";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   useConnectedEnvironmentIds,
@@ -88,6 +87,7 @@ export function R3MoveInSettingsRow({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const gt = useGT();
+  const m = useMessages();
   const switchable = switchableT3Autostart(view);
   // The OS's own state: an entry turned off by hand or by a script reads as off too.
   const t3StartsAtLogin = switchable.some((entry) => entry.state === "on");

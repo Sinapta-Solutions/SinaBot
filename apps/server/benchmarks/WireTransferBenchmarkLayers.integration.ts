@@ -786,7 +786,6 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({}),
     Layer.mock(BotStore.BotStore)({}),
     Layer.mock(BotOpenViking.BotOpenViking)({ captureEnabled: () => false }),
-    Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
     Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
     Layer.mock(ThreadMove.ThreadMove)({}),
     ThreadLaunchService.layer,
@@ -799,5 +798,8 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
         ),
       ),
     ),
-  ).pipe(Layer.provideMerge(stageProjectDerived));
+  ).pipe(
+    Layer.provideMerge(stageProjectDerived),
+    Layer.provideMerge(Layer.mock(ProjectionStore.ProjectionStoreV2)({})),
+  );
 }

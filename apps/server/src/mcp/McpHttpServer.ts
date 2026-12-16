@@ -107,6 +107,7 @@ import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import * as PreviewHandlers from "./toolkits/preview/handlers.ts";
+import { R3_PREVIEW_TOOLS } from "./toolkits/preview/r3Tools.ts";
 import {
   PreviewSnapshotTool,
   PreviewSnapshotToolkit,
@@ -1559,14 +1560,29 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
   );
 
 /** A served tool without work-log copy in `T3_MCP_TOOLS` fails to compile here. */
-type RequirePresentation<Tools> = [Exclude<keyof Tools & string, T3McpToolId>] extends [never]
+type RequirePresentation<Tools, Exceptions extends string = never> = [
+  Exclude<keyof Tools & string, T3McpToolId | Exceptions>,
+] extends [never]
   ? unknown
-  : { readonly missingT3McpToolPresentation: Exclude<keyof Tools & string, T3McpToolId> };
+  : {
+      readonly missingT3McpToolPresentation: Exclude<
+        keyof Tools & string,
+        T3McpToolId | Exceptions
+      >;
+    };
 
 /** Registers one of T3's own toolkits. */
 const servedToolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, RX>(
   toolkit: Toolkit.Toolkit<Tools>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
+) => toolkitRegistration(toolkit, handlers);
+
+type R3PreviewToolId = (typeof R3_PREVIEW_TOOLS)[number]["name"];
+
+const servedR3PreviewToolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, RX>(
+  toolkit: Toolkit.Toolkit<Tools>,
+  handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> &
+    RequirePresentation<Tools, R3PreviewToolId>,
 ) => toolkitRegistration(toolkit, handlers);
 
 const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, EX, RX>(
@@ -1582,7 +1598,7 @@ export const layerHtmlToolkit = Layer.mergeAll(
   imageToolRegistration(registerHtmlPreview(), HtmlHandlers.layerPreview),
 ).pipe(Layer.provide(HtmlRender.layer));
 
-const layerPreviewStandardToolkitRegistration = servedToolkitRegistration(
+const layerPreviewStandardToolkitRegistration = servedR3PreviewToolkitRegistration(
   PreviewStandardToolkit,
   PreviewHandlers.layerStandard,
 );

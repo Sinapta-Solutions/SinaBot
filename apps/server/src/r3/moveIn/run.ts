@@ -93,4 +93,4 @@ export const runMoveIn = Effect.fn("R3MoveIn.run")(function* (flags: MoveInFlags
     result,
   });
   if (result.failed.length > 0) process.exitCode = 1;
-}, Effect.scoped);
+});

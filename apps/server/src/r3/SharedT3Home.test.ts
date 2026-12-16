@@ -22,6 +22,7 @@ import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
+import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { migrationManifest, runMigrations } from "../persistence/Migrations.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -203,11 +204,6 @@ describe("R3 on T3 Code's home", () => {
               prepareTrial: () => Effect.undefined,
             }),
           ),
-          Effect.provideService(DesktopAppUpdate.DesktopAppUpdate, {
-            available: false,
-            run: () => Effect.die("unexpected desktop app update"),
-            commit: () => Effect.die("unexpected desktop app update"),
-          }),
           Effect.provideService(
             HttpClient.HttpClient,
             HttpClient.make((request) =>
@@ -222,6 +218,9 @@ describe("R3 on T3 Code's home", () => {
           Effect.provide(
             Layer.mergeAll(
               ServerConfig.layer({ ...config, mode: "web" }),
+              DesktopAppUpdate.layer.pipe(
+                Layer.provideMerge(DesktopTelemetryReceiver.layerTest()),
+              ),
               ManagedPolicy.layerTest(),
               withEnv(env),
             ),

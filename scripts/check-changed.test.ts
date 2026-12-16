@@ -30,7 +30,7 @@ describe("check:changed", () => {
       "packages/c.test.ts",
       ".github\\scripts\\changes.test.cjs",
     ];
-    const split = splitTests(selected);
+    const split = splitTests(selected, "win32");
     const shards = partitionVitestTests(split.vitestTests);
     const assigned = shards.flat();
 

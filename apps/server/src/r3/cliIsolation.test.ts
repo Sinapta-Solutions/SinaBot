@@ -107,7 +107,7 @@ describe("R3 server CLI isolation", () => {
           const fileSystem = FileSystem.makeNoop({
             exists: () => Effect.succeed(false),
             readFileString: () => Effect.succeed("0\n"),
-            readDirectory: (dir) =>
+            readDirectoryEntries: (dir) =>
               Effect.sync(() => {
                 probedDirs.push(dir);
                 return [];

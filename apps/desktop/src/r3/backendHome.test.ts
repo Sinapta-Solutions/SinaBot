@@ -19,7 +19,6 @@ import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as DesktopWslServerTree from "../wsl/DesktopWslServerTree.ts";
 
 const serverExposure = Layer.succeed(DesktopServerExposure.DesktopServerExposure, {
-  getState: Effect.die("unexpected getState"),
   backendConfig: Effect.succeed({
     port: 3774,
     bindHost: "127.0.0.1",
@@ -27,11 +26,7 @@ const serverExposure = Layer.succeed(DesktopServerExposure.DesktopServerExposure
     tailscaleServeEnabled: false,
     tailscaleServePort: 443,
   }),
-  configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
-  setMode: () => Effect.die("unexpected setMode"),
-  setTailscaleServeEnabled: () => Effect.die("unexpected setTailscaleServeEnabled"),
-  getAdvertisedEndpoints: Effect.succeed([]),
-} satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
+} as DesktopServerExposure.DesktopServerExposure["Service"]);
 
 /** The local backend's start config for a packaged app started with `env`. */
 const primaryStartConfig = (home: string, env: Readonly<Record<string, string | undefined>>) =>

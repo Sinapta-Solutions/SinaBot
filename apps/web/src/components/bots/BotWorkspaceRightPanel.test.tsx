@@ -12,7 +12,7 @@ import {
   type ScheduledTask,
 } from "@t3tools/contracts";
 import type { ReactNode } from "react";
-import { getTranslationsSnapshot, GTProvider } from "gt-react";
+import { getTranslationsSnapshot, GTProvider, mSource } from "gt-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -204,10 +204,12 @@ describe("bot workspace helpers", () => {
   });
 
   it("formats schedules and thread status presentation", () => {
-    expect(botScheduleLabel({ type: "interval", everyMs: 3_600_000 }, "en-US")).toBe(
+    expect(botScheduleLabel({ type: "interval", everyMs: 3_600_000 }, "en-US", mSource)).toBe(
       "Every 60 min",
     );
-    expect(botScheduleLabel({ type: "webhook", signature: null }, "en-US")).toBe("On webhook");
+    expect(botScheduleLabel({ type: "webhook", signature: null }, "en-US", mSource)).toBe(
+      "On webhook",
+    );
     expect(formatBotThreadTime("not-a-date", "en-US")).toBe("not-a-date");
   });
 
@@ -215,9 +217,9 @@ describe("bot workspace helpers", () => {
     // 09:00 is a wall-clock time; shifting it by the viewer's UTC offset would show the wrong hour.
     expect(formatTimeOfDay("09:00", "en-US")).toBe("9:00 AM");
     expect(formatTimeOfDay("23:30", "en-GB")).toBe("23:30");
-    expect(botScheduleLabel({ type: "fixed_time", timeOfDay: "09:00" }, "en-US")).toBe(
-      "Daily at 9:00 AM",
-    );
+    expect(
+      botScheduleLabel({ type: "fixed_time", timeOfDay: "09:00" }, "en-US", mSource),
+    ).toBe("Daily at 9:00 AM");
   });
 
   it("moves between manage tabs with arrow, Home and End keys", () => {

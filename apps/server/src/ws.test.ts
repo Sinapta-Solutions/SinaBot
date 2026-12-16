@@ -164,9 +164,7 @@ import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import * as ServerSettings from "./serverSettings.ts";
 
 import { CodexProviderCapabilities } from "./orchestration-v2/Adapters/CodexAdapter.ts";
-import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
-import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as EventSink from "./orchestration-v2/EventSink.ts";
 import * as ProjectionStoreV2 from "./orchestration-v2/ProjectionStore.ts";
@@ -1856,7 +1854,7 @@ const maintenancePolicy = (
     telemetry: false,
     updates: {
       mode: "auto" as const,
-      botMaintenance: { bots: [{ ...actor, environmentIds: [peerId] }] },
+      botMaintenance: { bots: [{ ...actor, environmentIds: [peerId] as const }] },
     },
   },
 });

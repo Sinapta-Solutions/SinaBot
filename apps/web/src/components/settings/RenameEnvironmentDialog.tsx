@@ -11,10 +11,9 @@ import {
   type ServerConfig,
 } from "@t3tools/contracts";
 import { useRef, useState } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { environmentCatalog } from "~/connection/catalog";
@@ -51,6 +50,7 @@ function RenameEnvironmentForm({
   readonly onSaveStart: () => () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, serverConfig } = target;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const localOnly =

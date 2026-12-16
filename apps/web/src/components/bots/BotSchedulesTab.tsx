@@ -8,7 +8,7 @@ import { msg, T, useGT, useLocale, useMessages, plural, part, type Msg } from "g
 import { Clock3, Play, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { BOT_RUNTIME_MODE_LABELS } from "./botRuntimeModes";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
@@ -101,7 +101,7 @@ function weekdayShortLabel(day: number, locale: string | undefined): string {
 export function botScheduleLabel(
   schedule: ScheduledTaskSchedule,
   locale: string | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
   if (schedule.type === "once") {

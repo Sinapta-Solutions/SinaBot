@@ -114,7 +114,7 @@ export function ConnectionEnvironmentRow(props: {
     Dialog.alert(
       gt`Could not rename environment`,
       error instanceof Error
-        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        ? (errorDisplayMessage(error, m) ?? error.message)
         : gt`The label was not saved.`,
     );
     return false;

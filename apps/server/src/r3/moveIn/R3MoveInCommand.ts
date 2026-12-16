@@ -44,7 +44,7 @@ export const r3MoveInCommand = Command.make("r3-move-in", {
   // Loaded on use: the server runtime is heavy and other commands must not pay for it.
   Command.withHandler((flags) =>
     Effect.promise(() => import("./run.ts")).pipe(
-      Effect.flatMap(({ runMoveIn }) => runMoveIn(flags)),
+      Effect.flatMap(({ runMoveIn }) => runMoveIn(flags).pipe(Effect.scoped)),
     ),
   ),
 );

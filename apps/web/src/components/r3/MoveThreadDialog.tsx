@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { MonitorUpIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
@@ -32,7 +32,6 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
-import { m } from "~/i18n/messages";
 import { linkedThreadRouteParams } from "~/linkedThreadSurface";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useMoveThreadToMachine } from "~/state/bots";
@@ -62,6 +61,7 @@ function MoveThreadDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const id = useId();
   const navigate = useNavigate();
   const moveThread = useMoveThreadToMachine();

@@ -9,7 +9,7 @@ import {
   ThreadId,
   type BotWithLiveState,
 } from "@t3tools/contracts";
-import { m } from "~/i18n/messages";
+import { useMessages } from "gt-react";
 import { useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -87,6 +87,7 @@ const file: ComposerCommandItem = {
 };
 
 function MentionComposer({ onSelect }: { onSelect: (item: ComposerCommandItem) => void }) {
+  const m = useMessages();
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const [draft, setDraft] = useState({ text: "", cursor: 0, expanded: 0 });
   const [highlight, setHighlight] = useState<string | null>(null);

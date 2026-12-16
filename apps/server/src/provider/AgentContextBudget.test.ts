@@ -19,6 +19,7 @@ import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
+import * as BotDatabase from "../bots/BotDatabase.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
@@ -303,9 +304,14 @@ const layerPeersAndHandoff = Layer.mergeAll(
   ThreadMove.layer,
 ).pipe(Layer.provideMerge(layerPeerForwarding));
 
+const layerBotDatabase = BotDatabase.layer({ filename: ":memory:" }).pipe(
+  Layer.provide(NodeServices.layer),
+);
+
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(layerPeersAndHandoff),
+  Layer.provideMerge(layerBotDatabase),
 );
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");

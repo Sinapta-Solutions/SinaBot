@@ -6,7 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, R3MoveInSkip, R3MoveInView } from "@t3tools/contracts";
-import { part, plural, T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useState } from "react";
 
 import { Alert, AlertDescription } from "~/components/ui/alert";
@@ -22,7 +22,6 @@ import {
 } from "~/components/ui/dialog";
 import { Label } from "~/components/ui/label";
 import { Switch } from "~/components/ui/switch";
-import { m } from "~/i18n/messages";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
@@ -106,6 +105,7 @@ export function R3MoveInDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const switchId = useId();
   const { record } = view;
   const switchable = switchableT3Autostart(view);

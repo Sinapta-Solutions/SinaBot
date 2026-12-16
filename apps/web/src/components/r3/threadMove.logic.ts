@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 export const MOVE_TO_MACHINE_ACTION = "move-to-machine";
 
@@ -28,7 +28,7 @@ export function canMoveThreadToMachine(
 /** The move waits for a running thread to stop, since its session cannot follow it. */
 export function moveToMachineMenuItems(
   state: { readonly canMoveToMachine?: boolean; readonly isRunning: boolean },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<typeof MOVE_TO_MACHINE_ACTION>> {
   if (state.canMoveToMachine !== true) return [];
   return [

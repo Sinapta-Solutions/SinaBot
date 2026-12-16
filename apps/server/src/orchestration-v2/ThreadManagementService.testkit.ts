@@ -1,7 +1,6 @@
 import type { OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
 
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
@@ -9,14 +8,6 @@ type Service = ThreadManagementService.ThreadManagementService["Service"];
 type Shell = OrchestrationV2ThreadShell;
 type ShellSeed = { readonly id: ThreadId; readonly [key: string]: unknown };
 type Command = Parameters<Service["dispatch"]>[0];
-
-const streamMethods = new Set<PropertyKey>([
-  "searchThreadStream",
-  "streamStoredEvents",
-  "streamStoredEventsFrom",
-  "streamDomainEvents",
-  "streamDomainEventsFrom",
-]);
 
 export const make = (
   input: {
@@ -56,19 +47,8 @@ export const make = (
       }),
     ...input.overrides,
   };
-  // shortcut: unlisted orchestration calls fail; add an in-memory handler when a test reaches them.
-  const service = new Proxy(methods, {
-    get(target, property, receiver) {
-      if (Reflect.has(target, property)) return Reflect.get(target, property, receiver);
-      const name = String(property);
-      return streamMethods.has(property)
-        ? () => Stream.die(new Error(`Unimplemented ThreadManagementService.${name}`))
-        : () => Effect.die(new Error(`Unimplemented ThreadManagementService.${name}`));
-    },
-  }) as Service;
-
   return {
-    layer: Layer.succeed(ThreadManagementService.ThreadManagementService, service),
+    layer: Layer.succeed(ThreadManagementService.ThreadManagementService, methods as Service),
     shells,
     commands,
     settled,

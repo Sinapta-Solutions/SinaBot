@@ -3689,6 +3689,7 @@ const layerWsRpc = (
 
         const handlers = RemainingWsRpcGroup.of({
           ...botsRpcHandlers,
+          ...(yield* makeR3MoveInRpcHandlers),
           [WS_METHODS.botsOpenVikingGet]: () => botOpenViking.settings,
           [WS_METHODS.botsOpenVikingUpdate]: botOpenViking.configure,
           [WS_METHODS.issuesList]: (input) => issues.list(input),

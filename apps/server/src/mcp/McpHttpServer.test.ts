@@ -296,7 +296,7 @@ it.effect(
           updates: {
             mode: "auto" as const,
             botMaintenance: {
-              bots: [{ botId, threadId, environmentIds: [environmentId] }],
+              bots: [{ botId, threadId, environmentIds: [environmentId] as const }],
               incomingPeerSessions: [peerSessionId],
             },
           },
@@ -419,6 +419,13 @@ it.effect(
         name: "MCP maintenance HTTP test",
         environmentDescriptor,
       });
+      const supportWithMainThread = Layer.effectDiscard(
+        EventSink.EventSinkV2.pipe(
+          Effect.flatMap((eventSink) =>
+            seedThread(eventSink, threadId, ProjectId.make("project-mcp-maintenance")),
+          ),
+        ),
+      ).pipe(Layer.provideMerge(support));
       const server = McpHttpServer.layerMcpTransport(
         McpHttpServer.layerDesktopUpdatesToolkit.pipe(
           Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
@@ -428,7 +435,7 @@ it.effect(
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(Layer.succeedContext(registryContext)),
         Layer.provide(clientAuthenticator),
-        Layer.provide(support),
+        Layer.provide(supportWithMainThread),
       );
       yield* HttpRouter.serve(server, { disableListenLog: true, disableLogger: true }).pipe(
         Layer.build,

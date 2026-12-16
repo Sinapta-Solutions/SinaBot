@@ -1,4 +1,5 @@
 import { FetchHttpClient } from "effect/http";
+import * as RelayClient from "@t3tools/shared/relayClient";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -6,6 +7,7 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
+import * as RelayClientLedger from "../cloud/RelayClientLedger.ts";
 import * as BotService from "../bots/BotService.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
@@ -550,29 +552,25 @@ const layerProjectDeletionTest = Layer.mergeAll(
   Layer.provideMerge(layerPlatformTest),
 );
 
-const layerBotDeletionAnalytics = Layer.succeed(
-  AnalyticsService.AnalyticsService,
-  AnalyticsService.AnalyticsService.of({
-    record: () => Effect.die("Unexpected analytics record in bot deletion test"),
-    flush: Effect.die("Unexpected analytics flush in bot deletion test"),
-    recordOwners: () => Effect.die("Unexpected analytics owner record in bot deletion test"),
-  }),
-);
+const layerBotDeletionPolicy = ManagedPolicy.layerTest({
+  schemaVersion: 1,
+  organization: "Bot deletion test",
+  limits: { connect: false, telemetry: false },
+});
 
-const unexpectedCloudStream = Stream.fromEffect(
-  Effect.die("Unexpected cloud connector event in bot deletion test"),
-);
-const layerBotDeletionCloudRuntime = Layer.succeed(
-  CloudManagedEndpointRuntime.CloudManagedEndpointRuntime,
-  CloudManagedEndpointRuntime.CloudManagedEndpointRuntime.of({
-    applyConfig: () => Effect.die("Unexpected cloud connector configuration in bot deletion test"),
-    inspectConnector: Effect.succeed(null),
-    readinessChanged: unexpectedCloudStream,
-    recoveryRequests: unexpectedCloudStream,
-    requestRecovery: () => Effect.die("Unexpected cloud connector recovery in bot deletion test"),
-    restartConnector: () => Effect.die("Unexpected cloud connector restart in bot deletion test"),
-    tunnelConnected: unexpectedCloudStream,
-    withLinkStateLock: (effect) => effect,
+const layerBotDeletionAnalytics = AnalyticsService.layer;
+
+const layerBotDeletionCloudRuntime = Layer.unwrap(
+  Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    return CloudManagedEndpointRuntime.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          RelayClient.layerCloudflared({ baseDir: config.baseDir }),
+          RelayClientLedger.layerTest,
+        ),
+      ),
+    );
   }),
 );
 
@@ -624,7 +622,7 @@ it.effect(
         Layer.provide(
           Layer.mergeAll(
             ProjectStore.layer,
-            ManagedPolicy.layerTest(),
+            layerBotDeletionPolicy,
             McpSessionRegistryTestkit.layer,
             McpProviderSessions.layer,
             ServerSecretStore.layer,

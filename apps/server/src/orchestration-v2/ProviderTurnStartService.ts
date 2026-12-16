@@ -2686,7 +2686,7 @@ export const layer: Layer.Layer<
           !rejectedHistory &&
           handoffs.length === 0 &&
           sideChatHandoff === undefined &&
-          restartNote === "" &&
+          turnContext === "" &&
           !noteContinuation &&
           !slashCommand &&
           providerMessage.attachments.length === 0 &&

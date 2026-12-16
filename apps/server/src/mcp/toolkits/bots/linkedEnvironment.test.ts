@@ -186,7 +186,6 @@ const makeLaptop = (createdBy: "user" | "agent") =>
           Layer.succeed(BotService.BotService, {
             list: () => Effect.succeed([]),
             threadOwner: () => Effect.succeed(null),
-            create: () => Effect.die("a linked environment's bot is created there"),
           } as never),
         ),
         Layer.provide(quietServices("t3-linked-bots-laptop-")),
