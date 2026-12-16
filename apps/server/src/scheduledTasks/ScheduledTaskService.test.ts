@@ -567,9 +567,7 @@ it.effect("a routine in an archived bot's main chat holds until the bot is unarc
             Effect.andThen(Effect.die("sent; the rest of the run is not under test")),
           ),
       }),
-    }).pipe(
-      Layer.provideMerge(BotStore.layerTest().pipe(Layer.provide(NodeServices.layer))),
-    );
+    }).pipe(Layer.provideMerge(BotStore.layerTest().pipe(Layer.provide(NodeServices.layer))));
     yield* Effect.gen(function* () {
       yield* seedThread(mainThreadId, projectId);
       const service = yield* ScheduledTaskService.ScheduledTaskService;
@@ -664,7 +662,6 @@ it.effect("a restart still sends today's slot when the stored time is from anoth
     assert.deepEqual(launches, ["Run task"]);
     assert.equal(row?.next_run_at, nextSlotIso);
   }),
-
 );
 
 it.effect("thread cleanup notifies subscribers and a finishing run cannot recreate the task", () =>

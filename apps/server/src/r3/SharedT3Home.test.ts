@@ -218,9 +218,7 @@ describe("R3 on T3 Code's home", () => {
           Effect.provide(
             Layer.mergeAll(
               ServerConfig.layer({ ...config, mode: "web" }),
-              DesktopAppUpdate.layer.pipe(
-                Layer.provideMerge(DesktopTelemetryReceiver.layerTest()),
-              ),
+              DesktopAppUpdate.layer.pipe(Layer.provideMerge(DesktopTelemetryReceiver.layerTest())),
               ManagedPolicy.layerTest(),
               withEnv(env),
             ),

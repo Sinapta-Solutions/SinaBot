@@ -205,9 +205,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
           input.channel === undefined
             ? {
                 targetVersion: input.targetVersion,
-                ...(input.requireExactDesktopVersion
-                  ? { exactVersion: input.targetVersion }
-                  : {}),
+                ...(input.requireExactDesktopVersion ? { exactVersion: input.targetVersion } : {}),
               }
             : { channel: input.channel, targetVersion: input.targetVersion },
         );

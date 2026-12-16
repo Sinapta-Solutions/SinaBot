@@ -382,10 +382,7 @@ it.effect(
         }),
       ).pipe(Layer.provideMerge(maintenance));
       const registryContext = yield* Layer.build(layerSessionRegistry);
-      const registry = Context.get(
-        registryContext,
-        McpSessionRegistry.McpSessionRegistry,
-      );
+      const registry = Context.get(registryContext, McpSessionRegistry.McpSessionRegistry);
       const issueBotToken = (actorThreadId: ThreadId, subagent = false) =>
         registry
           .issue({

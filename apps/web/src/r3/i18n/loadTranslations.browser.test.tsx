@@ -1,9 +1,8 @@
-import { GTProvider, msg, useMessages } from "gt-react";
+import { getTranslationsSnapshot, GTProvider, msg, useMessages } from "gt-react";
 import { expect, it } from "vite-plus/test";
 
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "../../i18n/locales";
-import { withR3Translations } from "../i18n";
-import { render } from "../../test/render";
+import { SUPPORTED_LOCALES } from "../../i18n/locales";
+import { render } from "../../../test/render";
 
 const expectedCopy = {
   en: ["Mention suggestions", "Restoring SinaBot", "Welcome to SinaBot"],
@@ -33,28 +32,20 @@ function R3Copy() {
 it("resolves SinaBot copy through GT in every supported locale", async () => {
   expect(Object.keys(expectedCopy)).toEqual(SUPPORTED_LOCALES);
   // The merge the app's loadTranslations runs: upstream's catalog plus the R3 overlay.
-  // Loading the catalogs one at a time outlasts the test timeout on a busy machine.
+  // Preloading every locale in parallel avoids the browser test timeout on a busy machine.
   const entries = await Promise.all(
-    Object.entries(expectedCopy).map(
-      async ([locale, expected]): Promise<{
-        locale: string;
-        expected: readonly string[];
-        catalog: Record<string, unknown>;
-      }> => ({
-        locale,
-        expected,
-        catalog:
-          locale === DEFAULT_LOCALE
-            ? {}
-            : await withR3Translations(locale, import(`../../i18n/translations/${locale}.json`)),
-      }),
-    ),
+    Object.entries(expectedCopy).map(async ([locale, expected]) => ({
+      locale,
+      expected,
+      translations: await getTranslationsSnapshot(locale),
+    })),
   );
-  for (const { locale, expected, catalog } of entries) {
+  for (const { locale, expected, translations } of entries) {
     await using screen = await render(
-      <GTProvider locale={locale} translations={{ [locale]: catalog }}>
+      <GTProvider locale={locale} translations={translations}>
         <R3Copy />
       </GTProvider>,
+      { locale: false },
     );
     await expect.element(screen.getByTestId("mentions")).toHaveTextContent(expected[0]!);
     await expect.element(screen.getByTestId("restoring")).toHaveTextContent(expected[1]!);

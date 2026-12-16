@@ -217,9 +217,9 @@ describe("bot workspace helpers", () => {
     // 09:00 is a wall-clock time; shifting it by the viewer's UTC offset would show the wrong hour.
     expect(formatTimeOfDay("09:00", "en-US")).toBe("9:00 AM");
     expect(formatTimeOfDay("23:30", "en-GB")).toBe("23:30");
-    expect(
-      botScheduleLabel({ type: "fixed_time", timeOfDay: "09:00" }, "en-US", mSource),
-    ).toBe("Daily at 9:00 AM");
+    expect(botScheduleLabel({ type: "fixed_time", timeOfDay: "09:00" }, "en-US", mSource)).toBe(
+      "Daily at 9:00 AM",
+    );
   });
 
   it("moves between manage tabs with arrow, Home and End keys", () => {

@@ -3159,42 +3159,42 @@ export const layerOrchestrationDispatchWsRpc = (options: {
       const desktopMaintenance = yield* Effect.serviceOption(
         JointDesktopUpdates.JointDesktopUpdates,
       );
-      const authorizeMaintenanceApproval = Effect.fn("ws.authorizeMaintenanceApproval")(
-        function* (command: OrchestrationV2Command) {
-          if (command.type !== "runtime-request.respond") return undefined;
-          const request = yield* projections.getRuntimeRequest(command.threadId, command.requestId);
-          if (!request?.desktopUpdateOperationId) return undefined;
-          if (!currentSession.scopes.includes(AuthEnvironmentMaintainScope)) {
-            return yield* rpcAuthorizationError(AuthEnvironmentMaintainScope);
-          }
-          if (command.decision !== "accept" && command.decision !== "acceptForSession")
-            return undefined;
-          if (Option.isNone(desktopMaintenance)) {
-            return yield* new OrchestrationV2DispatchCommandError({
-              commandId: command.commandId,
-              commandType: command.type,
-              message: "Desktop maintenance is unavailable.",
-            });
-          }
-          const service = desktopMaintenance.value;
-          const id = request.desktopUpdateOperationId;
-          if (request.status === "pending") {
-            yield* service.validateConfirmation(command.threadId, id);
-          }
-          return (result: Orchestrator.OrchestratorV2DispatchResult) =>
-            result.storedEvents.some(
-              ({ event }) =>
-                event.type === "runtime-request.updated" &&
-                event.threadId === command.threadId &&
-                event.payload.id === request.id &&
-                event.payload.desktopUpdateOperationId === id &&
-                event.payload.status === "resolved" &&
-                event.payload.decision === command.decision,
-            )
-              ? service.recordConfirmation(command.threadId, id)
-              : Effect.void;
-        },
-      );
+      const authorizeMaintenanceApproval = Effect.fn("ws.authorizeMaintenanceApproval")(function* (
+        command: OrchestrationV2Command,
+      ) {
+        if (command.type !== "runtime-request.respond") return undefined;
+        const request = yield* projections.getRuntimeRequest(command.threadId, command.requestId);
+        if (!request?.desktopUpdateOperationId) return undefined;
+        if (!currentSession.scopes.includes(AuthEnvironmentMaintainScope)) {
+          return yield* rpcAuthorizationError(AuthEnvironmentMaintainScope);
+        }
+        if (command.decision !== "accept" && command.decision !== "acceptForSession")
+          return undefined;
+        if (Option.isNone(desktopMaintenance)) {
+          return yield* new OrchestrationV2DispatchCommandError({
+            commandId: command.commandId,
+            commandType: command.type,
+            message: "Desktop maintenance is unavailable.",
+          });
+        }
+        const service = desktopMaintenance.value;
+        const id = request.desktopUpdateOperationId;
+        if (request.status === "pending") {
+          yield* service.validateConfirmation(command.threadId, id);
+        }
+        return (result: Orchestrator.OrchestratorV2DispatchResult) =>
+          result.storedEvents.some(
+            ({ event }) =>
+              event.type === "runtime-request.updated" &&
+              event.threadId === command.threadId &&
+              event.payload.id === request.id &&
+              event.payload.desktopUpdateOperationId === id &&
+              event.payload.status === "resolved" &&
+              event.payload.decision === command.decision,
+          )
+            ? service.recordConfirmation(command.threadId, id)
+            : Effect.void;
+      });
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
         const usage = commandFeatureUsage(command);
         return Effect.all(
@@ -3254,14 +3254,14 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                       CanRememberProjectApproval,
                       currentSession.scopes.includes(AuthSettingsWriteScope),
                     ),
-                  (dispatch) =>
-                    authorizeMaintenanceApproval(command).pipe(
-                      Effect.flatMap((record) =>
-                        record === undefined
-                          ? dispatch
-                          : dispatch.pipe(Effect.tap(record), Effect.uninterruptible),
+                    (dispatch) =>
+                      authorizeMaintenanceApproval(command).pipe(
+                        Effect.flatMap((record) =>
+                          record === undefined
+                            ? dispatch
+                            : dispatch.pipe(Effect.tap(record), Effect.uninterruptible),
+                        ),
                       ),
-                    ),
                   ),
                 )
                 .pipe(

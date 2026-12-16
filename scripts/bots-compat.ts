@@ -52,7 +52,7 @@ export const COMPATIBILITY_TEST_FILES = [
   "scripts/r3-update.test.ts",
   "apps/server/src/r3/UpdateDrain.test.ts",
   "apps/server/src/r3/ServerBrowser.test.ts",
-  "apps/web/src/r3/i18n/loadTranslations.browser.test.ts",
+  "apps/web/src/r3/i18n/loadTranslations.browser.test.tsx",
   "apps/desktop/src/app/R3SmokeMode.test.ts",
   "scripts/r3-release.test.ts",
   "scripts/r3-release/github.test.ts",

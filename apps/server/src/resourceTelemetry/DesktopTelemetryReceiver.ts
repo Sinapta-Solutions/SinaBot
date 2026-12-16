@@ -162,9 +162,7 @@ export interface DesktopUpdateTarget {
   readonly targetVersion: string;
 }
 
-export type DesktopUpdateRequestOptions =
-  | DesktopUpdateTarget
-  | { readonly exactVersion: string };
+export type DesktopUpdateRequestOptions = DesktopUpdateTarget | { readonly exactVersion: string };
 
 export class DesktopTelemetryReceiver extends Context.Service<
   DesktopTelemetryReceiver,
