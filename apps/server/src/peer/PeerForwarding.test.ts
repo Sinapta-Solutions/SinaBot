@@ -25,6 +25,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -378,124 +379,125 @@ const wrapBoxProjects = (seen: Ref.Ref<Seen>) =>
     ),
   );
 
-const seedBoxState = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const projectStore = yield* ProjectStore.ProjectStoreV2;
-    yield* projectStore.apply({
-      sequence: 1,
-      eventId: EventId.make("seed:project:box"),
-      aggregateKind: "project",
-      aggregateId: boxProject,
-      occurredAt: "2026-10-18T00:00:00.000Z",
-      commandId: null,
-      causationEventId: null,
-      correlationId: null,
-      metadata: {},
-      type: "project.created",
-      payload: {
+const seedBoxState = (includeImportedThread: boolean) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const projectStore = yield* ProjectStore.ProjectStoreV2;
+      yield* projectStore.apply({
+        sequence: 1,
+        eventId: EventId.make("seed:project:box"),
+        aggregateKind: "project",
+        aggregateId: boxProject,
+        occurredAt: "2026-10-18T00:00:00.000Z",
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+        type: "project.created",
+        payload: {
+          projectId: boxProject,
+          title: "t3code",
+          workspaceRoot: "/box/t3code",
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: "2026-10-18T00:00:00.000Z",
+          updatedAt: "2026-10-18T00:00:00.000Z",
+        },
+      });
+      const eventSink = yield* EventSink.EventSinkV2;
+      const boxShell = {
+        ...liveThreadShell(boxThread, { runtimeMode: "auto" }),
         projectId: boxProject,
-        title: "t3code",
-        workspaceRoot: "/box/t3code",
-        defaultModelSelection: null,
-        scripts: [],
-        createdAt: "2026-10-18T00:00:00.000Z",
-        updatedAt: "2026-10-18T00:00:00.000Z",
-      },
-    });
-    const eventSink = yield* EventSink.EventSinkV2;
-    const boxShell = {
-      ...liveThreadShell(boxThread, { runtimeMode: "auto" }),
-      projectId: boxProject,
-    };
-    const importedShell = {
-      ...liveThreadShell(importThread, { activeRunId: null }),
-      projectId: boxProject,
-    };
-    const importRun = RunId.make("run:box-import");
-    const importedAt = DateTime.makeUnsafe(0);
-    const importedMessageId = MessageId.make("message:import-answer");
-    const importedItemId = TurnItemId.make("item:import-answer");
-    const importOwner = {
-      threadId: importThread,
-      runId: importRun,
-      nodeId: null,
-      createdAt: importedAt,
-      updatedAt: importedAt,
-    };
-    const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
-      {
-        id: EventId.make("seed:thread:box"),
-        type: "thread.created",
-        threadId: boxThread,
-        occurredAt: DateTime.makeUnsafe(0),
-        payload: idleThreadProjection(boxShell).thread,
-      },
-      {
-        id: EventId.make("seed:run:box"),
-        type: "run.created",
-        threadId: boxThread,
-        runId: boxRun,
-        occurredAt: DateTime.makeUnsafe(0),
-        payload: makeRun(boxThread, "running"),
-      },
-      {
-        id: EventId.make("seed:thread:box-import"),
-        type: "thread.created",
-        threadId: importThread,
-        occurredAt: importedAt,
-        payload: idleThreadProjection(importedShell).thread,
-      },
-      {
-        id: EventId.make("seed:run:box-import"),
-        type: "run.created",
+      };
+      const importedShell = {
+        ...liveThreadShell(importThread, { activeRunId: null }),
+        projectId: boxProject,
+      };
+      const importRun = RunId.make("run:box-import");
+      const importedAt = DateTime.makeUnsafe(0);
+      const importedMessageId = MessageId.make("message:import-answer");
+      const importedItemId = TurnItemId.make("item:import-answer");
+      const importOwner = {
         threadId: importThread,
         runId: importRun,
-        occurredAt: importedAt,
-        payload: makeRun(importThread, "completed", importRun),
-      },
-      {
-        id: EventId.make("seed:message:box-import"),
-        type: "message.updated",
-        threadId: importThread,
-        occurredAt: importedAt,
-        payload: {
-          ...importOwner,
-          id: importedMessageId,
-          role: "assistant",
-          text: sourceText,
-          attachments: [],
-          streaming: false,
-          createdBy: "agent",
-          creationSource: "provider",
+        nodeId: null,
+        createdAt: importedAt,
+        updatedAt: importedAt,
+      };
+      const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
+        {
+          id: EventId.make("seed:thread:box"),
+          type: "thread.created",
+          threadId: boxThread,
+          occurredAt: DateTime.makeUnsafe(0),
+          payload: idleThreadProjection(boxShell).thread,
         },
-      },
-      {
-        id: EventId.make("seed:item:box-import"),
-        type: "turn-item.updated",
-        threadId: importThread,
-        occurredAt: importedAt,
-        payload: {
-          ...importOwner,
-          id: importedItemId,
-          type: "assistant_message",
-          providerThreadId: null,
-          providerTurnId: null,
-          nativeItemRef: null,
-          parentItemId: null,
-          ordinal: 1,
-          title: null,
-          status: "completed",
-          messageId: importedMessageId,
-          text: sourceText,
-          streaming: false,
-          startedAt: importedAt,
-          completedAt: importedAt,
+        {
+          id: EventId.make("seed:run:box"),
+          type: "run.created",
+          threadId: boxThread,
+          runId: boxRun,
+          occurredAt: DateTime.makeUnsafe(0),
+          payload: makeRun(boxThread, "running"),
         },
-      },
-    ];
-    yield* eventSink.write({ events });
-  }),
-).pipe(Layer.provide(ProjectStore.layer));
+        {
+          id: EventId.make("seed:thread:box-import"),
+          type: "thread.created",
+          threadId: importThread,
+          occurredAt: importedAt,
+          payload: idleThreadProjection(importedShell).thread,
+        },
+        {
+          id: EventId.make("seed:run:box-import"),
+          type: "run.created",
+          threadId: importThread,
+          runId: importRun,
+          occurredAt: importedAt,
+          payload: makeRun(importThread, "completed", importRun),
+        },
+        {
+          id: EventId.make("seed:message:box-import"),
+          type: "message.updated",
+          threadId: importThread,
+          occurredAt: importedAt,
+          payload: {
+            ...importOwner,
+            id: importedMessageId,
+            role: "assistant",
+            text: sourceText,
+            attachments: [],
+            streaming: false,
+            createdBy: "agent",
+            creationSource: "provider",
+          },
+        },
+        {
+          id: EventId.make("seed:item:box-import"),
+          type: "turn-item.updated",
+          threadId: importThread,
+          occurredAt: importedAt,
+          payload: {
+            ...importOwner,
+            id: importedItemId,
+            type: "assistant_message",
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            title: null,
+            status: "completed",
+            messageId: importedMessageId,
+            text: sourceText,
+            streaming: false,
+            startedAt: importedAt,
+            completedAt: importedAt,
+          },
+        },
+      ];
+      yield* eventSink.write({ events: includeImportedThread ? events : events.slice(0, 2) });
+    }),
+  ).pipe(Layer.provide(ProjectStore.layer));
 
 const layerNamedProjectsRoot = Layer.effect(
   ManagedProjectFolders.ManagedProjectFolders,
@@ -512,7 +514,11 @@ const layerNamedProjectsRoot = Layer.effect(
  * OAuth. `linkSession` is filled in once A links, so B's fixture thread reads
  * as one that link started.
  */
-const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
+const serveBox = (
+  seen: Ref.Ref<Seen>,
+  linkSession: Ref.Ref<string>,
+  includeImportedThread = true,
+) =>
   Effect.gen(function* () {
     const layerConfig = ServerConfig.layerTest(process.cwd(), {
       prefix: "t3-peer-forwarding-box-",
@@ -534,7 +540,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(FetchHttpClient.layer),
     );
     const layerBoxSupport = McpToolkitSupport.layerMcpToolkitSupport.pipe(
-      Layer.provideMerge(seedBoxState),
+      Layer.provideMerge(seedBoxState(includeImportedThread)),
       Layer.provide(layerBoxPeerLinks),
       Layer.provide(layerBoxEnv),
       Layer.provide(FetchHttpClient.layer),
@@ -694,11 +700,11 @@ const makeLaptop = Effect.gen(function* () {
   return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient, threads };
 });
 
-const setupLinked = (access: AuthMcpClientAccess = "auto") =>
+const setupLinked = (access: AuthMcpClientAccess = "auto", includeImportedThread = true) =>
   Effect.gen(function* () {
     const seen = yield* Ref.make<Seen>(nothingSeen);
     const linkSession = yield* Ref.make("");
-    const b = yield* serveBox(seen, linkSession);
+    const b = yield* serveBox(seen, linkSession, includeImportedThread);
     const a = yield* makeLaptop;
     yield* linkTo(a.links, b, access);
     yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
@@ -748,10 +754,13 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
       ]);
       const callAsBot = (name: string, args: Record<string, unknown>) =>
         a.call(caller, name, args, botCapabilities);
+      const fileSystem = yield* FileSystem.FileSystem;
       const projectArgs = {
         sourceEnvironmentId: box.environmentId,
         sourceProjectId: boxProject,
-        workspaceRoot: "/laptop/checkout",
+        workspaceRoot: yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-peer-forwarding-import-",
+        }),
       };
       for (const attempt of [
         a.call(caller, "t3_project_import", projectArgs),
@@ -796,13 +805,13 @@ it.effect("a bot imports a project and copies text directly from a read-only lin
       });
       expect((yield* Ref.get(seen)).sends).toEqual([]);
     }),
-  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+  ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, NodeServices.layer))),
 );
 
 it.effect("an agent here works on a linked environment's threads within its own modes", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { a, seen } = yield* setupLinked("auto");
+      const { a, seen } = yield* setupLinked("auto", false);
 
       const listed = yield* a.call("thread:laptop-full", "t3_environment_links", {});
       expect(listed.structuredContent).toMatchObject({
