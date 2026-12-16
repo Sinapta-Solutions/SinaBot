@@ -1,0 +1,111 @@
+name: SinaBot CHORE 31 read-only sync diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic/sinabot-sync-recovery-49555966246-6275-r2
+    paths:
+      - .github/workflows/sinabot-sync-recovery-diagnostic.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate:
+    if: github.event.repository.id == 1482892504 && github.ref == 'refs/heads/diagnostic/sinabot-sync-recovery-49555966246-6275-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      BASE_SHA: 09bc84dbfdec021b16711503b9e828edd6e23a7d
+      CANDIDATE_SHA: 56c9d8d3e00ca7bb1bb9222761784c1f6de7265a
+      R3_SHA: ef2ab9f8b40d128baedace5603481b6f2b881852
+      NIGHTLY_TAG: v0.1.17-nightly.20261215.6275
+      NIGHTLY_SHA: 490be6eb81b299d542e21915daee94aee28e7280
+    steps:
+      - name: Check out the pinned candidate and verify both upstream refs
+        id: checkout
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags origin "$CANDIDATE_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git fetch --no-tags origin refs/heads/feat/bots-v1:refs/remotes/origin/feat/bots-v1
+          git fetch --no-tags origin refs/heads/t3/upstream-sync-recovery-1:refs/remotes/origin/t3/upstream-sync-recovery-1
+          test "$(git rev-parse refs/remotes/origin/feat/bots-v1)" = "$BASE_SHA"
+          test "$(git rev-parse refs/remotes/origin/t3/upstream-sync-recovery-1)" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$R3_SHA" "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$NIGHTLY_SHA" "$CANDIDATE_SHA"
+          git fetch --no-tags https://github.com/rohit3a/t3code.git refs/heads/feat/bots-v1:refs/remotes/upstream/r3
+          test "$(git rev-parse refs/remotes/upstream/r3)" = "$R3_SHA"
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git \
+            "refs/tags/$NIGHTLY_TAG:refs/sync-inputs/nightly" \
+            refs/heads/main:refs/remotes/upstream/main
+          test "$(git rev-parse refs/sync-inputs/nightly)" = "$NIGHTLY_SHA"
+          printf 'Read-only diagnostic; no integration, release, or artifact.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Base: `%s`\n- Candidate: `%s`\n- R3 upstream: `%s`\n- T3 Nightly `%s`: `%s`\n- T3 main at check time: `%s`\n' \
+            "$BASE_SHA" "$CANDIDATE_SHA" "$R3_SHA" "$NIGHTLY_TAG" "$NIGHTLY_SHA" \
+            "$(git rev-parse refs/remotes/upstream/main)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Node for the pinned candidate
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install pinned dependencies
+        id: install
+        run: |
+          npm install --global "$(jq -er .packageManager package.json)"
+          pnpm install --frozen-lockfile
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+      - name: Run bots compatibility
+        id: compat
+        timeout-minutes: 90
+        run: |
+          set -euo pipefail
+          if pnpm run bots:compat; then
+            compat_exit=0
+          else
+            compat_exit=$?
+          fi
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git status --porcelain)"
+          printf 'exit_code=%s\n' "$compat_exit" >> "$GITHUB_OUTPUT"
+
+      - name: Run the complete changed-file gate on the same candidate
+        id: changed
+        if: ${{ always() && steps.checkout.outcome == 'success' && steps.install.outcome == 'success' }}
+        timeout-minutes: 55
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git status --porcelain)"
+          pnpm run check:changed "$BASE_SHA" --concurrency 1 --timeout 1500
+
+      - name: Require both validation gates
+        if: always()
+        env:
+          COMPAT_EXIT: ${{ steps.compat.outputs.exit_code }}
+          CHANGED_OUTCOME: ${{ steps.changed.outcome }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+        run: |
+          set -euo pipefail
+          test "$CHECKOUT_OUTCOME" = success
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git status --porcelain)"
+          test "$INSTALL_OUTCOME" = success
+          test "$COMPAT_EXIT" = 0
+          test "$CHANGED_OUTCOME" = success
+          printf -- '- Validation: PASS on `%s`\n- `bots:compat`: PASS; its hosted test set includes `apps/server/src/provider/AgentContextBudget.test.ts`, which asserts Claude/Codex/MCP budgets `6495/8286/73402`.\n- `check:changed`: PASS against `%s`.\n' \
+            "$CANDIDATE_SHA" "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
