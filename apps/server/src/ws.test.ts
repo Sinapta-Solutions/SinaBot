@@ -1973,6 +1973,7 @@ it.live.each([
     };
     const services = Layer.mergeAll(
       maintenance,
+      Layer.mock(DocumentText.DocumentText)({}),
       layerReadyServerRuntime,
       overrideService(EnvironmentAuth.EnvironmentAuth, {
         authenticateWebSocketUpgrade: () => Effect.succeed(session),
@@ -2193,7 +2194,7 @@ it.live.each([
     const socket = yield* Effect.acquireRelease(
       Effect.sync(
         () =>
-          new WebSocket(
+          new NodeWS.WebSocket(
             `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`,
             {
               origin: "t3code://app",
